@@ -1,6 +1,7 @@
 # Builds and tests every state on both systems. A tag such as v1.0.0 also makes the
 # files of a release with a proof of their origin, and a draft that has them. Nothing is
-# published before a maintainer publishes the draft.
+# published before a maintainer publishes the draft. A start by hand makes the files as
+# well, to try all but the draft.
 name: Build
 
 on:
@@ -11,6 +12,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  MAKES_FILES: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
 
 concurrency:
   group: build-${{ github.ref }}
@@ -47,7 +51,7 @@ jobs:
         # All that fails shows at once, and not only the first of the crates.
         run: cargo test --workspace --locked --no-fail-fast
       - name: Install Inno Setup
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.MAKES_FILES == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           CHECKSUM: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
@@ -61,7 +65,7 @@ jobs:
           exit $done.ExitCode
       # With these two the editor looks for newer versions, and knows that they are ours.
       - name: Make the installer
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.MAKES_FILES == 'true'
         env:
           BRACEFLY_UPDATES: https://github.com/${{ github.repository }}/releases/latest/download/update.txt
         run: |
@@ -70,7 +74,7 @@ jobs:
       # No installer goes out that was not run: it installs the version of the tag, and
       # removes it again.
       - name: Try the installer
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.MAKES_FILES == 'true'
         run: |
           $place = "$env:LOCALAPPDATA\Programs\Bracefly"
           $quietly = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
@@ -78,11 +82,13 @@ jobs:
           $done = Start-Process -Wait -PassThru $setup $quietly
           if ($done.ExitCode) { throw "The installer ended with $($done.ExitCode)." }
           $says = & "$place\bracefly.exe" --version
-          if ($says -ne "bracefly $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "The installed program is $says." }
+          Write-Output $says
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '*' }
+          if ($says -notlike "bracefly $tag") { throw "The installed program is $says." }
           $done = Start-Process -Wait -PassThru "$place\unins000.exe" $quietly
           if ($done.ExitCode -or (Test-Path $place)) { throw 'The program was not removed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.MAKES_FILES == 'true'
         with:
           name: windows
           path: target/installer/*.exe
@@ -100,10 +106,10 @@ jobs:
         # All that fails shows at once, and not only the first of the crates.
         run: cargo test --workspace --locked --no-fail-fast
       - name: Test an update
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.MAKES_FILES == 'true'
         run: cargo test --locked -p bracefly-macos -- --ignored
       - name: Make the installer and the disk image
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.MAKES_FILES == 'true'
         env:
           BRACEFLY_UPDATES: https://github.com/${{ github.repository }}/releases/latest/download/update.txt
           BRACEFLY_BUNDLE_ID: io.github.${{ github.repository_owner }}.bracefly
@@ -112,7 +118,7 @@ jobs:
           export BRACEFLY_UPDATE_KEY
           scripts/make-installer.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.MAKES_FILES == 'true'
         with:
           name: macos
           path: target/installer/*

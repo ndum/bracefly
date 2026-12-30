@@ -173,6 +173,31 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        AdjustTokenPrivileges, ImpersonateSelf, RevertToSelf, SecurityImpersonation,
+        TOKEN_ADJUST_PRIVILEGES,
+    };
+    use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
+
+    /// Runs `what` without the privileges of an administrator, with which one may replace
+    /// a file whatever its rights say.
+    fn without_privileges<T>(what: impl FnOnce() -> T) -> T {
+        let mut token = HANDLE::default();
+        // SAFETY: the thread gets a token of its own, and the handle to it is closed.
+        unsafe {
+            ImpersonateSelf(SecurityImpersonation).expect("a token");
+            let access = TOKEN_ADJUST_PRIVILEGES;
+            OpenThreadToken(GetCurrentThread(), access, true, &raw mut token).expect("the token");
+            AdjustTokenPrivileges(token, true, None, 0, None, None).expect("none is left");
+            CloseHandle(token).expect("closed");
+        }
+        let done = what();
+        // SAFETY: the thread goes back to the token of the program.
+        unsafe { RevertToSelf() }.expect("the token of the program");
+        done
+    }
+
     /// A folder of the test called `name`, which goes with this.
     struct Folder(PathBuf);
 
@@ -298,7 +323,7 @@ mod tests {
         let others = ["/grant", "*S-1-1-0:(OI)(CI)R", "*S-1-3-4:(OI)(CI)(M)"];
         Folder::give(&inner, &others);
         let before = folder.rights(&path);
-        replace_file(&path, &"two").expect("it is saved");
+        without_privileges(|| replace_file(&path, &"two")).expect("it is saved");
         assert_eq!(fs::read_to_string(&path).expect("the file"), "two");
         assert_eq!(folder.rights(&path), before);
         assert_eq!(fs::read_dir(&inner).expect("the folder").count(), 1);
@@ -323,7 +348,7 @@ mod tests {
         let own = format!("{user}:(RX,W,WDAC)");
         Folder::give(&inner, &["/inheritance:r", "/grant:r", &own]);
         let saved = ["short", "one that is much longer"].map(|text| {
-            let saved = replace_file(&path, &text);
+            let saved = without_privileges(|| replace_file(&path, &text));
             let there = [&path, &twin].map(|path| fs::read_to_string(path).ok());
             let is_there = there.iter().all(|there| there.as_deref() == Some(text));
             (saved.map_err(SystemError::from), is_there)
