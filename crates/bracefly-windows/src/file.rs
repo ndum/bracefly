@@ -166,37 +166,22 @@ pub(crate) fn replace_file(path: &Path, contents: &dyn WriteOut) -> io::Result<(
 
 #[cfg(test)]
 mod tests {
-    use super::{make, rename, replace_file};
+    use super::{make, rename, replace_file, wide};
     use bracefly_core::system_error::SystemError;
     use std::fs;
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use windows::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows::Win32::Security::{
-        AdjustTokenPrivileges, ImpersonateSelf, RevertToSelf, SecurityImpersonation,
-        TOKEN_ADJUST_PRIVILEGES,
+    use windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use windows::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
     };
-    use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
-
-    /// Runs `what` without the privileges of an administrator, with which one may replace
-    /// a file whatever its rights say.
-    fn without_privileges<T>(what: impl FnOnce() -> T) -> T {
-        let mut token = HANDLE::default();
-        // SAFETY: the thread gets a token of its own, and the handle to it is closed.
-        unsafe {
-            ImpersonateSelf(SecurityImpersonation).expect("a token");
-            let access = TOKEN_ADJUST_PRIVILEGES;
-            OpenThreadToken(GetCurrentThread(), access, true, &raw mut token).expect("the token");
-            AdjustTokenPrivileges(token, true, None, 0, None, None).expect("none is left");
-            CloseHandle(token).expect("closed");
-        }
-        let done = what();
-        // SAFETY: the thread goes back to the token of the program.
-        unsafe { RevertToSelf() }.expect("the token of the program");
-        done
-    }
+    use windows::Win32::Security::{
+        DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+        SetFileSecurityW,
+    };
+    use windows::core::PCWSTR;
 
     /// A folder of the test called `name`, which goes with this.
     struct Folder(PathBuf);
@@ -220,7 +205,32 @@ mod tests {
             );
         }
 
-        /// The rights of `path`, as Windows writes them for programs.
+        /// Gives `path` the `rights`, written as Windows does for programs, and leaves no
+        /// other ones. On some computers a new folder has some for administrators that it
+        /// does not have from its own folder.
+        fn set(path: &Path, rights: &str) {
+            let (path, rights) = (wide(path), wide(rights));
+            let mut made = PSECURITY_DESCRIPTOR::default();
+            let part = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+            // SAFETY: both texts end with a zero, and what Windows made of the second one is
+            // freed after its last use.
+            unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    PCWSTR(rights.as_ptr()),
+                    SDDL_REVISION_1,
+                    &raw mut made,
+                    None,
+                )
+                .expect("rights");
+                let done = SetFileSecurityW(PCWSTR(path.as_ptr()), part, made).ok();
+                LocalFree(Some(HLOCAL(made.0)));
+                done.expect("they are changed");
+            }
+        }
+
+        /// The rights of the file at `path`, as Windows writes them for programs, and each
+        /// of them once. Whether the system handed them on by itself makes no difference:
+        /// on some computers a file has the same ones twice after it was renamed.
         fn rights(&self, path: &Path) -> String {
             let list = self.0.join("rights");
             let done = Command::new("icacls")
@@ -235,11 +245,18 @@ mod tests {
                 .map(|two| u16::from_le_bytes(*two))
                 .collect();
             let text = String::from_utf16_lossy(&units);
-            // Whether the system handed them on by itself makes no difference.
-            text.lines()
-                .nth(1)
-                .expect("the rights")
-                .replace("D:AI", "D:")
+            let text = text.lines().nth(1).expect("the rights");
+            let (kind, text) = text.split_once('(').expect("some rights");
+            let mut each: Vec<String> = Vec::new();
+            for right in text.trim_end_matches(')').split(")(") {
+                let right = right.replacen(";ID;", ";;", 1);
+                if !each.contains(&right) {
+                    each.push(right);
+                }
+            }
+            // Whether it takes none from its folder.
+            let kind = if kind.contains('P') { "D:P" } else { "D:" };
+            format!("{kind}({})", each.join(")("))
         }
     }
 
@@ -277,19 +294,20 @@ mod tests {
         let path = folder.0.join("a.txt");
         replace_file(&path, &"one").expect("a new file");
         let usual = folder.rights(&path);
-        assert!(usual.contains("ID"), "it has those of the folder: {usual}");
+        let other = folder.0.join("b.txt");
+        fs::write(&other, "one").expect("a file");
+        assert_eq!(usual, folder.rights(&other), "it has those of the folder");
         replace_file(&path, &"two").expect("it is saved");
         assert_eq!(folder.rights(&path), usual);
         // Everybody may read the folder, and nobody but the user the file.
         Folder::give(&folder.0, &["/grant", "*S-1-1-0:(OI)(CI)R"]);
-        Folder::give(&path, &["/inheritance:r", "/grant", "*S-1-3-4:F"]);
+        Folder::set(&path, "D:P(A;;FA;;;OW)");
         let narrow = folder.rights(&path);
         assert!(!narrow.contains("WD") && narrow != usual, "{narrow}");
         // Neither does the temporary file have more.
         let temporary = folder.0.join("a.tmp");
         drop(make(&temporary, true).expect("a file"));
-        let rights = folder.rights(&temporary);
-        assert!(!rights.contains("WD") && !rights.contains("ID"), "{rights}");
+        assert_eq!(folder.rights(&temporary), narrow);
         replace_file(&path, &"three").expect("it is saved");
         assert_eq!(folder.rights(&path), narrow);
         assert_eq!(fs::read_to_string(&path).expect("the file"), "three");
@@ -317,13 +335,12 @@ mod tests {
         fs::create_dir_all(&inner).expect("a folder");
         let path = inner.join("a.txt");
         fs::write(&path, "one").expect("a file");
-        let user = std::env::var("USERNAME").expect("a user");
-        let own = format!("{user}:(M)");
-        Folder::give(&path, &["/inheritance:r", "/grant:r", &own, "*S-1-3-4:(M)"]);
+        // Its owner may read, write and delete it.
+        Folder::set(&path, "D:P(A;;0x1301bf;;;OW)");
         let others = ["/grant", "*S-1-1-0:(OI)(CI)R", "*S-1-3-4:(OI)(CI)(M)"];
         Folder::give(&inner, &others);
         let before = folder.rights(&path);
-        without_privileges(|| replace_file(&path, &"two")).expect("it is saved");
+        replace_file(&path, &"two").expect("it is saved");
         assert_eq!(fs::read_to_string(&path).expect("the file"), "two");
         assert_eq!(folder.rights(&path), before);
         assert_eq!(fs::read_dir(&inner).expect("the folder").count(), 1);
@@ -341,22 +358,20 @@ mod tests {
         // Another name of the same file, which another file in its place would not have.
         let twin = folder.0.join("twin.txt");
         fs::hard_link(&path, &twin).expect("a second name");
-        let user = std::env::var("USERNAME").expect("a user");
-        let own = format!("{user}:(R,W,WDAC)");
-        Folder::give(&path, &["/inheritance:r", "/grant:r", &own]);
+        // Its owner may read and write it.
+        Folder::set(&path, "D:P(A;;0x16019f;;;OW)");
         // Files can be made in the folder, and only the ones that one made deleted.
-        let own = format!("{user}:(RX,W,WDAC)");
-        Folder::give(&inner, &["/inheritance:r", "/grant:r", &own]);
+        Folder::set(&inner, "D:P(A;;0x1601bf;;;OW)");
         let saved = ["short", "one that is much longer"].map(|text| {
-            let saved = without_privileges(|| replace_file(&path, &text));
+            let saved = replace_file(&path, &text);
             let there = [&path, &twin].map(|path| fs::read_to_string(path).ok());
             let is_there = there.iter().all(|there| there.as_deref() == Some(text));
             (saved.map_err(SystemError::from), is_there)
         });
         let files = fs::read_dir(&inner).expect("the folder").count();
-        let all = format!("{user}:F");
-        Folder::give(&inner, &["/grant:r", &all]);
-        Folder::give(&path, &["/grant:r", &all]);
+        for path in [&inner, &path] {
+            Folder::set(path, "D:P(A;;FA;;;OW)");
+        }
         assert_eq!(saved, [(Ok(()), true), (Ok(()), true)]);
         assert_eq!(files, 1);
     }
