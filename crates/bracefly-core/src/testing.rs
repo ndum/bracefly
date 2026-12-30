@@ -381,17 +381,37 @@ impl Program for RealProgram {
         Some(ended.code().unwrap_or(-1))
     }
 
-    /// Windows ends it at once. On macOS it is asked to end, with all that it started, as
-    /// the layer for that system does.
+    /// Ends it with all that it started, as the layers of the systems do: on Windows at
+    /// once, on macOS after it was asked to.
     fn end(&self) {
+        use std::process::{Command as Order, Stdio};
         let mut child = self.0.lock().expect("no panic");
+        if !child.try_wait().is_ok_and(|ended| ended.is_none()) {
+            return;
+        }
+        let done = |mut order: Order| {
+            order.stdout(Stdio::null()).stderr(Stdio::null());
+            order.status().is_ok_and(|status| status.success())
+        };
         if cfg!(windows) {
+            // The Git of the search path is often one that starts the real one.
+            let mut order = Order::new("taskkill");
+            order.args(["/F", "/T", "/PID", &child.id().to_string()]);
+            done(order);
             let _ = child.kill();
-        } else if child.try_wait().is_ok_and(|ended| ended.is_none()) {
+        } else {
             let group = format!("-{}", child.id());
-            let mut order = std::process::Command::new("/bin/kill");
-            let asked = order.args(["-TERM", "--", &group]).status();
-            assert!(asked.is_ok_and(|status| status.success()));
+            let tell = move |signal: &str| {
+                let mut order = Order::new("/bin/kill");
+                order.args([signal, "--", &group]);
+                done(order)
+            };
+            assert!(tell("-TERM"));
+            // A program that this one was just starting heard nothing of it.
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(1));
+                tell("-KILL")
+            });
         }
     }
 }
@@ -408,6 +428,13 @@ pub(crate) fn real_starter() -> Starter {
         std::os::unix::process::CommandExt::process_group(&mut order, 0);
         if let Some(folder) = launch.folder {
             order.current_dir(folder);
+        }
+        // What the computer says to Git counts for no test, such as that nobody may be asked.
+        for (name, _) in std::env::vars_os() {
+            let name = name.to_string_lossy().to_uppercase();
+            if name.starts_with("GIT_") || name.starts_with("GCM_") {
+                order.env_remove(name);
+            }
         }
         for (name, value) in launch.variables {
             match value {

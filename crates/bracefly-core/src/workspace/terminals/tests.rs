@@ -660,8 +660,14 @@ fn a_command_for_the_command_prompt_names_the_program_itself() {
         driven.says(last, "")
     };
     assert_eq!(typed(&mut driven, "One"), "git push");
-    let git = tools.0.join("git.exe");
-    assert_eq!(typed(&mut driven, "cmd"), format!("{} push", git.display()));
+    let git = tools.0.join("git.exe").display().to_string();
+    // The folder for temporary files can have a short name, whose tilde needs quotes.
+    let named = if git.contains(['~', ' ']) {
+        format!("\"{git}\" push")
+    } else {
+        format!("{git} push")
+    };
+    assert_eq!(typed(&mut driven, "cmd"), named);
 }
 
 #[test]

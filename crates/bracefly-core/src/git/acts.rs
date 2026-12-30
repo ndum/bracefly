@@ -785,7 +785,7 @@ mod tests {
         trial.write("a.txt", "1\n");
         trial.commit("First");
         trial.write("a.txt", "2\n");
-        trial.write(".git/hooks/pre-commit", "#!/bin/sh\nsleep 60\n");
+        trial.write(".git/hooks/pre-commit", "#!/bin/sh\nsleep 10\n");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
