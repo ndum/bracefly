@@ -1,0 +1,21 @@
+language: jsonc
+{
+
+  // A comment
+  cccccccccccc
+  "compilerOptions": {
+  ppppppppppppppppp
+    /* Another
+    cccccccccc
+       one */
+ccccccccccccc
+    "target": "ES2024", "strict": true,
+    pppppppp  ssssssss  pppppppp  kkkk
+    "paths": { "@/*": ["./src/*"], },
+    ppppppp    ppppp   sssssssss
+  },
+
+  "include": ["src", "http://example.org"],
+  ppppppppp   sssss  ssssssssssssssssssss
+}
+

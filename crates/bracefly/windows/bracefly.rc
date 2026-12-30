@@ -1,0 +1,29 @@
+// The resources of bracefly.exe: its icon and what Windows says about the
+// program in Explorer and in the task manager. build.rs puts the version of the
+// workspace in the place of @VERSION@ and @NUMBERS@.
+
+1 ICON "bracefly.ico"
+
+1 VERSIONINFO
+FILEVERSION @NUMBERS@
+PRODUCTVERSION @NUMBERS@
+FILEOS 0x40004 // VOS_NT_WINDOWS32
+FILETYPE 0x1   // VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0" // English (United States) in Unicode
+        BEGIN
+            VALUE "FileDescription", "Bracefly"
+            VALUE "FileVersion", "@VERSION@"
+            VALUE "InternalName", "bracefly"
+            VALUE "OriginalFilename", "bracefly.exe"
+            VALUE "ProductName", "Bracefly"
+            VALUE "ProductVersion", "@VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

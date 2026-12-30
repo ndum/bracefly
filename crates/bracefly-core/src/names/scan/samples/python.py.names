@@ -1,0 +1,15 @@
+const LIMIT -> =3
+var names -> dict[str, int]
+type Tide -> Water
+field Tide.height -> float
+field Tide.hour -> int
+fn Tide.__init__(self, height, hour=0, *rest, **more) -> None
+shut field Tide._shut -> =True
+field Tide.is_high -> bool
+fn draw(rows, *, color="navy")
+type Harbor
+static fn Harbor.of(name) -> =Harbor(name)
+static fn Harbor.none(cls) -> Harbor
+field Harbor.first
+fn Harbor.add(self, tide) -> Harbor
+fn find(name) -> =Harbor(name)

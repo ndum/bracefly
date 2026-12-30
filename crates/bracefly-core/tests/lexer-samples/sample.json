@@ -1,0 +1,8 @@
+{
+  "name": "bracefly",
+  "version": "1.0.0",
+  "escaped": "tab\there \u00e9",
+  "count": -12.5e3,
+  "flags": [true, false, null],
+  "nested": { "key": "value" }
+}

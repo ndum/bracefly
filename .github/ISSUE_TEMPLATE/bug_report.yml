@@ -1,0 +1,26 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: System information
+      description: >-
+        Use "Copy Details" under "About Bracefly" in the settings and paste the result here.
+        It contains the version, the system and the graphics card, but no personal data.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample file or screenshot
+      description: A small file that reproduces the problem is very helpful. Please remove private data.

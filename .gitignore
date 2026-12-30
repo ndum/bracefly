@@ -1,0 +1,6 @@
+# Build output
+/target/
+
+# Files of operating systems and editors
+.DS_Store
+Thumbs.db

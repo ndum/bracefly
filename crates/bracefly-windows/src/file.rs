@@ -1,0 +1,368 @@
+//! Replacing a file in one step with ReplaceFileW.
+
+use crate::size;
+use std::fs::File;
+use std::io;
+use std::os::windows::fs::OpenOptionsExt as _;
+use std::os::windows::io::FromRawHandle as _;
+use std::path::Path;
+
+use bracefly_core::file::{WriteOut, alone, make_temporary, replace_through_temporary};
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, GENERIC_WRITE, HLOCAL, LocalFree};
+use windows::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+use windows::Win32::Storage::FileSystem::{
+    CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_NONE,
+    MOVE_FILE_FLAGS, MOVEFILE_WRITE_THROUGH, MoveFileExW, REPLACE_FILE_FLAGS, ReplaceFileW,
+};
+use windows::core::{PCWSTR, w};
+
+use crate::wide;
+
+/// Lets `make` make something with these attributes, which nobody but its owner can open:
+/// a file without the rights that its folder gives, or a pipe.
+///
+/// # Errors
+///
+/// If Windows does not know such rights.
+pub(crate) fn for_owner_alone<T>(
+    make: impl FnOnce(&SECURITY_ATTRIBUTES) -> T,
+) -> windows::core::Result<T> {
+    let mut rights = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: the text ends with a zero.
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            w!("D:P(A;;GA;;;OW)"),
+            SDDL_REVISION_1,
+            &raw mut rights,
+            None,
+        )?;
+    }
+    let made = make(&SECURITY_ATTRIBUTES {
+        nLength: size::<SECURITY_ATTRIBUTES>(),
+        lpSecurityDescriptor: rights.0,
+        bInheritHandle: false.into(),
+    });
+    // SAFETY: the description is used no more, and the call above made it.
+    unsafe { LocalFree(Some(HLOCAL(rights.0))) };
+    Ok(made)
+}
+
+/// Makes the temporary file at `path`. One that `is_private` can be opened by its owner
+/// alone, until `ReplaceFileW` gives it the rights of the file whose place it takes.
+fn make(path: &Path, is_private: bool) -> io::Result<File> {
+    if !is_private {
+        return make_temporary(path, false);
+    }
+    let name = wide(path);
+    let made = alone(path, || {
+        // SAFETY: the name ends with a zero and lives for the call; the handle belongs to
+        // the file alone.
+        let file = for_owner_alone(|attributes| unsafe {
+            CreateFileW(
+                PCWSTR(name.as_ptr()),
+                GENERIC_WRITE.0,
+                FILE_SHARE_NONE,
+                Some(&raw const *attributes),
+                CREATE_NEW,
+                FILE_ATTRIBUTE_NORMAL,
+                None,
+            )
+        });
+        let file = file.and_then(|file| file)?;
+        // SAFETY: a new handle that nobody else has.
+        Ok(unsafe { File::from_raw_handle(file.0) })
+    });
+    // Not every drive knows such rights.
+    made.or_else(|_| make_temporary(path, true))
+}
+
+/// Writes what is in `from` into the file at `path` itself, which keeps its rights. That
+/// is not one step. So the file gets its new length first: a full disk says so while the
+/// old text is still whole.
+fn write_in_place(from: &Path, path: &Path) -> io::Result<()> {
+    let mut from = File::open(from)?;
+    let mut options = File::options();
+    // A link that somebody put there meanwhile is not followed.
+    options
+        .write(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
+    let mut to = options.open(path)?;
+    let length = from.metadata()?.len();
+    if to.metadata()?.len() < length {
+        to.set_len(length)?;
+    }
+    io::copy(&mut from, &mut to)?;
+    to.set_len(length)?;
+    to.sync_all()
+}
+
+/// Gives the entry at `from` the name `to`, unless one has it already: the editor looks for
+/// that before, but another program can make one in the same moment.
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    let (from, to) = (wide(from), wide(to));
+    // SAFETY: both paths are null-terminated UTF-16 strings that live for the call.
+    let done = unsafe {
+        MoveFileExW(
+            PCWSTR(from.as_ptr()),
+            PCWSTR(to.as_ptr()),
+            MOVE_FILE_FLAGS::default(),
+        )
+    };
+    Ok(done?)
+}
+
+/// Writes `contents` to a temporary file and lets it replace `path`: through
+/// `ReplaceFileW` when the file exists, which keeps its creation time,
+/// attributes and security, and through `MoveFileExW` when it is new or when
+/// `ReplaceFileW` failed after the old file had gone. Where the user may write
+/// the file but not hand its rights to another one, as on some shared drives,
+/// it is written in its place.
+pub(crate) fn replace_file(path: &Path, contents: &dyn WriteOut) -> io::Result<()> {
+    replace_through_temporary(path, contents, make, File::sync_all, |temporary, path| {
+        let (target, source) = (wide(path), wide(temporary));
+        let is_there = path.exists();
+        if is_there {
+            // Windows lets a virus scanner look through a new file when it is
+            // opened for the first time. ReplaceFileW would wait for that
+            // with the old file in its hands, which most programs cannot open
+            // then: 0.15 s for 1 MB, 0.6 s from 20 MB on.
+            drop(File::open(temporary));
+        }
+        // SAFETY: both paths are null-terminated UTF-16 strings that live
+        // for the calls.
+        let done = unsafe {
+            if is_there {
+                // Without the flag that lets the file go on with other rights than
+                // it had, and nobody the wiser.
+                ReplaceFileW(
+                    PCWSTR(target.as_ptr()),
+                    PCWSTR(source.as_ptr()),
+                    PCWSTR::null(),
+                    REPLACE_FILE_FLAGS::default(),
+                    None,
+                    None,
+                )
+            } else {
+                MoveFileExW(
+                    PCWSTR(source.as_ptr()),
+                    PCWSTR(target.as_ptr()),
+                    MOVEFILE_WRITE_THROUGH,
+                )
+            }
+        };
+        match done {
+            Err(error) if is_there && error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+                write_in_place(temporary, path).map_err(|_| io::Error::from(error))?;
+                let _ = std::fs::remove_file(temporary);
+                Ok(())
+            }
+            done => Ok(done?),
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{make, rename, replace_file};
+    use bracefly_core::system_error::SystemError;
+    use std::fs;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    /// A folder of the test called `name`, which goes with this.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let name = format!("bracefly-{name}-{}", std::process::id());
+            let folder = std::env::temp_dir().join(name);
+            fs::create_dir_all(&folder).expect("a folder");
+            Self(folder)
+        }
+
+        /// Changes the rights of `path` as `icacls` takes them.
+        fn give(path: &Path, rights: &[&str]) {
+            let done = Command::new("icacls").arg(path).args(rights).output();
+            let done = done.expect("a part of Windows");
+            assert!(
+                done.status.success(),
+                "{}",
+                String::from_utf8_lossy(&done.stdout)
+            );
+        }
+
+        /// The rights of `path`, as Windows writes them for programs.
+        fn rights(&self, path: &Path) -> String {
+            let list = self.0.join("rights");
+            let done = Command::new("icacls")
+                .arg(path)
+                .arg("/save")
+                .arg(&list)
+                .output();
+            assert!(done.expect("a part of Windows").status.success());
+            let bytes = fs::read(&list).expect("a list");
+            fs::remove_file(&list).expect("it goes");
+            let units: Vec<u16> = { bytes.as_chunks::<2>().0.iter() }
+                .map(|two| u16::from_le_bytes(*two))
+                .collect();
+            let text = String::from_utf16_lossy(&units);
+            // Whether the system handed them on by itself makes no difference.
+            text.lines()
+                .nth(1)
+                .expect("the rights")
+                .replace("D:AI", "D:")
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_new_name_takes_no_place_of_another_file() {
+        let folder = Folder::new("rename");
+        let [a, b, large, inner] =
+            ["a.txt", "b.txt", "A.TXT", "inner"].map(|name| folder.0.join(name));
+        fs::write(&a, "a").expect("a file");
+        fs::write(&b, "b").expect("a file");
+        let error = rename(&a, &b).expect_err("it is taken");
+        assert_eq!(SystemError::from(error), SystemError::Exists);
+        assert_eq!(fs::read_to_string(&b).expect("the file"), "b");
+        // The same name in other letters is that of the entry itself.
+        rename(&a, &large).expect("renamed");
+        let names = fs::read_dir(&folder.0).expect("the folder").flatten();
+        let mut names: Vec<_> = names.map(|entry| entry.file_name()).collect();
+        names.sort();
+        assert_eq!(names, ["A.TXT", "b.txt"]);
+        fs::create_dir(&inner).expect("a folder");
+        rename(&inner, &folder.0.join("other")).expect("renamed");
+        assert!(folder.0.join("other").is_dir() && !inner.exists());
+    }
+
+    /// Those of its folder as well as rights of its own.
+    #[test]
+    fn a_file_keeps_its_rights() {
+        let folder = Folder::new("rights");
+        let path = folder.0.join("a.txt");
+        replace_file(&path, &"one").expect("a new file");
+        let usual = folder.rights(&path);
+        assert!(usual.contains("ID"), "it has those of the folder: {usual}");
+        replace_file(&path, &"two").expect("it is saved");
+        assert_eq!(folder.rights(&path), usual);
+        // Everybody may read the folder, and nobody but the user the file.
+        Folder::give(&folder.0, &["/grant", "*S-1-1-0:(OI)(CI)R"]);
+        Folder::give(&path, &["/inheritance:r", "/grant", "*S-1-3-4:F"]);
+        let narrow = folder.rights(&path);
+        assert!(!narrow.contains("WD") && narrow != usual, "{narrow}");
+        // Neither does the temporary file have more.
+        let temporary = folder.0.join("a.tmp");
+        drop(make(&temporary, true).expect("a file"));
+        let rights = folder.rights(&temporary);
+        assert!(!rights.contains("WD") && !rights.contains("ID"), "{rights}");
+        replace_file(&path, &"three").expect("it is saved");
+        assert_eq!(folder.rights(&path), narrow);
+        assert_eq!(fs::read_to_string(&path).expect("the file"), "three");
+    }
+
+    /// By this mark Windows asks before it runs something that came from elsewhere.
+    #[test]
+    fn a_file_keeps_the_mark_of_a_download() {
+        let folder = Folder::new("mark");
+        let path = folder.0.join("a.ps1");
+        let mark = folder.0.join("a.ps1:Zone.Identifier");
+        let zone = "[ZoneTransfer]\r\nZoneId=3\r\n";
+        fs::write(&path, "one").expect("a file");
+        fs::write(&mark, zone).expect("a stream beside its text");
+        replace_file(&path, &"two").expect("it is saved");
+        assert_eq!(fs::read_to_string(&path).expect("the file"), "two");
+        assert_eq!(fs::read_to_string(&mark).expect("the mark"), zone);
+    }
+
+    /// Some shared drives let nobody change the rights of a file, not even its owner.
+    #[test]
+    fn a_file_keeps_its_rights_where_nobody_may_change_them() {
+        let folder = Folder::new("shared");
+        let inner = folder.0.join("inner");
+        fs::create_dir_all(&inner).expect("a folder");
+        let path = inner.join("a.txt");
+        fs::write(&path, "one").expect("a file");
+        let user = std::env::var("USERNAME").expect("a user");
+        let own = format!("{user}:(M)");
+        Folder::give(&path, &["/inheritance:r", "/grant:r", &own, "*S-1-3-4:(M)"]);
+        let others = ["/grant", "*S-1-1-0:(OI)(CI)R", "*S-1-3-4:(OI)(CI)(M)"];
+        Folder::give(&inner, &others);
+        let before = folder.rights(&path);
+        replace_file(&path, &"two").expect("it is saved");
+        assert_eq!(fs::read_to_string(&path).expect("the file"), "two");
+        assert_eq!(folder.rights(&path), before);
+        assert_eq!(fs::read_dir(&inner).expect("the folder").count(), 1);
+    }
+
+    /// A file that is replaced goes, which its rights can forbid to somebody who may
+    /// write it.
+    #[test]
+    fn a_file_that_nobody_may_replace_is_written_in_its_place() {
+        let folder = Folder::new("place");
+        let inner = folder.0.join("inner");
+        fs::create_dir_all(&inner).expect("a folder");
+        let path = inner.join("a.txt");
+        fs::write(&path, "a longer text").expect("a file");
+        // Another name of the same file, which another file in its place would not have.
+        let twin = folder.0.join("twin.txt");
+        fs::hard_link(&path, &twin).expect("a second name");
+        let user = std::env::var("USERNAME").expect("a user");
+        let own = format!("{user}:(R,W,WDAC)");
+        Folder::give(&path, &["/inheritance:r", "/grant:r", &own]);
+        // Files can be made in the folder, and only the ones that one made deleted.
+        let own = format!("{user}:(RX,W,WDAC)");
+        Folder::give(&inner, &["/inheritance:r", "/grant:r", &own]);
+        let saved = ["short", "one that is much longer"].map(|text| {
+            let saved = replace_file(&path, &text);
+            let there = [&path, &twin].map(|path| fs::read_to_string(path).ok());
+            let is_there = there.iter().all(|there| there.as_deref() == Some(text));
+            (saved.map_err(SystemError::from), is_there)
+        });
+        let files = fs::read_dir(&inner).expect("the folder").count();
+        let all = format!("{user}:F");
+        Folder::give(&inner, &["/grant:r", &all]);
+        Folder::give(&path, &["/grant:r", &all]);
+        assert_eq!(saved, [(Ok(()), true), (Ok(()), true)]);
+        assert_eq!(files, 1);
+    }
+
+    #[test]
+    fn a_file_that_another_program_has_open_stays_and_the_error_says_why() {
+        let name = format!("bracefly-replace-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(&folder).expect("a folder");
+        let path = folder.join("a.txt");
+        for text in ["one", "two"] {
+            replace_file(&path, &text).expect("nobody has it open");
+            assert_eq!(fs::read_to_string(&path).expect("the file"), text);
+        }
+        // Nobody else may do anything with it, only read it, or only read and
+        // write it: a file that is replaced is deleted.
+        for share in [0, 1, 3] {
+            let mut open = fs::OpenOptions::new();
+            let open = open.read(true).share_mode(share).open(&path);
+            let open = open.expect("the file opens");
+            let error = replace_file(&path, &"three").expect_err("it is in use");
+            assert_eq!(SystemError::from(&error), SystemError::InUse, "{share}");
+            drop(open);
+            assert_eq!(fs::read_to_string(&path).expect("the file"), "two");
+            let files = fs::read_dir(&folder).expect("the folder").count();
+            assert_eq!(files, 1, "no file is left behind");
+        }
+        let error = replace_file(Path::new(".."), &"").expect_err("no file");
+        assert_eq!(SystemError::from(&error), SystemError::InvalidName);
+        let error = replace_file(&folder.join("no").join("a.txt"), &"").expect_err("no folder");
+        assert_eq!(SystemError::from(&error), SystemError::Missing);
+        fs::remove_dir_all(&folder).expect("the folder goes");
+    }
+}

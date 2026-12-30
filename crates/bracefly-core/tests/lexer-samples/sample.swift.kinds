@@ -1,0 +1,89 @@
+language: swift
+import Foundation
+kkkkkk yyyyyyyyyy
+
+
+/* A made-up file. /* It nests. */ */
+ccccccccccccccccccccccccccccccccccccc
+@MainActor
+mmmmmmmmmm
+public final class Shop<T: Item>: Base, ObservableObject {
+kkkkkk kkkkk kkkkk yyyy y  yyyy   yyyy  yyyyyyyyyyyyyyyy
+    static let maxSize = 1_000
+    kkkkkk kkk           nnnnn
+    @Published private(set) var items: [T] = []
+    mmmmmmmmmm kkkkkkk      kkk         y
+    weak var delegate: ShopDelegate?
+    kkkk kkk           yyyyyyyyyyyy
+    lazy var name: String = { "shop" }()
+    kkkk kkk       yyyyyy     ssssss
+
+
+    init?(size: Int) throws {
+    kkkk        yyy  kkkkkk
+        guard size > 0 else { return nil }
+        kkkkk        n kkkk   kkkkkk kkk
+        super.init()
+        kkkkk llll
+        self.size = size
+        kkkk pppp
+    }
+
+
+
+    override func close(_ force: Bool = false) async throws -> Int {
+    kkkkkkkk kkkk fffff          yyyy   kkkkk  kkkkk kkkkkk    yyy
+        defer { flush() }
+        kkkkk   lllll
+        if items.isEmpty { return 0 }
+        kk       ppppppp   kkkkkk n
+        let names = items.filter { $0.price > 0.5 }.map(\.name)
+        kkk               llllll   pp ppppp   nnn   lll   pppp
+        for case let item? in names where item.count > 1 {
+        kkk kkkk kkk       kk       kkkkk      ppppp   n
+            print("Hi \(item.name), \(names.joined(separator: ", "))\n\u{41}")
+            lllll sssskk     ppppksskk      llllll            ssss kkkkkkkkks
+        }
+
+        let raw = #"C:\new"#
+        kkk       ssssssssss
+        let long = """
+        kkk        sss
+            a \(raw) "quoted"
+sssssssssssssskk   ksssssssss
+            """
+sssssssssssssss
+        #if DEBUG
+        mmm ppppp
+        assert(Thread.isMainThread)
+        llllll yyyyyy pppppppppppp
+        #endif
+        mmmmmm
+        if #available(macOS 27, *) {}
+        kk mmmmmmmmmm       nn
+        switch self {
+        kkkkkk kkkk
+        case .open(let x): return x
+        kkkk  llll kkk     kkkkkk
+        default: fallthrough
+        kkkkkkk  kkkkkkkkkkk
+        }
+
+    }
+
+
+
+    func map<U>(_ f: (T) -> U) -> [U] { items.map(f) }
+    kkkk fff y        y     y      y          lll
+    var `default`: Int { get { 1 } set { value = newValue } }
+    kkk            yyy   kkk   n   kkk
+}
+
+
+
+enum Color: String { case red, green = "g" }
+kkkk yyyyy  yyyyyy   kkkk              sss
+extension Array where Element: Equatable {}
+kkkkkkkkk yyyyy kkkkk yyyyyyy  yyyyyyyyy
+actor Store { nonisolated let id = 1 }
+kkkkk yyyyy   kkkkkkkkkkk kkk      n

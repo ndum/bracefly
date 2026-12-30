@@ -1,0 +1,26 @@
+// A made-up sheet.
+@import (reference) "theme";
+@primary: #3366ff;
+@my-rules: { color: red; };
+@plugin "plugin";
+
+.bordered(@width: 2px; @style: solid) when (iscolor(@primary)) and (@width > 1) {
+  border: @width @style fade(@primary, 50%);
+}
+
+#header {
+  .bordered(4px; dashed);
+  .rounded() !important;
+  @my-rules();
+  width: ~"calc(100% - @{gap})";
+  @media (min-width: 768px) and (max-width: @max) { float: left }
+  .@{name}-item:hover { background+: url("@{path}/a.png"); }
+  &:extend(.nav all);
+  height: (@size * 2);
+  @r: { a: b };
+  color: @@name;
+  .inner when (default()) { margin: -@gap; }
+}
+
+@media screen { .a { color: @primary } }
+@font-face { font-family: "A"; }

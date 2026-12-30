@@ -1,0 +1,17 @@
+language: json
+{
+
+  "name": "bracefly",
+  pppppp  ssssssssss
+  "version": "1.0.0",
+  ppppppppp  sssssss
+  "escaped": "tab\there \u00e9",
+  ppppppppp  sssskkssssskkkkkks
+  "count": -12.5e3,
+  ppppppp  nnnnnnn
+  "flags": [true, false, null],
+  ppppppp   kkkk  kkkkk  kkkk
+  "nested": { "key": "value" }
+  pppppppp    ppppp  sssssss
+}
+

@@ -1,0 +1,33 @@
+language: scala
+package tide.harbor
+kkkkkkk
+import scala.collection.mutable.{Map, ListBuffer as Rows}
+kkkkkk                           yyy  yyyyyyyyyy kk yyyy
+/** A harbor. */
+cccccccccccccccc
+@main case class Harbor[+T <: Tide](name: String, rows: List[T] = Nil) extends Place(name), Named:
+mmmmm kkkk kkkkk yyyyyy  y    yyyy        yyyyyy        yyyy y    yyy  kkkkkkk yyyyy        yyyyy
+  private lazy val HIGH = 3.5e3; var count: Int = 0x1F; val letter = 'a'
+  kkkkkkk kkkk kkk pppp   nnnnn  kkk        yyy   nnnn  kkk          sss
+  override def tides(days: Int)(using ctx: Context): Option[List[T]] = rows match
+  kkkkkkkk kkk fffff       yyy  kkkkk      yyyyyyy   yyyyyy yyyy y          kkkkk
+    case head :: tail if head.height > 3 => Some(tail.map(_.next).filter(row => !row.isEmpty))
+    kkkk              kk      pppppp   n    yyyy      lll   pppp  llllll             ppppppp
+    case _ => throw new Exception(s"It's $name and ${rows.length + 1} \$no")
+    kkkk      kkkkk kkk yyyyyyyyy ssssssspppppssssskk     pppppp   nkskksss
+  def shout = f"$count%2.2f" + raw"\d$name" + """a "raw" text
+  kkk fffff   ssppppppssssss   ssssssppppps   sssssssssssssss
+    over lines"""
+sssssssssssssssss
+  for i <- 0 until 3; row <- rows if i % 2 == 0 yield row
+  kkk      n       n              kk     n    n kkkkk
+enum Water derives CanEqual { case High, Low }
+kkkk yyyyy kkkkkkk yyyyyyyy   kkkk yyyy  yyy
+extension (own: String) inline def loud: String = own.toUpperCase
+kkkkkkkkk       yyyyyy  kkkkkk kkk ffff  yyyyyy       ppppppppppp
+trait Named { type Own; def name: String }
+kkkkk yyyyy   kkkk yyy  kkk ffff  yyyyyy
+object Harbor { def apply[T](name: String) = new Harbor[T](name); implicit val a: Int = 3 }
+kkkkkk yyyyyy   kkk fffff y        yyyyyy    kkk yyyyyy y         kkkkkkkk kkk    yyy   n
+/* A block /* nested */ comment */
+cccccccccccccccccccccccccccccccccc

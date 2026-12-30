@@ -1,0 +1,7 @@
+language: tsx
+const a = open ? <b>open</b> : <Generic<string> value="a" />;
+kkkkk            kkk    kkkk   kyyyyyyy         ppppp sss kk
+const b = <><Select<Tide, number> rows={rows}>text</Select> more</>;
+kkkkk     kkkyyyyyy               pppp       k    kkyyyyyyk     kkk
+const c = a < b && c > d;
+kkkkk

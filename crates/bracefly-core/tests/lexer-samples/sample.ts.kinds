@@ -1,0 +1,75 @@
+language: typescript
+// A made-up module.
+cccccccccccccccccccc
+import type { Config } from "./config";
+kkkkkk kkkk   yyyyyy   kkkk ssssssssss
+
+
+export interface Options {
+kkkkkk kkkkkkkkk yyyyyyy
+  name: string;
+  pppp  yyyyyy
+  size?: number;
+  pppp   yyyyyy
+  readonly tags: string[];
+  kkkkkkkk pppp  yyyyyy
+  [extra: string]: unknown;
+          yyyyyy   yyyyyyy
+}
+
+
+
+type Handler<T> = (event: T) => void;
+kkkk yyyyyyy y            y     kkkk
+
+
+enum Color { Red, Green = 2 }
+kkkk yyyyy   yyy  yyyyy   n
+
+
+@Component({ selector: "app-root" })
+mmmmmmmmmm   pppppppp  ssssssssss
+export abstract class Service<T extends object> implements Disposable {
+kkkkkk kkkkkkkk kkkkk yyyyyyy y kkkkkkk yyyyyy  kkkkkkkkkk yyyyyyyyyy
+  private readonly cache = new Map<string, T>();
+  kkkkkkk kkkkkkkk ppppp   kkk yyy yyyyyy  y
+  protected count: number = 0;
+  kkkkkkkkk ppppp  yyyyyy   n
+
+
+  constructor(private options: Options) {}
+  fffffffffff kkkkkkk ppppppp  yyyyyyy
+
+
+  public find<K extends keyof T>(key: K, fallback?: T[K]): T[K] | undefined {
+  kkkkkk ffff y kkkkkkk kkkkk y       y             y y    y y    kkkkkkkkk
+    const value = this.cache.get(key as string) as T[K];
+    kkkkk         kkkk ppppp lll     kk yyyyyy  kk y y
+    return value ?? fallback;
+    kkkkkk
+  }
+
+
+
+  abstract dispose(): void;
+  kkkkkkkk lllllll    kkkk
+}
+
+
+
+declare module "virtual" {
+kkkkkkk kkkkkk sssssssss
+  export const VERSION: string;
+  kkkkkk kkkkk ppppppp  yyyyyy
+}
+
+
+
+const ratio = 1 / 3, angle = <number>value;
+kkkkk         n   n           yyyyyy
+function isText(x: unknown): x is string {
+kkkkkkkk ffffff    yyyyyyy     kk yyyyyy
+  return typeof x === "string";
+  kkkkkk kkkkkk       ssssssss
+}
+

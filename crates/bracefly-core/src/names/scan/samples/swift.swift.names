@@ -1,0 +1,16 @@
+var limit -> =3
+type Rows -> [Tide]
+type Tide -> Named, Codable
+field Tide.height -> Double
+field Tide.hour -> =0
+static field Tide.none -> =Tide(height: 0)
+field Tide.isHigh -> Bool
+fn Tide.init(height: Double)
+fn Tide.move(by hours: Int, _ more: String...) -> Tide
+type Water
+static const Water.high -> Water
+static const Water.low -> Water
+type Named
+field Named.name -> String
+more String
+fn String.shout() -> String

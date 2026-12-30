@@ -1,0 +1,17 @@
+language: html
+<script type="application/ld+json">{ "@type": "Tide", "a": [1, true] }</script>
+kkkkkkk pppp sssssssssssssssssssssk  ppppppp  ssssss  ppp   n  kkkk   kkkkkkkkk
+<script type="importmap">
+kkkkkkk pppp sssssssssssk
+{ "imports": { "vue": "./vue.js" } }
+  ppppppppp    ppppp  ssssssssss
+</script>
+kkkkkkkkk
+<script type="text/typescript">let a: number = 3;</script>
+kkkkkkk pppp ssssssssssssssssskkkk    yyyyyy   n kkkkkkkkk
+<script type="text/x-template"><p>{{ a }}</p></script>
+kkkkkkk pppp sssssssssssssssssk              kkkkkkkkk
+<script>const a = 3; // js</script>
+kkkkkkkkkkkkk     n  ccccckkkkkkkkk
+<style>a { color: red; }</style>
+kkkkkkkm   ppppp        kkkkkkkk

@@ -1,0 +1,75 @@
+language: lua
+#!/usr/bin/env lua
+cccccccccccccccccc
+-- A made-up module.
+cccccccccccccccccccc
+--[[ A block
+cccccccccccc
+     comment. ]]
+cccccccccccccccc
+--[==[ ]] still ]==]
+cccccccccccccccccccc
+local M = { size = 10, ["key"] = 0x1F, name = 'it\'s' }
+kkkkk y     pppp   nn   sssss    nnnn  pppp   ssskkss
+
+
+local function add(a, b)
+kkkkk kkkkkkkk fff
+  return a + b // 2
+  kkkkkk          n
+end
+kkk
+
+
+function M.sub.find(self, key)
+kkkkkkkk y     ffff
+  for index, value in ipairs(self.items) do
+  kkk              kk llllll      ppppp  kk
+    if value.name == key and index ~= 1 then
+    kk       pppp        kkk          n kkkk
+      return value.price
+      kkkkkk       ppppp
+    elseif not value then
+    kkkkkk kkk       kkkk
+      goto continue
+      kkkk
+    end
+    kkk
+    ::continue::
+
+  end
+  kkk
+  return nil
+  kkkkkk kkk
+end
+kkk
+
+
+function M:close(...)
+kkkkkkkk y fffff
+  self:flush()
+       lllll
+  local text = [[one
+  kkkkk        sssss
+two]] .. "a\tb\065" .. #self.items
+sssss    sskkskkkks          ppppp
+  repeat
+  kkkkkk
+    text = text:gsub("%s+", "")
+                llll sssss  ss
+  until text == "" or false
+  kkkkk         ss kk kkkkk
+end
+kkk
+
+
+M.map = function(list, f)
+y fff   kkkkkkkk
+  while true do break end
+  kkkkk kkkk kk kkkkk kkk
+end
+kkk
+
+
+return M
+kkkkkk y

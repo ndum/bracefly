@@ -1,0 +1,39 @@
+language: diff
+diff --git a/src/main.rs b/src/main.rs
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+index 1a2b3c4..5d6e7f8 100644
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+--- a/src/main.rs
+mmmmmmmmmmmmmmmmm
++++ b/src/main.rs
+mmmmmmmmmmmmmmmmm
+@@ -1,5 +1,6 @@ fn main() {
+kkkkkkkkkkkkkkk
+ use harbor::Harbor;
+
+-let old = 1;
+nnnnnnnnnnnnn
++let new = 2;
+sssssssssssss
++-- a line that was added
+sssssssssssssssssssssssss
+--- a line that was taken away
+nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+
+
+ same
+
+\ No newline at end of file
+ccccccccccccccccccccccccccc
+diff --git a/new.txt b/new.txt
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+new file mode 100644
+mmmmmmmmmmmmmmmmmmmm
+--- /dev/null
+mmmmmmmmmmmmm
++++ b/new.txt
+mmmmmmmmmmmmm
+@@ -0,0 +1 @@
+kkkkkkkkkkkkk
++first
+ssssss

@@ -1,0 +1,85 @@
+language: hcl
+# A made-up file.
+ccccccccccccccccc
+terraform {
+kkkkkkkkk
+  required_version = ">= 1.5"
+  pppppppppppppppp   ssssssss
+}
+
+
+
+variable "region" {
+kkkkkkkk ssssssss
+  type    = string
+  pppp      yyyyyy
+  default = "eu-central-1"
+            ssssssssssssss
+}
+
+
+
+/* A block
+cccccccccc
+   comment. */
+cccccccccccccc
+resource "aws_instance" "web" {
+kkkkkkkk ssssssssssssss sssss
+  count         = var.enabled ? 1 : 0
+  ppppp               ppppppp   n   n
+  ami           = data.aws_ami.ubuntu.id
+  ppp                  ppppppp pppppp pp
+  instance_type = "t3.${var.size}"
+  ppppppppppppp   sssskk    ppppks
+  tags = {
+  pppp
+    Name        = "web-${count.index + 1}-${lookup(var.names, "a", "b")}"
+    pppp          ssssskk      ppppp   nkskkllllll     ppppp  sss  sss ks
+    "Cost Center" = 42
+    sssssssssssss   nn
+    Enabled     = true
+    ppppppp       kkkk
+  }
+
+
+
+  user_data = <<-EOF
+  ppppppppp   kkkkkk
+    #!/bin/bash
+sssssssssssssss
+    echo "Hello ${var.name}"
+sssssssssssssssskk    ppppks
+    EOF
+    kkk
+
+
+  dynamic "ingress" {
+  kkkkkkk sssssssss
+    for_each = [for port in var.ports : port if port > 1024]
+    pppppppp    kkk      kk     ppppp        kk        nnnn
+    content {
+    kkkkkkk
+      from_port = ingress.value // the port
+      ppppppppp           ppppp ccccccccccc
+      protocol  = null
+      pppppppp    kkkk
+    }
+
+  }
+
+}
+
+
+
+locals {
+kkkkkk
+  names = { for k, v in var.map : upper(k) => v... }
+  ppppp     kkk      kk     ppp   lllll
+  text  = "%{ if var.on }yes\n%{ endif }"
+  pppp    skk kk     pp kssskkkk kkkkk ks
+}
+
+
+
+output "ip" { value = aws_instance.web[0].public_ip }
+kkkkkk ssss   ppppp                ppp n  ppppppppp

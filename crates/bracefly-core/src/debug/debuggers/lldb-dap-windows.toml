@@ -1,0 +1,15 @@
+# C, C++, Rust and Swift: https://lldb.llvm.org/use/lldbdap.html
+# On Windows it hands on itself what the program says.
+name = "lldb-dap"
+languages = ["c", "cpp", "rust", "swift"]
+system = "windows"
+command = ["lldb-dap", "'{ProgramFiles}/LLVM/bin/lldb-dap'"]
+install = "winget install LLVM.LLVM"
+
+[launch]
+# What a structure holds, in the place of where it lies.
+enableAutoVariableSummaries = true
+program = "{program}"
+args = "{arguments}"
+cwd = "{folder}"
+env = "{variables}"

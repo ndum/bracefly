@@ -1,0 +1,20 @@
+# Go: https://github.com/go-delve/delve
+# The program has the terminal of the command itself. On Windows it knows ports alone.
+name = "Delve"
+languages = ["go"]
+command = [
+    "dlv dap --listen unix:{socket}",
+    "'{HOME}/go/bin/dlv' dap --listen unix:{socket}",
+    "dlv dap --listen 127.0.0.1:{port}",
+    "'{USERPROFILE}/go/bin/dlv' dap --listen 127.0.0.1:{port}",
+]
+terminal = true
+install = "go install github.com/go-delve/delve/cmd/dlv@latest"
+
+[launch]
+mode = "debug"
+program = "{program}"
+args = "{arguments}"
+cwd = "{folder}"
+env = "{environment}"
+output = "{built}"

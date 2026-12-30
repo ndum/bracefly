@@ -1,0 +1,6 @@
+# Python: https://black.readthedocs.io
+name = "Black"
+languages = ["python"]
+command = "black --quiet --stdin-filename {file} -"
+files = ["pyproject.toml: [tool.black"]
+install = ["pipx install black", "{python} -m pip install black"]

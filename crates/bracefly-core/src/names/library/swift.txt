@@ -1,0 +1,163 @@
+// The library of Swift.
+print(_ items: Any..., separator: String, terminator: String)
+debugPrint(_ items: Any...)
+readLine(strippingNewline: Bool) String?
+fatalError(_ message: String)
+precondition(_ condition: Bool, _ message: String)
+assert(_ condition: Bool, _ message: String)
+min(_ x: T, _ y: T) T
+max(_ x: T, _ y: T) T
+abs(_ x: T) T
+zip(_ first: A, _ second: B) Sequence<(A, B)>
+stride(from: T, to: T, by: T) Sequence<T>
+type "": String
+type []<T>: Array<T>
+type {}<K, V>: Dictionary<K, V>
+type 0: Int
+type 0.5: Double
+type String
+  count Int
+  isEmpty Bool
+  first Character?
+  last Character?
+  startIndex String.Index
+  endIndex String.Index
+  lowercased() String
+  uppercased() String
+  capitalized String
+  hasPrefix(_ prefix: String) Bool
+  hasSuffix(_ suffix: String) Bool
+  contains(_ other: String) Bool
+  split(separator: Character) [Substring]
+  components(separatedBy: String) [String]
+  trimmingCharacters(in: CharacterSet) String
+  replacingOccurrences(of: String, with: String) String
+  append(_ other: String)
+  insert(_ character: Character, at: Index)
+  removeLast() Character
+  prefix(_ length: Int) Substring
+  suffix(_ length: Int) Substring
+  dropFirst(_ count: Int) Substring
+  dropLast(_ count: Int) Substring
+  reversed() [Character]
+  index(_ index: Index, offsetBy: Int) Index
+  data(using: Encoding) Data?
+  utf8 UTF8View
+type Substring: String
+type Sequence<T>
+  map(_ transform: (T) -> U) [U]
+  compactMap(_ transform: (T) -> U?) [U]
+  flatMap(_ transform: (T) -> [U]) [U]
+  filter(_ isIncluded: (T) -> Bool) [T]
+  reduce(_ initial: U, _ next: (U, T) -> U) U
+  forEach(_ body: (T) -> Void)
+  enumerated() Sequence<(offset: Int, element: T)>
+  sorted() [T]
+  sorted(by: (T, T) -> Bool) [T]
+  reversed() [T]
+  contains(_ element: T) Bool
+  contains(where: (T) -> Bool) Bool
+  first(where: (T) -> Bool) T?
+  allSatisfy(_ predicate: (T) -> Bool) Bool
+  min() T?
+  max() T?
+  min(by: (T, T) -> Bool) T?
+  max(by: (T, T) -> Bool) T?
+  prefix(_ length: Int) [T]
+  suffix(_ length: Int) [T]
+  dropFirst(_ count: Int) [T]
+  dropLast(_ count: Int) [T]
+  joined(separator: String) String
+  shuffled() [T]
+  lazy LazySequence<T>
+type Array<T>: Sequence<T>
+  count Int
+  isEmpty Bool
+  first T?
+  last T?
+  indices Range<Int>
+  append(_ element: T)
+  append(contentsOf: [T])
+  insert(_ element: T, at: Int)
+  remove(at: Int) T
+  removeFirst() T
+  removeLast() T
+  removeAll(where: (T) -> Bool)
+  popLast() T?
+  firstIndex(of: T) Int?
+  firstIndex(where: (T) -> Bool) Int?
+  sort()
+  sort(by: (T, T) -> Bool)
+  reverse()
+  shuffle()
+  swapAt(_ i: Int, _ j: Int)
+  randomElement() T?
+type Dictionary<K, V>
+  count Int
+  isEmpty Bool
+  keys Sequence<K>
+  values Sequence<V>
+  updateValue(_ value: V, forKey: K) V?
+  removeValue(forKey: K) V?
+  removeAll()
+  mapValues(_ transform: (V) -> U) [K: U]
+  filter(_ isIncluded: ((key: K, value: V)) -> Bool) [K: V]
+  forEach(_ body: ((key: K, value: V)) -> Void)
+  sorted(by: ((key: K, value: V), (key: K, value: V)) -> Bool) [(key: K, value: V)]
+type Set<T>: Sequence<T>
+  count Int
+  isEmpty Bool
+  insert(_ element: T)
+  remove(_ element: T) T?
+  union(_ other: Set<T>) Set<T>
+  intersection(_ other: Set<T>) Set<T>
+  subtracting(_ other: Set<T>) Set<T>
+  isSubset(of: Set<T>) Bool
+type Int
+  description String
+  isMultiple(of: Int) Bool
+  static random(in: Range<Int>) Int
+  magnitude UInt
+  static max Int
+  static min Int
+type Double
+  rounded() Double
+  squareRoot() Double
+  isNaN Bool
+  description String
+  static pi Double
+type Result<T, E>
+  get() T
+  map(_ transform: (T) -> U) Result<U, E>
+type Date
+  timeIntervalSince(_ date: Date) TimeInterval
+  timeIntervalSince1970 TimeInterval
+  addingTimeInterval(_ interval: TimeInterval) Date
+  formatted() String
+type URL
+  absoluteString String
+  host String?
+  path String
+  lastPathComponent String
+  pathExtension String
+  appendingPathComponent(_ component: String) URL
+  deletingLastPathComponent() URL
+type Data
+  count Int
+  write(to: URL)
+type FileManager
+  static default FileManager
+  fileExists(atPath: String) Bool
+  createDirectory(at: URL, withIntermediateDirectories: Bool)
+  removeItem(at: URL)
+  contentsOfDirectory(at: URL, includingPropertiesForKeys: [URLResourceKey]?) [URL]
+type UserDefaults
+  static standard UserDefaults
+  set(_ value: Any?, forKey: String)
+  string(forKey: String) String?
+  integer(forKey: String) Int
+  bool(forKey: String) Bool
+type Task
+  static sleep(for: Duration)
+  cancel()
+  isCancelled Bool

@@ -1,0 +1,8 @@
+# Kotlin: https://github.com/facebook/ktfmt
+name = "ktfmt"
+languages = ["kotlin"]
+command = "ktfmt --enable-editorconfig --stdin-name={file} -"
+files = [".editorconfig"]
+spaces = "4: --kotlinlang-style"
+install = "brew install ktfmt"
+page = "https://github.com/facebook/ktfmt/releases"

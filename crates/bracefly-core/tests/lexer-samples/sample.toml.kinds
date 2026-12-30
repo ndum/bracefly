@@ -1,0 +1,39 @@
+language: toml
+# The settings of a made-up service.
+cccccccccccccccccccccccccccccccccccc
+title = "Example \"quoted\" \u00e9"
+ppppp   ssssssssskksssssskkskkkkkks
+[server]
+kkkkkkkk
+host = 'localhost'
+pppp   sssssssssss
+port = 8080
+pppp   nnnn
+ratio = -1.5e3
+ppppp   nnnnnn
+enabled = true
+ppppppp   kkkk
+started = 1979-05-27T07:32:00Z
+ppppppp   nnnnnnnnnnnnnnnnnnnn
+"quoted key".inner = 0x1F
+pppppppppppp ppppp   nnnn
+site.name = """
+pppp pppp   sss
+A multi-line
+ssssssssssss
+string with \t an escape"""
+sssssssssssskksssssssssssss
+paths = [
+ppppp
+  "a/b",  # first
+  sssss   ccccccc
+  'c\d',
+  sssss
+]
+
+inline = { x = 1, y.z = inf }
+pppppp     p   n  p p   nnn
+[[products]]
+kkkkkkkkkkkk
+name = "Hammer"
+pppp   ssssssss

@@ -1,0 +1,1522 @@
+// The library of Go, made by make/make.py.
+type "": string
+type 0: int
+type 0.5: float64
+type string
+type error
+  Error() string
+len(v Type) int
+cap(v Type) int
+append(slice []T, elems ...T) []T
+make(t Type, size ...int) Type
+new(T) *T
+copy(dst, src []T) int
+delete(m map[K]V, key K)
+close(c chan T)
+panic(v any)
+recover() any
+min(x T, y ...T) T
+max(x T, y ...T) T
+clear(t T)
+print(args ...Type)
+println(args ...Type)
+module fmt
+  Append(b []byte, a ...any) []byte
+  Appendf(b []byte, format string, a ...any) []byte
+  Appendln(b []byte, a ...any) []byte
+  Errorf(format string, a ...any) (err error)
+  FormatString(state State, verb rune) string
+  Fprint(w io.Writer, a ...any) (n int, err error)
+  Fprintf(w io.Writer, format string, a ...any) (n int, err error)
+  Fprintln(w io.Writer, a ...any) (n int, err error)
+  Fscan(r io.Reader, a ...any) (n int, err error)
+  Fscanf(r io.Reader, format string, a ...any) (n int, err error)
+  Fscanln(r io.Reader, a ...any) (n int, err error)
+  Print(a ...any) (n int, err error)
+  Printf(format string, a ...any) (n int, err error)
+  Println(a ...any) (n int, err error)
+  Scan(a ...any) (n int, err error)
+  Scanf(format string, a ...any) (n int, err error)
+  Scanln(a ...any) (n int, err error)
+  Sprint(a ...any) string
+  Sprintf(format string, a ...any) string
+  Sprintln(a ...any) string
+  Sscan(str string, a ...any) (n int, err error)
+  Sscanf(str string, format string, a ...any) (n int, err error)
+  Sscanln(str string, a ...any) (n int, err error)
+module strings
+  Clone(s string) string
+  Compare(a, b string) int
+  Contains(s, substr string) bool
+  ContainsAny(s, chars string) bool
+  ContainsFunc(s string, f func(rune) bool) bool
+  ContainsRune(s string, r rune) bool
+  Count(s, substr string) int
+  Cut(s, sep string) (before, after string, found bool)
+  CutLast(s, sep string) (before, after string, found bool)
+  CutPrefix(s, prefix string) (after string, found bool)
+  CutSuffix(s, suffix string) (before string, found bool)
+  EqualFold(s, t string) bool
+  Fields(s string) []string
+  FieldsFunc(s string, f func(rune) bool) []string
+  FieldsFuncSeq(s string, f func(rune) bool) iter.Seq[string]
+  FieldsSeq(s string) iter.Seq[string]
+  HasPrefix(s, prefix string) bool
+  HasSuffix(s, suffix string) bool
+  Index(s, substr string) int
+  IndexAny(s, chars string) int
+  IndexByte(s string, c byte) int
+  IndexFunc(s string, f func(rune) bool) int
+  IndexRune(s string, r rune) int
+  Join(elems []string, sep string) string
+  LastIndex(s, substr string) int
+  LastIndexAny(s, chars string) int
+  LastIndexByte(s string, c byte) int
+  LastIndexFunc(s string, f func(rune) bool) int
+  Lines(s string) iter.Seq[string]
+  Map(mapping func(rune) rune, s string) string
+  Repeat(s string, count int) string
+  Replace(s, old, new string, n int) string
+  ReplaceAll(s, old, new string) string
+  Split(s, sep string) []string
+  SplitAfter(s, sep string) []string
+  SplitAfterN(s, sep string, n int) []string
+  SplitAfterSeq(s, sep string) iter.Seq[string]
+  SplitN(s, sep string, n int) []string
+  SplitSeq(s, sep string) iter.Seq[string]
+  Title(s string) string
+  ToLower(s string) string
+  ToLowerSpecial(c unicode.SpecialCase, s string) string
+  ToTitle(s string) string
+  ToTitleSpecial(c unicode.SpecialCase, s string) string
+  ToUpper(s string) string
+  ToUpperSpecial(c unicode.SpecialCase, s string) string
+  ToValidUTF8(s, replacement string) string
+  Trim(s, cutset string) string
+  TrimFunc(s string, f func(rune) bool) string
+  TrimLeft(s, cutset string) string
+  TrimLeftFunc(s string, f func(rune) bool) string
+  TrimPrefix(s, prefix string) string
+  TrimRight(s, cutset string) string
+  TrimRightFunc(s string, f func(rune) bool) string
+  TrimSpace(s string) string
+  TrimSuffix(s, suffix string) string
+  NewReader(s string) *Reader
+  NewReplacer(oldnew ...string) *Replacer
+module strconv
+  IntSize
+  ErrRange
+  ErrSyntax
+  AppendBool(dst []byte, b bool) []byte
+  AppendFloat(dst []byte, f float64, fmt byte, prec, bitSize int) []byte
+  AppendInt(dst []byte, i int64, base int) []byte
+  AppendQuote(dst []byte, s string) []byte
+  AppendQuoteRune(dst []byte, r rune) []byte
+  AppendQuoteRuneToASCII(dst []byte, r rune) []byte
+  AppendQuoteRuneToGraphic(dst []byte, r rune) []byte
+  AppendQuoteToASCII(dst []byte, s string) []byte
+  AppendQuoteToGraphic(dst []byte, s string) []byte
+  AppendUint(dst []byte, i uint64, base int) []byte
+  Atoi(s string) (int, error)
+  CanBackquote(s string) bool
+  FormatBool(b bool) string
+  FormatComplex(c complex128, fmt byte, prec, bitSize int) string
+  FormatFloat(f float64, fmt byte, prec, bitSize int) string
+  FormatInt(i int64, base int) string
+  FormatUint(i uint64, base int) string
+  IsGraphic(r rune) bool
+  IsPrint(r rune) bool
+  Itoa(i int) string
+  ParseBool(str string) (bool, error)
+  ParseComplex(s string, bitSize int) (complex128, error)
+  ParseFloat(s string, bitSize int) (float64, error)
+  ParseInt(s string, base int, bitSize int) (i int64, err error)
+  ParseUint(s string, base int, bitSize int) (uint64, error)
+  Quote(s string) string
+  QuoteRune(r rune) string
+  QuoteRuneToASCII(r rune) string
+  QuoteRuneToGraphic(r rune) string
+  QuoteToASCII(s string) string
+  QuoteToGraphic(s string) string
+  QuotedPrefix(s string) (string, error)
+  Unquote(s string) (string, error)
+  UnquoteChar(s string, quote byte) (value rune, multibyte bool, tail string, err error)
+module os
+  O_RDONLY int
+  SEEK_SET int
+  PathSeparator
+  ModeDir
+  DevNull
+  ErrInvalid
+  ErrProcessDone
+  Stdin
+  Chdir(dir string) error
+  Chmod(name string, mode FileMode) error
+  Chown(name string, uid, gid int) error
+  Chtimes(name string, atime time.Time, mtime time.Time) error
+  Clearenv()
+  CopyFS(dir string, fsys fs.FS) error
+  DirFS(dir string) fs.FS
+  Environ() []string
+  Executable() (string, error)
+  Exit(code int)
+  Expand(s string, mapping func(string) string) string
+  ExpandEnv(s string) string
+  Getegid() int
+  Getenv(key string) string
+  Geteuid() int
+  Getgid() int
+  Getgroups() ([]int, error)
+  Getpagesize() int
+  Getpid() int
+  Getppid() int
+  Getuid() int
+  Getwd() (dir string, err error)
+  Hostname() (name string, err error)
+  IsExist(err error) bool
+  IsNotExist(err error) bool
+  IsPathSeparator(c uint8) bool
+  IsPermission(err error) bool
+  IsTimeout(err error) bool
+  Lchown(name string, uid, gid int) error
+  Link(oldname, newname string) error
+  LookupEnv(key string) (string, bool)
+  Mkdir(name string, perm FileMode) error
+  MkdirAll(path string, perm FileMode) error
+  MkdirTemp(dir, pattern string) (string, error)
+  NewSyscallError(syscall string, err error) error
+  Pipe() (r *File, w *File, err error)
+  ReadFile(name string) ([]byte, error)
+  Readlink(name string) (string, error)
+  Remove(name string) error
+  RemoveAll(path string) error
+  Rename(oldpath, newpath string) error
+  SameFile(fi1, fi2 FileInfo) bool
+  Setenv(key, value string) error
+  Symlink(oldname, newname string) error
+  TempDir() string
+  Truncate(name string, size int64) error
+  Unsetenv(key string) error
+  UserCacheDir() (string, error)
+  UserConfigDir() (string, error)
+  UserHomeDir() (string, error)
+  WriteFile(name string, data []byte, perm FileMode) error
+  ReadDir(name string) ([]DirEntry, error)
+  Create(name string) (*File, error)
+  CreateTemp(dir, pattern string) (*File, error)
+  NewFile(fd uintptr, name string) *File
+  Open(name string) (*File, error)
+  OpenFile(name string, flag int, perm FileMode) (*File, error)
+  OpenInRoot(dir, name string) (*File, error)
+  Lstat(name string) (FileInfo, error)
+  Stat(name string) (FileInfo, error)
+  FindProcess(pid int) (*Process, error)
+  StartProcess(name string, argv []string, attr *ProcAttr) (*Process, error)
+  OpenRoot(name string) (*Root, error)
+  Interrupt Signal
+module errors
+  ErrUnsupported
+  As(err error, target any) bool
+  AsType(err error) (E, bool)
+  Is(err, target error) bool
+  Join(errs ...error) error
+  New(text string) error
+  Unwrap(err error) error
+module time
+  Layout
+  Nanosecond Duration
+  After(d Duration) <-chan Time
+  Sleep(d Duration)
+  Tick(d Duration) <-chan Time
+  ParseDuration(s string) (Duration, error)
+  Since(t Time) Duration
+  Until(t Time) Duration
+  FixedZone(name string, offset int) *Location
+  LoadLocation(name string) (*Location, error)
+  LoadLocationFromTZData(name string, data []byte) (*Location, error)
+  January Month
+  NewTicker(d Duration) *Ticker
+  Date(year int, month Month, day, hour, min, sec, nsec int, loc *Location) Time
+  Now() Time
+  Parse(layout, value string) (Time, error)
+  ParseInLocation(layout, value string, loc *Location) (Time, error)
+  Unix(sec int64, nsec int64) Time
+  UnixMicro(usec int64) Time
+  UnixMilli(msec int64) Time
+  AfterFunc(d Duration, f func()) *Timer
+  NewTimer(d Duration) *Timer
+  Sunday Weekday
+module sort
+  Find(n int, cmp func(int) int) (i int, found bool)
+  Float64s(x []float64)
+  Float64sAreSorted(x []float64) bool
+  Ints(x []int)
+  IntsAreSorted(x []int) bool
+  IsSorted(data Interface) bool
+  Search(n int, f func(int) bool) int
+  SearchFloat64s(a []float64, x float64) int
+  SearchInts(a []int, x int) int
+  SearchStrings(a []string, x string) int
+  Slice(x any, less func(i, j int) bool)
+  SliceIsSorted(x any, less func(i, j int) bool) bool
+  SliceStable(x any, less func(i, j int) bool)
+  Sort(data Interface)
+  Stable(data Interface)
+  Strings(x []string)
+  StringsAreSorted(x []string) bool
+  Reverse(data Interface) Interface
+module slices
+  All(s Slice) iter.Seq2[int, E]
+  AppendSeq(s Slice, seq iter.Seq[E]) Slice
+  Backward(s Slice) iter.Seq2[int, E]
+  BinarySearch(x S, target E) (int, bool)
+  BinarySearchFunc(x S, target T, cmp func(E, T) int) (int, bool)
+  Chunk(s Slice, n int) iter.Seq[Slice]
+  Clip(s S) S
+  Clone(s S) S
+  Collect(seq iter.Seq[E]) []E
+  Compact(s S) S
+  CompactFunc(s S, eq func(E, E) bool) S
+  Compare(s1, s2 S) int
+  CompareFunc(s1 Sa, s2 Sb, cmp func(Ea, Eb) int) int
+  Concat(slices ...S) S
+  Contains(s S, v E) bool
+  ContainsFunc(s S, f func(E) bool) bool
+  Delete(s S, i, j int) S
+  DeleteFunc(s S, del func(E) bool) S
+  Equal(s1, s2 S) bool
+  EqualFunc(s1 Sa, s2 Sb, eq func(Ea, Eb) bool) bool
+  Grow(s S, n int) S
+  Index(s S, v E) int
+  IndexFunc(s S, f func(E) bool) int
+  Insert(s S, i int, v ...E) S
+  IsSorted(x S) bool
+  IsSortedFunc(x S, cmp func(a, b E) int) bool
+  Max(x S) E
+  MaxFunc(x S, cmp func(a, b E) int) E
+  Min(x S) E
+  MinFunc(x S, cmp func(a, b E) int) E
+  Repeat(x S, count int) S
+  Replace(s S, i, j int, v ...E) S
+  Reverse(s S)
+  Sort(x S)
+  SortFunc(x S, cmp func(a, b E) int)
+  SortStableFunc(x S, cmp func(a, b E) int)
+  Sorted(seq iter.Seq[E]) []E
+  SortedFunc(seq iter.Seq[E], cmp func(E, E) int) []E
+  SortedStableFunc(seq iter.Seq[E], cmp func(E, E) int) []E
+  Values(s Slice) iter.Seq[E]
+module maps
+  All(m Map) iter.Seq2[K, V]
+  Clone(m M) M
+  Collect(seq iter.Seq2[K, V]) map[K]V
+  Copy(dst Ma, src Mb)
+  DeleteFunc(m M, del func(K, V) bool)
+  Equal(m1 Ma, m2 Mb) bool
+  EqualFunc(m1 Ma, m2 Mb, eq func(Va, Vb) bool) bool
+  Insert(m Map, seq iter.Seq2[K, V])
+  Keys(m Map) iter.Seq[K]
+  Values(m Map) iter.Seq[V]
+module math
+  E
+  MaxFloat32
+  Abs(x float64) float64
+  Acos(x float64) float64
+  Acosh(x float64) float64
+  Asin(x float64) float64
+  Asinh(x float64) float64
+  Atan(x float64) float64
+  Atan2(y, x float64) float64
+  Atanh(x float64) float64
+  Cbrt(x float64) float64
+  Ceil(x float64) float64
+  Copysign(f, sign float64) float64
+  Cos(x float64) float64
+  Cosh(x float64) float64
+  Dim(x, y float64) float64
+  Erf(x float64) float64
+  Erfc(x float64) float64
+  Erfcinv(x float64) float64
+  Erfinv(x float64) float64
+  Exp(x float64) float64
+  Exp2(x float64) float64
+  Expm1(x float64) float64
+  FMA(x, y, z float64) float64
+  Float32bits(f float32) uint32
+  Float32frombits(b uint32) float32
+  Float64bits(f float64) uint64
+  Float64frombits(b uint64) float64
+  Floor(x float64) float64
+  Frexp(f float64) (frac float64, exp int)
+  Gamma(x float64) float64
+  Hypot(p, q float64) float64
+  Ilogb(x float64) int
+  Inf(sign int) float64
+  IsInf(f float64, sign int) bool
+  IsNaN(f float64) (is bool)
+  J0(x float64) float64
+  J1(x float64) float64
+  Jn(n int, x float64) float64
+  Ldexp(frac float64, exp int) float64
+  Lgamma(x float64) (lgamma float64, sign int)
+  Log(x float64) float64
+  Log10(x float64) float64
+  Log1p(x float64) float64
+  Log2(x float64) float64
+  Logb(x float64) float64
+  Max(x, y float64) float64
+  Min(x, y float64) float64
+  Mod(x, y float64) float64
+  Modf(f float64) (integer float64, fractional float64)
+  NaN() float64
+  Nextafter(x, y float64) (r float64)
+  Nextafter32(x, y float32) (r float32)
+  Pow(x, y float64) float64
+  Pow10(n int) float64
+  Remainder(x, y float64) float64
+  Round(x float64) float64
+  RoundToEven(x float64) float64
+  Signbit(x float64) bool
+  Sin(x float64) float64
+  Sincos(x float64) (sin, cos float64)
+  Sinh(x float64) float64
+  Sqrt(x float64) float64
+  Tan(x float64) float64
+  Tanh(x float64) float64
+  Trunc(x float64) float64
+  Y0(x float64) float64
+  Y1(x float64) float64
+  Yn(n int, x float64) float64
+module rand
+  ExpFloat64() float64
+  Float32() float32
+  Float64() float64
+  Int() int
+  Int31() int32
+  Int31n(n int32) int32
+  Int63() int64
+  Int63n(n int64) int64
+  Intn(n int) int
+  NormFloat64() float64
+  Perm(n int) []int
+  Read(p []byte) (n int, err error)
+  Seed(seed int64)
+  Shuffle(n int, swap func(i, j int))
+  Uint32() uint32
+  Uint64() uint64
+  New(src Source) *Rand
+  NewSource(seed int64) Source
+  NewZipf(r *Rand, s float64, v float64, imax uint64) *Zipf
+module bufio
+  MaxScanTokenSize
+  ErrInvalidUnreadByte
+  ErrTooLong
+  ErrFinalToken
+  ScanBytes(data []byte, atEOF bool) (advance int, token []byte, err error)
+  ScanLines(data []byte, atEOF bool) (advance int, token []byte, err error)
+  ScanRunes(data []byte, atEOF bool) (advance int, token []byte, err error)
+  ScanWords(data []byte, atEOF bool) (advance int, token []byte, err error)
+  NewReadWriter(r *Reader, w *Writer) *ReadWriter
+  NewReader(rd io.Reader) *Reader
+  NewReaderSize(rd io.Reader, size int) *Reader
+  NewScanner(r io.Reader) *Scanner
+  NewWriter(w io.Writer) *Writer
+  NewWriterSize(w io.Writer, size int) *Writer
+module bytes
+  MinRead
+  ErrTooLarge
+  Clone(b []byte) []byte
+  Compare(a, b []byte) int
+  Contains(b, subslice []byte) bool
+  ContainsAny(b []byte, chars string) bool
+  ContainsFunc(b []byte, f func(rune) bool) bool
+  ContainsRune(b []byte, r rune) bool
+  Count(s, sep []byte) int
+  Cut(s, sep []byte) (before, after []byte, found bool)
+  CutLast(s, sep []byte) (before, after []byte, found bool)
+  CutPrefix(s, prefix []byte) (after []byte, found bool)
+  CutSuffix(s, suffix []byte) (before []byte, found bool)
+  Equal(a, b []byte) bool
+  EqualFold(s, t []byte) bool
+  Fields(s []byte) [][]byte
+  FieldsFunc(s []byte, f func(rune) bool) [][]byte
+  FieldsFuncSeq(s []byte, f func(rune) bool) iter.Seq[[]byte]
+  FieldsSeq(s []byte) iter.Seq[[]byte]
+  HasPrefix(s, prefix []byte) bool
+  HasSuffix(s, suffix []byte) bool
+  Index(s, sep []byte) int
+  IndexAny(s []byte, chars string) int
+  IndexByte(b []byte, c byte) int
+  IndexFunc(s []byte, f func(r rune) bool) int
+  IndexRune(s []byte, r rune) int
+  Join(s [][]byte, sep []byte) []byte
+  LastIndex(s, sep []byte) int
+  LastIndexAny(s []byte, chars string) int
+  LastIndexByte(s []byte, c byte) int
+  LastIndexFunc(s []byte, f func(r rune) bool) int
+  Lines(s []byte) iter.Seq[[]byte]
+  Map(mapping func(r rune) rune, s []byte) []byte
+  Repeat(b []byte, count int) []byte
+  Replace(s, old, new []byte, n int) []byte
+  ReplaceAll(s, old, new []byte) []byte
+  Runes(s []byte) []rune
+  Split(s, sep []byte) [][]byte
+  SplitAfter(s, sep []byte) [][]byte
+  SplitAfterN(s, sep []byte, n int) [][]byte
+  SplitAfterSeq(s, sep []byte) iter.Seq[[]byte]
+  SplitN(s, sep []byte, n int) [][]byte
+  SplitSeq(s, sep []byte) iter.Seq[[]byte]
+  Title(s []byte) []byte
+  ToLower(s []byte) []byte
+  ToLowerSpecial(c unicode.SpecialCase, s []byte) []byte
+  ToTitle(s []byte) []byte
+  ToTitleSpecial(c unicode.SpecialCase, s []byte) []byte
+  ToUpper(s []byte) []byte
+  ToUpperSpecial(c unicode.SpecialCase, s []byte) []byte
+  ToValidUTF8(s, replacement []byte) []byte
+  Trim(s []byte, cutset string) []byte
+  TrimFunc(s []byte, f func(r rune) bool) []byte
+  TrimLeft(s []byte, cutset string) []byte
+  TrimLeftFunc(s []byte, f func(r rune) bool) []byte
+  TrimPrefix(s, prefix []byte) []byte
+  TrimRight(s []byte, cutset string) []byte
+  TrimRightFunc(s []byte, f func(r rune) bool) []byte
+  TrimSpace(s []byte) []byte
+  TrimSuffix(s, suffix []byte) []byte
+  NewBuffer(buf []byte) *Buffer
+  NewBufferString(s string) *Buffer
+  NewReader(b []byte) *Reader
+module io
+  SeekStart
+  EOF
+  ErrClosedPipe
+  ErrNoProgress
+  ErrShortBuffer
+  ErrShortWrite
+  ErrUnexpectedEOF
+  Copy(dst Writer, src Reader) (written int64, err error)
+  CopyBuffer(dst Writer, src Reader, buf []byte) (written int64, err error)
+  CopyN(dst Writer, src Reader, n int64) (written int64, err error)
+  Pipe() (*PipeReader, *PipeWriter)
+  ReadAll(r Reader) ([]byte, error)
+  ReadAtLeast(r Reader, buf []byte, min int) (n int, err error)
+  ReadFull(r Reader, buf []byte) (n int, err error)
+  WriteString(w Writer, s string) (n int, err error)
+  NewOffsetWriter(w WriterAt, off int64) *OffsetWriter
+  NopCloser(r Reader) ReadCloser
+  LimitReader(r Reader, n int64) Reader
+  MultiReader(readers ...Reader) Reader
+  TeeReader(r Reader, w Writer) Reader
+  NewSectionReader(r ReaderAt, off int64, n int64) *SectionReader
+  Discard Writer
+  MultiWriter(writers ...Writer) Writer
+module filepath
+  Separator
+  ErrBadPattern
+  SkipAll error
+  SkipDir error
+  Abs(path string) (string, error)
+  Base(path string) string
+  Clean(path string) string
+  Dir(path string) string
+  EvalSymlinks(path string) (string, error)
+  Ext(path string) string
+  FromSlash(path string) string
+  Glob(pattern string) (matches []string, err error)
+  HasPrefix(p, prefix string) bool
+  IsAbs(path string) bool
+  IsLocal(path string) bool
+  Join(elem ...string) string
+  Localize(path string) (string, error)
+  Match(pattern, name string) (matched bool, err error)
+  Rel(basePath, targPath string) (string, error)
+  Split(path string) (dir, file string)
+  SplitList(path string) []string
+  ToSlash(path string) string
+  VolumeName(path string) string
+  Walk(root string, fn WalkFunc) error
+  WalkDir(root string, fn fs.WalkDirFunc) error
+module regexp
+  Match(pattern string, b []byte) (matched bool, err error)
+  MatchReader(pattern string, r io.RuneReader) (matched bool, err error)
+  MatchString(pattern string, s string) (matched bool, err error)
+  QuoteMeta(s string) string
+  Compile(expr string) (*Regexp, error)
+  CompilePOSIX(expr string) (*Regexp, error)
+  MustCompile(str string) *Regexp
+  MustCompilePOSIX(str string) *Regexp
+module json
+  Compact(dst *bytes.Buffer, src []byte) error
+  HTMLEscape(dst *bytes.Buffer, src []byte)
+  Indent(dst *bytes.Buffer, src []byte, prefix, indent string) error
+  Marshal(v any) ([]byte, error)
+  MarshalIndent(v any, prefix, indent string) ([]byte, error)
+  Unmarshal(data []byte, v any) error
+  Valid(data []byte) bool
+  NewDecoder(r io.Reader) *Decoder
+  NewEncoder(w io.Writer) *Encoder
+  CallMethodsWithLegacySemantics(v bool) Options
+  DefaultOptionsV1() Options
+  FormatByteArrayAsArray(v bool) Options
+  FormatBytesWithLegacySemantics(v bool) Options
+  FormatDurationAsNano(v bool) Options
+  MatchCaseSensitiveDelimiter(v bool) Options
+  MergeWithLegacySemantics(v bool) Options
+  OmitEmptyWithLegacySemantics(v bool) Options
+  ParseBytesWithLooseRFC4648(v bool) Options
+  ParseTimeWithLooseRFC3339(v bool) Options
+  ReportErrorsWithLegacySemantics(v bool) Options
+  StringifyWithLegacySemantics(v bool) Options
+  UnmarshalArrayFromAnyLength(v bool) Options
+module http
+  MethodGet
+  StatusContinue
+  DefaultMaxHeaderBytes
+  DefaultMaxHeaderValueCount
+  DefaultMaxIdleConnsPerHost
+  TimeFormat
+  TrailerPrefix
+  ErrNotSupported
+  ErrBodyNotAllowed
+  ServerContextKey
+  DefaultClient
+  DefaultServeMux
+  ErrAbortHandler
+  ErrBodyReadAfterClose
+  ErrHandlerTimeout
+  ErrLineTooLong
+  ErrMissingFile
+  ErrNoCookie
+  ErrNoLocation
+  ErrSchemeMismatch
+  ErrServerClosed
+  ErrSkipAltProtocol
+  ErrUseLastResponse
+  NoBody
+  CanonicalHeaderKey(s string) string
+  DetectContentType(data []byte) string
+  Error(w ResponseWriter, error string, code int)
+  Get(url string) (resp *Response, err error)
+  Handle(pattern string, handler Handler)
+  HandleFunc(pattern string, handler func(ResponseWriter, *Request))
+  Head(url string) (resp *Response, err error)
+  ListenAndServe(addr string, handler Handler) error
+  ListenAndServeTLS(addr, certFile, keyFile string, handler Handler) error
+  MaxBytesReader(w ResponseWriter, r io.ReadCloser, n int64) io.ReadCloser
+  NewRequest(method, url string, body io.Reader) (*Request, error)
+  NewRequestWithContext(ctx context.Context, method, url string, body io.Reader) (*Request, error)
+  NotFound(w ResponseWriter, r *Request)
+  ParseCookie(line string) ([]*Cookie, error)
+  ParseHTTPVersion(vers string) (major, minor int, ok bool)
+  ParseSetCookie(line string) (*Cookie, error)
+  ParseTime(text string) (t time.Time, err error)
+  Post(url, contentType string, body io.Reader) (resp *Response, err error)
+  PostForm(url string, data url.Values) (resp *Response, err error)
+  ProxyFromEnvironment(req *Request) (*url.URL, error)
+  ProxyURL(fixedURL *url.URL) func(*Request) (*url.URL, error)
+  ReadRequest(b *bufio.Reader) (*Request, error)
+  ReadResponse(r *bufio.Reader, req *Request) (*Response, error)
+  Redirect(w ResponseWriter, r *Request, url string, code int)
+  Serve(l net.Listener, handler Handler) error
+  ServeContent(w ResponseWriter, req *Request, name string, modtime time.Time, ...)
+  ServeFile(w ResponseWriter, r *Request, name string)
+  ServeFileFS(w ResponseWriter, r *Request, fsys fs.FS, name string)
+  ServeTLS(l net.Listener, handler Handler, certFile, keyFile string) error
+  SetCookie(w ResponseWriter, cookie *Cookie)
+  StatusText(code int) string
+  StateNew ConnState
+  NewCrossOriginProtection() *CrossOriginProtection
+  FS(fsys fs.FS) FileSystem
+  AllowQuerySemicolons(h Handler) Handler
+  FileServer(root FileSystem) Handler
+  FileServerFS(root fs.FS) Handler
+  MaxBytesHandler(h Handler, n int64) Handler
+  NotFoundHandler() Handler
+  RedirectHandler(url string, code int) Handler
+  StripPrefix(prefix string, h Handler) Handler
+  TimeoutHandler(h Handler, dt time.Duration, msg string) Handler
+  NewResponseController(rw ResponseWriter) *ResponseController
+  DefaultTransport RoundTripper
+  NewFileTransport(fs FileSystem) RoundTripper
+  NewFileTransportFS(fsys fs.FS) RoundTripper
+  SameSiteDefaultMode SameSite
+  NewServeMux() *ServeMux
+module url
+  JoinPath(base string, elem ...string) (result string, err error)
+  PathEscape(s string) string
+  PathUnescape(s string) (string, error)
+  QueryEscape(s string) string
+  QueryUnescape(s string) (string, error)
+  Parse(rawURL string) (*URL, error)
+  ParseRequestURI(rawURL string) (*URL, error)
+  User(username string) *Userinfo
+  UserPassword(username, password string) *Userinfo
+  ParseQuery(query string) (Values, error)
+module sync
+  OnceFunc(f func()) func()
+  OnceValue(f func() T) func() T
+  OnceValues(f func() (Ta, Tb)) func() (Ta, Tb)
+  NewCond(l Locker) *Cond
+module atomic
+  AddInt32(addr *int32, delta int32) (new int32)
+  AddInt64(addr *int64, delta int64) (new int64)
+  AddUint32(addr *uint32, delta uint32) (new uint32)
+  AddUint64(addr *uint64, delta uint64) (new uint64)
+  AddUintptr(addr *uintptr, delta uintptr) (new uintptr)
+  AndInt32(addr *int32, mask int32) (old int32)
+  AndInt64(addr *int64, mask int64) (old int64)
+  AndUint32(addr *uint32, mask uint32) (old uint32)
+  AndUint64(addr *uint64, mask uint64) (old uint64)
+  AndUintptr(addr *uintptr, mask uintptr) (old uintptr)
+  CompareAndSwapInt32(addr *int32, old, new int32) (swapped bool)
+  CompareAndSwapInt64(addr *int64, old, new int64) (swapped bool)
+  CompareAndSwapPointer(addr *unsafe.Pointer, old, new unsafe.Pointer) (swapped bool)
+  CompareAndSwapUint32(addr *uint32, old, new uint32) (swapped bool)
+  CompareAndSwapUint64(addr *uint64, old, new uint64) (swapped bool)
+  CompareAndSwapUintptr(addr *uintptr, old, new uintptr) (swapped bool)
+  LoadInt32(addr *int32) (val int32)
+  LoadInt64(addr *int64) (val int64)
+  LoadPointer(addr *unsafe.Pointer) (val unsafe.Pointer)
+  LoadUint32(addr *uint32) (val uint32)
+  LoadUint64(addr *uint64) (val uint64)
+  LoadUintptr(addr *uintptr) (val uintptr)
+  OrInt32(addr *int32, mask int32) (old int32)
+  OrInt64(addr *int64, mask int64) (old int64)
+  OrUint32(addr *uint32, mask uint32) (old uint32)
+  OrUint64(addr *uint64, mask uint64) (old uint64)
+  OrUintptr(addr *uintptr, mask uintptr) (old uintptr)
+  StoreInt32(addr *int32, val int32)
+  StoreInt64(addr *int64, val int64)
+  StorePointer(addr *unsafe.Pointer, val unsafe.Pointer)
+  StoreUint32(addr *uint32, val uint32)
+  StoreUint64(addr *uint64, val uint64)
+  StoreUintptr(addr *uintptr, val uintptr)
+  SwapInt32(addr *int32, new int32) (old int32)
+  SwapInt64(addr *int64, new int64) (old int64)
+  SwapPointer(addr *unsafe.Pointer, new unsafe.Pointer) (old unsafe.Pointer)
+  SwapUint32(addr *uint32, new uint32) (old uint32)
+  SwapUint64(addr *uint64, new uint64) (old uint64)
+  SwapUintptr(addr *uintptr, new uintptr) (old uintptr)
+module context
+  Canceled
+  DeadlineExceeded error
+  AfterFunc(ctx Context, f func()) (stop func() bool)
+  Cause(c Context) error
+  WithCancel(parent Context) (ctx Context, cancel CancelFunc)
+  WithCancelCause(parent Context) (ctx Context, cancel CancelCauseFunc)
+  WithDeadline(parent Context, d time.Time) (Context, CancelFunc)
+  WithDeadlineCause(parent Context, d time.Time, cause error) (Context, CancelFunc)
+  WithTimeout(parent Context, timeout time.Duration) (Context, CancelFunc)
+  WithTimeoutCause(parent Context, timeout time.Duration, cause error) (Context, CancelFunc)
+  Background() Context
+  TODO() Context
+  WithValue(parent Context, key, val any) Context
+  WithoutCancel(parent Context) Context
+module log
+  Ldate
+  Fatal(v ...any)
+  Fatalf(format string, v ...any)
+  Fatalln(v ...any)
+  Flags() int
+  Output(calldepth int, s string) error
+  Panic(v ...any)
+  Panicf(format string, v ...any)
+  Panicln(v ...any)
+  Prefix() string
+  Print(v ...any)
+  Printf(format string, v ...any)
+  Println(v ...any)
+  SetFlags(flag int)
+  SetOutput(w io.Writer)
+  SetPrefix(prefix string)
+  Writer() io.Writer
+  Default() *Logger
+  New(out io.Writer, prefix string, flag int) *Logger
+module flag
+  ErrHelp
+  Usage
+  Arg(i int) string
+  Args() []string
+  Bool(name string, value bool, usage string) *bool
+  BoolFunc(name, usage string, fn func(string) error)
+  BoolVar(p *bool, name string, value bool, usage string)
+  Duration(name string, value time.Duration, usage string) *time.Duration
+  DurationVar(p *time.Duration, name string, value time.Duration, usage string)
+  Float64(name string, value float64, usage string) *float64
+  Float64Var(p *float64, name string, value float64, usage string)
+  Func(name, usage string, fn func(string) error)
+  Int(name string, value int, usage string) *int
+  Int64(name string, value int64, usage string) *int64
+  Int64Var(p *int64, name string, value int64, usage string)
+  IntVar(p *int, name string, value int, usage string)
+  NArg() int
+  NFlag() int
+  Parse()
+  Parsed() bool
+  PrintDefaults()
+  Set(name, value string) error
+  String(name string, value string, usage string) *string
+  StringVar(p *string, name string, value string, usage string)
+  TextVar(p encoding.TextUnmarshaler, name string, value encoding.TextMarshaler, ...)
+  Uint(name string, value uint, usage string) *uint
+  Uint64(name string, value uint64, usage string) *uint64
+  Uint64Var(p *uint64, name string, value uint64, usage string)
+  UintVar(p *uint, name string, value uint, usage string)
+  UnquoteUsage(flag *Flag) (name string, usage string)
+  Var(value Value, name string, usage string)
+  Visit(fn func(*Flag))
+  VisitAll(fn func(*Flag))
+  ContinueOnError ErrorHandling
+  Lookup(name string) *Flag
+  NewFlagSet(name string, errorHandling ErrorHandling) *FlagSet
+module unicode
+  MaxRune
+  UpperCase
+  UpperLower
+  Version
+  Cc
+  Adlam
+  ASCII_Hex_Digit
+  CaseRanges
+  Categories
+  CategoryAliases
+  FoldCategory
+  FoldScript
+  GraphicRanges
+  PrintRanges
+  Properties
+  Scripts
+  In(r rune, ranges ...*RangeTable) bool
+  Is(rangeTab *RangeTable, r rune) bool
+  IsControl(r rune) bool
+  IsDigit(r rune) bool
+  IsGraphic(r rune) bool
+  IsLetter(r rune) bool
+  IsLower(r rune) bool
+  IsMark(r rune) bool
+  IsNumber(r rune) bool
+  IsOneOf(ranges []*RangeTable, r rune) bool
+  IsPrint(r rune) bool
+  IsPunct(r rune) bool
+  IsSpace(r rune) bool
+  IsSymbol(r rune) bool
+  IsTitle(r rune) bool
+  IsUpper(r rune) bool
+  SimpleFold(r rune) rune
+  To(_case int, r rune) rune
+  ToLower(r rune) rune
+  ToTitle(r rune) rune
+  ToUpper(r rune) rune
+  AzeriCase SpecialCase
+  TurkishCase SpecialCase
+module exec
+  ErrDot
+  ErrNotFound
+  ErrWaitDelay
+  LookPath(file string) (string, error)
+  Command(name string, arg ...string) *Cmd
+  CommandContext(ctx context.Context, name string, arg ...string) *Cmd
+module testing
+  AllocsPerRun(runs int, f func()) (avg float64)
+  CoverMode() string
+  Coverage() float64
+  Init()
+  Main(matchString func(pat, str string) (bool, error), tests []InternalTest, ...)
+  RegisterCover(c Cover)
+  RunBenchmarks(matchString func(pat, str string) (bool, error), ...)
+  RunExamples(matchString func(pat, str string) (bool, error), examples []InternalExample) (ok bool)
+  RunTests(matchString func(pat, str string) (bool, error), tests []InternalTest) (ok bool)
+  Short() bool
+  Testing() bool
+  Verbose() bool
+  Benchmark(f func(b *B)) BenchmarkResult
+  MainStart(deps testDeps, tests []InternalTest, benchmarks []InternalBenchmark, ...) *M
+type Formatter
+type GoStringer
+type ScanState
+type State
+type Stringer
+  String() string
+type Builder
+  Cap() int
+  Grow(n int)
+  Len() int
+  Reset()
+  String() string
+  Write(p []byte) (int, error)
+  WriteByte(c byte) error
+  WriteRune(r rune) (int, error)
+  WriteString(s string) (int, error)
+type Reader
+  Len() int
+  Read(b []byte) (n int, err error)
+  ReadAt(b []byte, off int64) (n int, err error)
+  ReadByte() (byte, error)
+  ReadRune() (ch rune, size int, err error)
+  Reset(s string)
+  Seek(offset int64, whence int) (int64, error)
+  Size() int64
+  UnreadByte() error
+  UnreadRune() error
+  WriteTo(w io.Writer) (n int64, err error)
+type Replacer
+  Replace(s string) string
+  WriteString(w io.Writer, s string) (n int, err error)
+type NumError
+type DirEntry
+type FileInfo
+type FileMode
+type LinkError
+type PathError
+type ProcAttr
+type Process
+type ProcessState
+type Root
+type Signal
+type SyscallError
+type File
+  Chdir() error
+  Chmod(mode FileMode) error
+  Chown(uid, gid int) error
+  Close() error
+  Fd() uintptr
+  Name() string
+  Read(b []byte) (n int, err error)
+  ReadAt(b []byte, off int64) (n int, err error)
+  ReadDir(n int) ([]DirEntry, error)
+  ReadFrom(r io.Reader) (n int64, err error)
+  Readdir(n int) ([]FileInfo, error)
+  Readdirnames(n int) (names []string, err error)
+  Seek(offset int64, whence int) (ret int64, err error)
+  SetDeadline(t time.Time) error
+  SetReadDeadline(t time.Time) error
+  SetWriteDeadline(t time.Time) error
+  Stat() (FileInfo, error)
+  Sync() error
+  SyscallConn() (syscall.RawConn, error)
+  Truncate(size int64) error
+  Write(b []byte) (n int, err error)
+  WriteAt(b []byte, off int64) (n int, err error)
+  WriteString(s string) (n int, err error)
+  WriteTo(w io.Writer) (n int64, err error)
+type Location
+type Month
+type ParseError
+type Weekday
+type Time
+  Add(d Duration) Time
+  AddDate(years int, months int, days int) Time
+  After(u Time) bool
+  AppendBinary(b []byte) ([]byte, error)
+  AppendFormat(b []byte, layout string) []byte
+  AppendText(b []byte) ([]byte, error)
+  Before(u Time) bool
+  Clock() (hour, min, sec int)
+  Compare(u Time) int
+  Date() (year int, month Month, day int)
+  Day() int
+  Equal(u Time) bool
+  Format(layout string) string
+  GoString() string
+  GobDecode(data []byte) error
+  GobEncode() ([]byte, error)
+  Hour() int
+  ISOWeek() (year, week int)
+  In(loc *Location) Time
+  IsDST() bool
+  IsZero() bool
+  Local() Time
+  Location() *Location
+  MarshalBinary() ([]byte, error)
+  MarshalJSON() ([]byte, error)
+  MarshalText() ([]byte, error)
+  Minute() int
+  Month() Month
+  Nanosecond() int
+  Round(d Duration) Time
+  Second() int
+  String() string
+  Sub(u Time) Duration
+  Truncate(d Duration) Time
+  UTC() Time
+  Unix() int64
+  UnixMicro() int64
+  UnixMilli() int64
+  UnixNano() int64
+  UnmarshalBinary(data []byte) error
+  UnmarshalJSON(data []byte) error
+  UnmarshalText(data []byte) error
+  Weekday() Weekday
+  Year() int
+  YearDay() int
+  Zone() (name string, offset int)
+  ZoneBounds() (start, end Time)
+type Duration
+  Abs() Duration
+  Hours() float64
+  Microseconds() int64
+  Milliseconds() int64
+  Minutes() float64
+  Nanoseconds() int64
+  Round(m Duration) Duration
+  Seconds() float64
+  String() string
+  Truncate(m Duration) Duration
+type Timer
+  C <-chan Time
+  Reset(d Duration) bool
+  Stop() bool
+type Ticker
+  C <-chan Time
+  Reset(d Duration)
+  Stop()
+type Float64Slice
+type IntSlice
+type Interface
+type StringSlice
+type Rand
+type Source
+type Source64
+type Zipf
+type ReadWriter
+type SplitFunc
+type Scanner
+  Buffer(buf []byte, max int)
+  Bytes() []byte
+  Err() error
+  Scan() bool
+  Split(split SplitFunc)
+  Text() string
+  Buffered() int
+  Discard(n int) (discarded int, err error)
+  Peek(n int) ([]byte, error)
+  Read(p []byte) (n int, err error)
+  ReadByte() (byte, error)
+  ReadBytes(delim byte) ([]byte, error)
+  ReadLine() (line []byte, isPrefix bool, err error)
+  ReadRune() (r rune, size int, err error)
+  ReadSlice(delim byte) (line []byte, err error)
+  ReadString(delim byte) (string, error)
+  Reset(r io.Reader)
+  Size() int
+  UnreadByte() error
+  UnreadRune() error
+  WriteTo(w io.Writer) (n int64, err error)
+type Writer
+  Available() int
+  AvailableBuffer() []byte
+  Buffered() int
+  Flush() error
+  ReadFrom(r io.Reader) (n int64, err error)
+  Reset(w io.Writer)
+  Size() int
+  Write(p []byte) (nn int, err error)
+  WriteByte(c byte) error
+  WriteRune(r rune) (size int, err error)
+  WriteString(s string) (int, error)
+type Buffer
+  Available() int
+  AvailableBuffer() []byte
+  Bytes() []byte
+  Cap() int
+  Grow(n int)
+  Len() int
+  Next(n int) []byte
+  Peek(n int) ([]byte, error)
+  Read(p []byte) (n int, err error)
+  ReadByte() (byte, error)
+  ReadBytes(delim byte) (line []byte, err error)
+  ReadFrom(r io.Reader) (n int64, err error)
+  ReadRune() (r rune, size int, err error)
+  ReadString(delim byte) (line string, err error)
+  Reset()
+  String() string
+  Truncate(n int)
+  UnreadByte() error
+  UnreadRune() error
+  Write(p []byte) (n int, err error)
+  WriteByte(c byte) error
+  WriteRune(r rune) (n int, err error)
+  WriteString(s string) (n int, err error)
+  WriteTo(w io.Writer) (n int64, err error)
+type ByteReader
+type ByteScanner
+type ByteWriter
+type Closer
+type LimitedReader
+type OffsetWriter
+type PipeReader
+type PipeWriter
+type ReadCloser
+type ReadSeekCloser
+type ReadSeeker
+type ReadWriteCloser
+type ReadWriteSeeker
+type ReaderAt
+type ReaderFrom
+type RuneReader
+type RuneScanner
+type SectionReader
+type Seeker
+type StringWriter
+type WriteCloser
+type WriteSeeker
+type WriterAt
+type WriterTo
+  Read(p []byte) (n int, err error)
+  Write(p []byte) (n int, err error)
+type WalkFunc
+type Regexp
+  AppendText(b []byte) ([]byte, error)
+  Copy() *Regexp
+  Expand(dst []byte, template []byte, src []byte, match []int) []byte
+  ExpandString(dst []byte, template string, src string, match []int) []byte
+  Find(b []byte) []byte
+  FindAll(b []byte, n int) [][]byte
+  FindAllIndex(b []byte, n int) [][]int
+  FindAllString(s string, n int) []string
+  FindAllStringIndex(s string, n int) [][]int
+  FindAllStringSubmatch(s string, n int) [][]string
+  FindAllStringSubmatchIndex(s string, n int) [][]int
+  FindAllSubmatch(b []byte, n int) [][][]byte
+  FindAllSubmatchIndex(b []byte, n int) [][]int
+  FindIndex(b []byte) (m []int)
+  FindReaderIndex(r io.RuneReader) (m []int)
+  FindReaderSubmatchIndex(r io.RuneReader) []int
+  FindString(s string) string
+  FindStringIndex(s string) (m []int)
+  FindStringSubmatch(s string) []string
+  FindStringSubmatchIndex(s string) []int
+  FindSubmatch(b []byte) [][]byte
+  FindSubmatchIndex(b []byte) []int
+  LiteralPrefix() (prefix string, complete bool)
+  Longest()
+  MarshalText() ([]byte, error)
+  Match(b []byte) bool
+  MatchReader(r io.RuneReader) bool
+  MatchString(s string) bool
+  NumSubexp() int
+  ReplaceAll(src, repl []byte) []byte
+  ReplaceAllFunc(src []byte, repl func([]byte) []byte) []byte
+  ReplaceAllLiteral(src, repl []byte) []byte
+  ReplaceAllLiteralString(src, repl string) string
+  ReplaceAllString(src, repl string) string
+  ReplaceAllStringFunc(src string, repl func(string) string) string
+  Split(s string, n int) []string
+  String() string
+  SubexpIndex(name string) int
+  SubexpNames() []string
+  UnmarshalText(text []byte) error
+type Delim
+type InvalidUTF8Error
+type InvalidUnmarshalError
+type Marshaler
+type MarshalerError
+type Number
+type Options
+type RawMessage
+type SyntaxError
+type Token
+type UnmarshalFieldError
+type UnmarshalTypeError
+type Unmarshaler
+type UnsupportedTypeError
+type UnsupportedValueError
+type Decoder
+  Buffered() io.Reader
+  Decode(v any) error
+  DisallowUnknownFields()
+  InputOffset() int64
+  More() bool
+  Token() (Token, error)
+  UseNumber()
+type Encoder
+  Encode(v any) error
+  SetEscapeHTML(on bool)
+  SetIndent(prefix, indent string)
+type ClientConn
+type CloseNotifier
+type ConnState
+type CookieJar
+type CrossOriginProtection
+type Dir
+type FileSystem
+type Flusher
+type HTTP2Config
+type Handler
+type HandlerFunc
+type Hijacker
+type MaxBytesError
+type ProtocolError
+type Protocols
+type PushOptions
+type Pusher
+type ResponseController
+type RoundTripper
+type SameSite
+type Transport
+type Client
+  Transport RoundTripper
+  CheckRedirect func(req *Request, via []*Request) error
+  Jar CookieJar
+  Timeout time.Duration
+  CloseIdleConnections()
+  Do(req *Request) (*Response, error)
+  Get(url string) (resp *Response, err error)
+  Head(url string) (resp *Response, err error)
+  Post(url, contentType string, body io.Reader) (resp *Response, err error)
+  PostForm(url string, data url.Values) (resp *Response, err error)
+type Request
+  Method string
+  URL *url.URL
+  Proto      string
+  ProtoMajor int
+  ProtoMinor int
+  Header Header
+  Body io.ReadCloser
+  GetBody func() (io.ReadCloser, error)
+  ContentLength int64
+  TransferEncoding []string
+  Close bool
+  Host string
+  Form url.Values
+  PostForm url.Values
+  MultipartForm *multipart.Form
+  Trailer Header
+  RemoteAddr string
+  RequestURI string
+  TLS *tls.ConnectionState
+  Cancel <-chan struct{}
+  Response *Response
+  Pattern string
+  AddCookie(c *Cookie)
+  BasicAuth() (username, password string, ok bool)
+  Clone(ctx context.Context) *Request
+  Context() context.Context
+  Cookie(name string) (*Cookie, error)
+  Cookies() []*Cookie
+  CookiesNamed(name string) []*Cookie
+  FormFile(key string) (multipart.File, *multipart.FileHeader, error)
+  FormValue(key string) string
+  MultipartReader() (*multipart.Reader, error)
+  ParseForm() error
+  ParseMultipartForm(maxMemory int64) error
+  PathValue(name string) string
+  PostFormValue(key string) string
+  ProtoAtLeast(major, minor int) bool
+  Referer() string
+  SetBasicAuth(username, password string)
+  SetPathValue(name, value string)
+  UserAgent() string
+  WithContext(ctx context.Context) *Request
+  Write(w io.Writer) error
+  WriteProxy(w io.Writer) error
+type Response
+  Status     string
+  StatusCode int
+  Proto      string
+  ProtoMajor int
+  ProtoMinor int
+  Header Header
+  Body io.ReadCloser
+  ContentLength int64
+  TransferEncoding []string
+  Close bool
+  Uncompressed bool
+  Trailer Header
+  Request *Request
+  TLS *tls.ConnectionState
+  Cookies() []*Cookie
+  Location() (*url.URL, error)
+  ProtoAtLeast(major, minor int) bool
+  Write(w io.Writer) error
+type ResponseWriter
+  Header() Header
+  Write([]byte) (int, error)
+  WriteHeader(statusCode int)
+type Header
+  Add(key, value string)
+  Clone() Header
+  Del(key string)
+  Get(key string) string
+  Set(key, value string)
+  Values(key string) []string
+  Write(w io.Writer) error
+  WriteSubset(w io.Writer, exclude map[string]bool) error
+type Server
+  Addr string
+  Handler Handler
+  DisableGeneralOptionsHandler bool
+  TLSConfig *tls.Config
+  ReadTimeout time.Duration
+  ReadHeaderTimeout time.Duration
+  WriteTimeout time.Duration
+  IdleTimeout time.Duration
+  MaxHeaderBytes int
+  MaxHeaderValueCount int
+  TLSNextProto map[string]func(*Server, *tls.Conn, Handler)
+  ConnState func(net.Conn, ConnState)
+  ErrorLog *log.Logger
+  BaseContext func(net.Listener) context.Context
+  ConnContext func(ctx context.Context, c net.Conn) context.Context
+  HTTP2 *HTTP2Config
+  Protocols *Protocols
+  DisableClientPriority bool
+  Close() error
+  ListenAndServe() error
+  ListenAndServeTLS(certFile, keyFile string) error
+  RegisterOnShutdown(f func())
+  Serve(l net.Listener) error
+  ServeTLS(l net.Listener, certFile, keyFile string) error
+  SetKeepAlivesEnabled(v bool)
+  Shutdown(ctx context.Context) error
+type ServeMux
+  Handle(pattern string, handler Handler)
+  HandleFunc(pattern string, handler func(ResponseWriter, *Request))
+  Handler(r *Request) (h Handler, pattern string)
+  ServeHTTP(w ResponseWriter, r *Request)
+type Cookie
+  Name   string
+  Value  string
+  Quoted bool
+  Path       string
+  Domain     string
+  Expires    time.Time
+  RawExpires string
+  MaxAge      int
+  Secure      bool
+  HttpOnly    bool
+  SameSite    SameSite
+  Partitioned bool
+  Raw         string
+  Unparsed    []string
+  String() string
+  Valid() error
+type Error
+type EscapeError
+type InvalidHostError
+type Userinfo
+type URL
+  Scheme   string
+  Opaque   string
+  User     *Userinfo
+  Host     string
+  Path     string
+  Fragment string
+  RawQuery string
+  RawPath string
+  RawFragment string
+  ForceQuery bool
+  OmitHost bool
+  AppendBinary(b []byte) ([]byte, error)
+  Clone() *URL
+  EscapedFragment() string
+  EscapedPath() string
+  Hostname() string
+  IsAbs() bool
+  JoinPath(elem ...string) *URL
+  MarshalBinary() (text []byte, err error)
+  Parse(ref string) (*URL, error)
+  Port() string
+  Query() Values
+  Redacted() string
+  RequestURI() string
+  ResolveReference(ref *URL) *URL
+  String() string
+  UnmarshalBinary(text []byte) error
+type Values
+  Add(key, value string)
+  Clone() Values
+  Del(key string)
+  Encode() string
+  Get(key string) string
+  Has(key string) bool
+  Set(key, value string)
+type Cond
+type Locker
+type Mutex
+  Lock()
+  TryLock() bool
+  Unlock()
+type RWMutex
+  Lock()
+  RLock()
+  RLocker() Locker
+  RUnlock()
+  TryLock() bool
+  TryRLock() bool
+  Unlock()
+type WaitGroup
+  Add(delta int)
+  Done()
+  Go(f func())
+  Wait()
+type Once
+  Do(f func())
+type Map
+  Clear()
+  CompareAndDelete(key, old any) (deleted bool)
+  CompareAndSwap(key, old, new any) (swapped bool)
+  Delete(key any)
+  Load(key any) (value any, ok bool)
+  LoadAndDelete(key any) (value any, loaded bool)
+  LoadOrStore(key, value any) (actual any, loaded bool)
+  Range(f func(key, value any) bool)
+  Store(key, value any)
+  Swap(key, value any) (previous any, loaded bool)
+type Pool
+  New func() any
+  Get() any
+  Put(x any)
+type Int32
+type Pointer
+type Uint32
+type Uint64
+type Uintptr
+type Value
+type Int64
+  Add(delta int64) (new int64)
+  And(mask int64) (old int64)
+  CompareAndSwap(old, new int64) (swapped bool)
+  Load() int64
+  Or(mask int64) (old int64)
+  Store(val int64)
+  Swap(new int64) (old int64)
+type Bool
+  CompareAndSwap(old, new bool) (swapped bool)
+  Load() bool
+  Store(val bool)
+  Swap(new bool) (old bool)
+type CancelCauseFunc
+type CancelFunc
+type Context
+  Deadline() (deadline time.Time, ok bool)
+  Done() <-chan struct{}
+  Err() error
+  Value(key any) any
+type Logger
+  Fatal(v ...any)
+  Fatalf(format string, v ...any)
+  Fatalln(v ...any)
+  Flags() int
+  Output(calldepth int, s string) error
+  Panic(v ...any)
+  Panicf(format string, v ...any)
+  Panicln(v ...any)
+  Prefix() string
+  Print(v ...any)
+  Printf(format string, v ...any)
+  Println(v ...any)
+  SetFlags(flag int)
+  SetOutput(w io.Writer)
+  SetPrefix(prefix string)
+  Writer() io.Writer
+type ErrorHandling
+type Flag
+type FlagSet
+type Getter
+type CaseRange
+type Range16
+type Range32
+type RangeTable
+type SpecialCase
+type ExitError
+type Cmd
+  Path string
+  Args []string
+  Env []string
+  Dir string
+  Stdin io.Reader
+  Stdout io.Writer
+  Stderr io.Writer
+  ExtraFiles []*os.File
+  SysProcAttr *syscall.SysProcAttr
+  Process *os.Process
+  ProcessState *os.ProcessState
+  Err error
+  Cancel func() error
+  WaitDelay time.Duration
+  CombinedOutput() ([]byte, error)
+  Environ() []string
+  Output() ([]byte, error)
+  Run() error
+  Start() error
+  StderrPipe() (io.ReadCloser, error)
+  StdinPipe() (io.WriteCloser, error)
+  StdoutPipe() (io.ReadCloser, error)
+  String() string
+  Wait() error
+type BenchmarkResult
+type Cover
+type CoverBlock
+type F
+type InternalBenchmark
+type InternalExample
+type InternalFuzzTarget
+type InternalTest
+type M
+type PB
+type TB
+type T
+  ArtifactDir() string
+  Attr(key, value string)
+  Chdir(dir string)
+  Cleanup(f func())
+  Context() context.Context
+  Deadline() (deadline time.Time, ok bool)
+  Error(args ...any)
+  Errorf(format string, args ...any)
+  Fail()
+  FailNow()
+  Failed() bool
+  Fatal(args ...any)
+  Fatalf(format string, args ...any)
+  Helper()
+  Log(args ...any)
+  Logf(format string, args ...any)
+  Name() string
+  Output() io.Writer
+  Parallel()
+  Run(name string, f func(t *T)) bool
+  Setenv(key, value string)
+  Skip(args ...any)
+  SkipNow()
+  Skipf(format string, args ...any)
+  Skipped() bool
+  TempDir() string
+type B
+  N int
+  ArtifactDir() string
+  Attr(key, value string)
+  Chdir(dir string)
+  Cleanup(f func())
+  Context() context.Context
+  Elapsed() time.Duration
+  Error(args ...any)
+  Errorf(format string, args ...any)
+  Fail()
+  FailNow()
+  Failed() bool
+  Fatal(args ...any)
+  Fatalf(format string, args ...any)
+  Helper()
+  Log(args ...any)
+  Logf(format string, args ...any)
+  Loop() bool
+  Name() string
+  Output() io.Writer
+  ReportAllocs()
+  ReportMetric(n float64, unit string)
+  ResetTimer()
+  Run(name string, f func(b *B)) bool
+  RunParallel(body func(*PB))
+  SetBytes(n int64)
+  SetParallelism(p int)
+  Setenv(key, value string)
+  Skip(args ...any)
+  SkipNow()
+  Skipf(format string, args ...any)
+  Skipped() bool
+  StartTimer()
+  StopTimer()
+  TempDir() string

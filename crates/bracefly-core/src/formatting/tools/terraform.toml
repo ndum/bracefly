@@ -1,0 +1,6 @@
+# HCL, and with it Terraform and OpenTofu, which bring it along
+name = "Terraform"
+languages = ["hcl"]
+command = ["terraform fmt -", "tofu fmt -"]
+install = ["winget install --id Hashicorp.Terraform", "brew install hashicorp/tap/terraform"]
+page = "https://developer.hashicorp.com/terraform/install"

@@ -1,0 +1,28 @@
+# The functions and classes that the list of PHP has. PHP itself knows what each of them takes and gives.
+strlen str_replace strpos stripos strrpos substr substr_count str_contains str_starts_with str_ends_with strtolower strtoupper ucfirst ucwords lcfirst trim ltrim rtrim explode implode str_split str_repeat str_pad strrev strcmp strcasecmp nl2br htmlspecialchars htmlspecialchars_decode strip_tags addslashes sprintf printf number_format wordwrap similar_text levenshtein md5 sha1 crc32 hash base64_encode base64_decode bin2hex urlencode urldecode rawurlencode http_build_query parse_url parse_str
+= mb_strlen(string $string, ?string $encoding = NULL) int
+= mb_substr(string $string, int $start, ?int $length = NULL, ?string $encoding = NULL) string
+= mb_strtolower(string $string, ?string $encoding = NULL) string
+= mb_strtoupper(string $string, ?string $encoding = NULL) string
+= mb_strpos(string $haystack, string $needle, int $offset = 0, ?string $encoding = NULL) int
+count array_push array_pop array_shift array_unshift array_merge array_merge_recursive array_combine array_keys array_values array_key_exists array_key_first array_key_last in_array array_search array_slice array_splice array_map array_filter array_reduce array_walk array_column array_unique array_reverse array_flip array_fill array_fill_keys array_sum array_product array_diff array_diff_key array_intersect array_chunk array_pad array_rand shuffle sort rsort usort uasort uksort asort arsort ksort krsort range compact extract current key next reset end is_array iterator_to_array
+abs ceil floor round sqrt pow intdiv fmod max min rand random_int mt_rand pi sin cos tan log log10 exp is_nan
+isset empty is_null is_string is_int is_float is_bool is_numeric is_object is_callable intval floatval strval boolval gettype get_debug_type var_dump var_export print_r serialize unserialize settype
+file_get_contents file_put_contents fopen fclose fread fwrite fgets fgetcsv fputcsv feof file file_exists is_file is_dir mkdir rmdir unlink rename copy scandir glob filesize filemtime basename dirname pathinfo realpath tempnam sys_get_temp_dir
+date time mktime strtotime microtime checkdate date_default_timezone_set usleep sleep hrtime
+json_encode json_decode json_last_error json_last_error_msg
+preg_match preg_match_all preg_replace preg_replace_callback preg_split preg_quote
+header http_response_code setcookie session_start session_destroy filter_var filter_input password_hash password_verify uniqid ini_set error_log error_reporting set_error_handler set_exception_handler trigger_error define defined constant function_exists method_exists property_exists class_exists get_class call_user_func call_user_func_array func_get_args spl_autoload_register php_sapi_name phpversion getenv exec shell_exec escapeshellarg version_compare memory_get_usage gc_collect_cycles
+class DateTime format modify add sub diff setDate setTime setTimezone getTimestamp createFromFormat
+class DateTimeImmutable format modify add sub diff setDate setTime getTimestamp createFromFormat
+class DateInterval format
+class PDO prepare query exec lastInsertId beginTransaction commit rollBack setAttribute quote errorInfo
+class PDOStatement execute fetch fetchAll fetchColumn bindValue bindParam rowCount closeCursor
+class Exception getMessage getCode getPrevious getFile getLine getTrace getTraceAsString
+class InvalidArgumentException getMessage
+class RuntimeException getMessage
+class ArrayObject append count getArrayCopy
+class ArrayIterator current key next rewind valid count
+class SplFileInfo getFilename getExtension getPathname getSize isFile isDir
+class ReflectionClass newInstance getMethods getProperties getAttributes getShortName
+class Closure bind bindTo call fromCallable

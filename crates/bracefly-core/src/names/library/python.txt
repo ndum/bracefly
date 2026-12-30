@@ -1,0 +1,730 @@
+// The library of Python, made by make/make.py.
+type "": str
+type 0: int
+type 0.5: float
+type []<T>: list<T>
+type {}<K, V>: dict<K, V>
+print(*args, sep=' ', end='\n', file=None, flush=False)
+input(prompt='') str
+len(obj) int
+range(stop) range
+enumerate(iterable, start=0) enumerate
+zip(*iterables, strict=False) zip
+map(function, iterable, *iterables) map
+filter(function, iterable) filter
+sorted(iterable, *, key=None, reverse=False) list
+reversed(sequence) reversed
+sum(iterable, start=0)
+min(iterable, *, key=None)
+max(iterable, *, key=None)
+abs(x)
+round(number, ndigits=None)
+any(iterable) bool
+all(iterable) bool
+open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None) TextIOWrapper
+isinstance(obj, class_or_tuple) bool
+issubclass(cls, class_or_tuple) bool
+hasattr(obj, name) bool
+getattr(object, name[, default])
+setattr(obj, name, value)
+delattr(obj, name)
+type(object) type
+id(obj) int
+hash(obj) int
+repr(obj) str
+format(value, format_spec='') str
+chr(i) str
+ord(character) int
+bin(number) str
+hex(number) str
+oct(number) str
+pow(base, exp, mod=None)
+divmod(x, y) tuple
+iter(iterable)
+next(iterator[, default])
+super() super
+vars([object]) dict
+dir([object]) list
+callable(obj) bool
+eval(source, globals=None, locals=None)
+exec(source, globals=None, locals=None, *, closure=None)
+globals() dict
+locals() dict
+breakpoint(*args, **kws)
+help(*args, **kwds)
+type str
+  split(sep=None, maxsplit=-1) list<str>
+  rsplit(sep=None, maxsplit=-1) list<str>
+  join(iterable) str
+  strip(chars=None) str
+  lstrip(chars=None) str
+  rstrip(chars=None) str
+  replace(old, new, count=-1) str
+  startswith(prefix, start=None, end=None) bool
+  endswith(suffix, start=None, end=None) bool
+  find(sub, start=None, end=None) int
+  rfind(sub, start=None, end=None) int
+  index(sub, start=None, end=None) int
+  count(sub, start=None, end=None) int
+  format(*args, **kwargs) str
+  lower() str
+  upper() str
+  title() str
+  capitalize() str
+  casefold() str
+  swapcase() str
+  encode(encoding='utf-8', errors='strict') bytes
+  splitlines(keepends=False) list<str>
+  partition(sep) tuple<str>
+  rpartition(sep) tuple<str>
+  removeprefix(prefix) str
+  removesuffix(suffix) str
+  zfill(width) str
+  ljust(width, fillchar=' ') str
+  rjust(width, fillchar=' ') str
+  center(width, fillchar=' ') str
+  isdigit() bool
+  isalpha() bool
+  isalnum() bool
+  isspace() bool
+  isupper() bool
+  islower() bool
+  isnumeric() bool
+  isidentifier() bool
+  translate(table) str
+  maketrans(x, y=None, z=None) dict
+  expandtabs(tabsize=8) str
+type bytes
+  decode(encoding='utf-8', errors='strict') str
+  split(sep=None, maxsplit=-1) list<bytes>
+  join(iterable_of_bytes) bytes
+  strip(bytes=None) bytes
+  replace(old, new, count=-1) bytes
+  startswith(prefix) bool
+  endswith(suffix) bool
+  find(sub) int
+  hex() str
+  fromhex(string) bytes
+type list<T>
+  append(object)
+  extend(iterable)
+  insert(index, object)
+  pop(index=-1) T
+  remove(value)
+  clear()
+  index(value, start=0, stop=…) int
+  count(value) int
+  sort(*, key=None, reverse=False)
+  reverse()
+  copy() list<T>
+type tuple<T>
+  index(value, start=0, stop=…) int
+  count(value) int
+type dict<K,V>
+  get(key, default=None) V
+  keys() Iterable<K>
+  values() Iterable<V>
+  items() Iterable<tuple<K,V>>
+  pop(key, default=None) V
+  popitem() tuple<K,V>
+  setdefault(key, default=None) V
+  update(other)
+  clear()
+  copy() dict<K,V>
+  fromkeys(iterable, value=None) dict<K,V>
+type set<T>
+  add(object)
+  remove(object)
+  discard(object)
+  pop() T
+  clear()
+  copy() set<T>
+  union(*others) set<T>
+  intersection(*others) set<T>
+  difference(*others) set<T>
+  symmetric_difference(other) set<T>
+  update(*others)
+  issubset(other) bool
+  issuperset(other) bool
+  isdisjoint(other) bool
+type frozenset<T>
+  union(*others) frozenset<T>
+  intersection(*others) frozenset<T>
+  difference(*others) frozenset<T>
+  issubset(other) bool
+  issuperset(other) bool
+type int
+  bit_length() int
+  bit_count() int
+  to_bytes(length=1, byteorder='big', *, signed=False) bytes
+  from_bytes(bytes, byteorder='big', *, signed=False) int
+type float
+  is_integer() bool
+  as_integer_ratio() tuple<int>
+  hex() str
+module os
+  getcwd() str
+  chdir(path)
+  listdir(path=None) list<str>
+  scandir(path=None)
+  makedirs(name, mode=511, exist_ok=False)
+  mkdir(path, mode=511, *, dir_fd=None)
+  remove(path, *, dir_fd=None)
+  rename(src, dst, *, src_dir_fd=None, dst_dir_fd=None)
+  replace(src, dst, *, src_dir_fd=None, dst_dir_fd=None)
+  rmdir(path, *, dir_fd=None)
+  walk(top, topdown=True, onerror=None, followlinks=False)
+  stat(path, *, dir_fd=None, follow_symlinks=True) stat_result
+  getenv(key, default=None) str
+  environ dict<str,str>
+  path
+  cpu_count() int
+  getpid() int
+  urandom(size) bytes
+  system(command) int
+  name str
+  sep str
+  linesep str
+module os.path
+  join(path, *paths) str
+  exists(path) bool
+  isfile(path) bool
+  isdir(s) bool
+  basename(p) str
+  dirname(p) str
+  split(p) tuple<str>
+  splitext(p) tuple<str>
+  abspath(path) str
+  realpath(path, *, strict=False) str
+  relpath(path, start=None) str
+  normpath(path) str
+  expanduser(path) str
+  expandvars(path) str
+  getsize(filename) int
+  getmtime(filename) float
+module sys
+  argv list<str>
+  exit(status=None)
+  path list<str>
+  stdin TextIOWrapper
+  stdout TextIOWrapper
+  stderr TextIOWrapper
+  version str
+  version_info
+  platform str
+  executable str
+  modules dict<str,ModuleType>
+  maxsize int
+  getsizeof(object [, default]) int
+  setrecursionlimit(limit)
+  exc_info() tuple
+type TextIOWrapper
+  read(size=-1) str
+  readline(size=-1) str
+  readlines(hint=-1) list<str>
+  write(text) int
+  writelines(lines)
+  close()
+  flush()
+  seek(cookie, whence=0) int
+  tell() int
+  fileno() int
+module pathlib
+  Path(*args, **kwargs) Path
+type Path
+  exists(*, follow_symlinks=True) bool
+  is_file(*, follow_symlinks=True) bool
+  is_dir(*, follow_symlinks=True) bool
+  read_text(encoding=None, errors=None, newline=None) str
+  write_text(data, encoding=None, errors=None, newline=None) int
+  read_bytes() bytes
+  write_bytes(data) int
+  open(mode='r', buffering=-1, encoding=None, errors=None, newline=None) TextIOWrapper
+  mkdir(mode=511, parents=False, exist_ok=False)
+  rmdir()
+  unlink(missing_ok=False)
+  rename(target) Path
+  replace(target) Path
+  glob(pattern, *, case_sensitive=None, recurse_symlinks=False) Iterable<Path>
+  rglob(pattern, *, case_sensitive=None, recurse_symlinks=False) Iterable<Path>
+  iterdir() Iterable<Path>
+  joinpath(*pathsegments) Path
+  resolve(strict=False) Path
+  absolute() Path
+  relative_to(other, *_deprecated, walk_up=False) Path
+  with_name(name) Path
+  with_suffix(suffix) Path
+  with_stem(stem) Path
+  touch(mode=438, exist_ok=True)
+  stat(*, follow_symlinks=True) stat_result
+  home() Path
+  cwd() Path
+  name str
+  stem str
+  suffix str
+  parent Path
+  parents list<Path>
+  parts tuple<str>
+  as_posix() str
+module json
+  dumps(obj, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False, **kw) str
+  loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, **kw)
+  dump(obj, fp, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False, **kw)
+  load(fp, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, **kw)
+  JSONDecodeError(msg, doc, pos) JSONDecodeError
+module re
+  compile(pattern, flags=0) Pattern
+  match(pattern, string, flags=0) Match
+  search(pattern, string, flags=0) Match
+  fullmatch(pattern, string, flags=0) Match
+  findall(pattern, string, flags=0) list<str>
+  finditer(pattern, string, flags=0) Iterable<Match>
+  sub(pattern, repl, string, count=0, flags=0) str
+  subn(pattern, repl, string, count=0, flags=0) tuple
+  split(pattern, string, maxsplit=0, flags=0) list<str>
+  escape(pattern) str
+  IGNORECASE
+  MULTILINE
+  DOTALL
+  VERBOSE
+type Pattern
+  match(string, pos=0, endpos=…) Match
+  search(string, pos=0, endpos=…) Match
+  fullmatch(string, pos=0, endpos=…) Match
+  findall(string, pos=0, endpos=…) list<str>
+  finditer(string, pos=0, endpos=…) Iterable<Match>
+  sub(repl, string, count=0) str
+  split(string, maxsplit=0) list<str>
+  pattern str
+type Match
+  group([group1, ...]) str
+  groups(default=None) tuple<str>
+  groupdict(default=None) dict<str,str>
+  start(group=0) int
+  end(group=0) int
+  span(group=0) tuple<int>
+module math
+  pi float
+  e float
+  inf float
+  nan float
+  sqrt(x) float
+  floor(x) int
+  ceil(x) int
+  trunc(x) int
+  fabs(x) float
+  factorial(n) int
+  gcd(*integers) int
+  lcm(*integers) int
+  comb(n, k) int
+  perm(n, k=None) int
+  pow(x, y) float
+  exp(x) float
+  log(x, [base=math.e]) float
+  log2(x) float
+  log10(x) float
+  sin(x) float
+  cos(x) float
+  tan(x) float
+  asin(x) float
+  acos(x) float
+  atan(x) float
+  atan2(y, x) float
+  hypot(*coordinates) float
+  degrees(x) float
+  radians(x) float
+  isclose(a, b, *, rel_tol=1e-09, abs_tol=0.0) bool
+  isnan(x) bool
+  isinf(x) bool
+  prod(iterable, *, start=1)
+  dist(p, q) float
+  fsum(seq) float
+  copysign(x, y) float
+module random
+  random() float
+  randint(a, b) int
+  randrange(start, stop=None, step=1) int
+  choice(seq)
+  choices(population, weights=None, *, cum_weights=None, k=1) list
+  sample(population, k, *, counts=None) list
+  shuffle(x)
+  uniform(a, b) float
+  gauss(mu=0.0, sigma=1.0) float
+  seed(a=None, version=2)
+module time
+  time() float
+  sleep(object)
+  perf_counter() float
+  monotonic() float
+  strftime(format[, tuple]) str
+  localtime([seconds]) struct_time
+  gmtime([seconds]) struct_time
+  time_ns() int
+module datetime
+  datetime(year, month, day[, hour[, minute[, second[, microsecond[,tzinfo]]]]]) datetime
+  date(year, month, day) date
+  time([hour[, minute[, second[, microsecond[, tzinfo]]]]]) time
+  timedelta(days=0, hours=0, minutes=0, seconds=0) timedelta
+  timezone(offset, name=None) timezone
+type datetime
+  now(tz=None) datetime
+  today() datetime
+  fromisoformat(string) datetime
+  fromtimestamp(timestamp, tz=None) datetime
+  strptime(string, format) datetime
+  combine(date, time) datetime
+  strftime(format) str
+  isoformat(sep='T') str
+  timestamp() float
+  replace(**parts) datetime
+  date() date
+  time() time
+  astimezone() datetime
+  weekday() int
+  isoweekday() int
+  year int
+  month int
+  day int
+  hour int
+  minute int
+  second int
+  microsecond int
+  tzinfo tzinfo
+type date
+  today() date
+  fromisoformat(string) date
+  strftime(format) str
+  isoformat() str
+  weekday() int
+  isoweekday() int
+  replace(**parts) date
+  year int
+  month int
+  day int
+type timedelta
+  total_seconds() float
+  days int
+  seconds int
+  microseconds int
+module collections
+  Counter(iterable=None, **kwds) Counter
+  defaultdict(default_factory=None, [...]) defaultdict
+  deque(iterable=(), maxlen=None) deque
+  OrderedDict() OrderedDict
+  namedtuple(typename, field_names, *, rename=False, defaults=None, module=None)
+  ChainMap(*maps) ChainMap
+type Counter<K>: dict<K,int>
+  most_common(n=None) list<tuple<K,int>>
+  elements() Iterable<K>
+  subtract(iterable=None, **kwds)
+  total() int
+type defaultdict<K,V>: dict<K,V>
+  default_factory
+type deque<T>
+  append(item)
+  appendleft(item)
+  pop() T
+  popleft() T
+  extend(iterable)
+  extendleft(iterable)
+  rotate(n=1)
+  clear()
+  maxlen int
+module itertools
+  chain(*iterables) Iterable
+  combinations(iterable, r) Iterable
+  permutations(iterable, r=None) Iterable
+  product(*iterables, repeat=1) Iterable
+  groupby(iterable, key=None) Iterable
+  islice(iterable, stop) Iterable
+  count(start=0, step=1) Iterable
+  cycle(iterable) Iterable
+  repeat(object [,times]) Iterable
+  accumulate(iterable, func=None, *, initial=None) Iterable
+  zip_longest(*iterables, fillvalue=None) Iterable
+  takewhile(predicate, iterable) Iterable
+  dropwhile(predicate, iterable) Iterable
+  starmap(function, iterable) Iterable
+  tee(iterable, n=2) tuple
+  pairwise(iterable) Iterable
+  batched(iterable, n, *, strict=False) Iterable
+module functools
+  partial(func, *args, **keywords) partial
+  reduce(function, iterable[, initial])
+  lru_cache(maxsize=128, typed=False)
+  cache(user_function)
+  wraps(wrapped, assigned=('__module__', '__name__', '__qualname__', '__doc__', '__annotations__', '__type_params__'), updated=('__dict__',))
+  cached_property(func) cached_property
+  total_ordering(cls)
+  singledispatch(func)
+  cmp_to_key(mycmp)
+module subprocess
+  run(*popenargs, input=None, capture_output=False, timeout=None, check=False, **kwargs) CompletedProcess
+  Popen(args, bufsize=-1, executable=None, stdin=None, stdout=None, stderr=None, preexec_fn=None, close_fds=True, shell=False, cwd=None, env=None, universal_newlines=None, startupinfo=None, creationflags=0, restore_signals=True, start_new_session=False, pass_fds=(), *, user=None, group=None, extra_groups=None, encoding=None, errors=None, text=None, umask=-1, pipesize=-1, process_group=None) Popen
+  check_output(*popenargs, timeout=None, **kwargs) bytes
+  check_call(*popenargs, **kwargs) int
+  PIPE
+  DEVNULL
+  STDOUT
+  CalledProcessError(returncode, cmd, output=None, stderr=None) CalledProcessError
+  TimeoutExpired(cmd, timeout, output=None, stderr=None) TimeoutExpired
+type CompletedProcess
+  check_returncode()
+type Popen
+  communicate(input=None, timeout=None) tuple
+  wait(timeout=None) int
+  poll() int
+  kill()
+  terminate()
+  send_signal(sig)
+module shutil
+  copy(src, dst, *, follow_symlinks=True) str
+  copy2(src, dst, *, follow_symlinks=True) str
+  copyfile(src, dst, *, follow_symlinks=True) str
+  copytree(src, dst, symlinks=False, ignore=None, copy_function=…, ignore_dangling_symlinks=False, dirs_exist_ok=False) str
+  move(src, dst, copy_function=…) str
+  rmtree(path, ignore_errors=False, onerror=None, *, onexc=None, dir_fd=None)
+  which(cmd, mode=1, path=None) str
+  make_archive(base_name, format, root_dir=None, base_dir=None, verbose=0, dry_run=0, owner=None, group=None, logger=None) str
+  unpack_archive(filename, extract_dir=None, format=None, *, filter=None)
+  disk_usage(path)
+module logging
+  getLogger(name=None) Logger
+  basicConfig(**kwargs)
+  debug(msg, *args, **kwargs)
+  info(msg, *args, **kwargs)
+  warning(msg, *args, **kwargs)
+  error(msg, *args, **kwargs)
+  exception(msg, *args, exc_info=True, **kwargs)
+  critical(msg, *args, **kwargs)
+  DEBUG
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+  Formatter(fmt=None, datefmt=None, style='%', validate=True, *, defaults=None) Formatter
+  FileHandler(filename, mode='a', encoding=None, delay=False, errors=None) FileHandler
+  StreamHandler(stream=None) StreamHandler
+type Logger
+  debug(msg, *args, **kwargs)
+  info(msg, *args, **kwargs)
+  warning(msg, *args, **kwargs)
+  error(msg, *args, **kwargs)
+  exception(msg, *args, exc_info=True, **kwargs)
+  critical(msg, *args, **kwargs)
+  log(level, msg, *args, **kwargs)
+  setLevel(level)
+  addHandler(hdlr)
+  removeHandler(hdlr)
+module argparse
+  ArgumentParser(prog=None, usage=None, description=None, epilog=None, parents=[], formatter_class=…, prefix_chars='-', fromfile_prefix_chars=None, argument_default=None, conflict_handler='error', add_help=True, allow_abbrev=True, exit_on_error=True) ArgumentParser
+  Namespace(**kwargs) Namespace
+  FileType(mode='r', bufsize=-1, encoding=None, errors=None) FileType
+type ArgumentParser
+  add_argument(*args, **kwargs)
+  parse_args(args=None, namespace=None) Namespace
+  add_subparsers(**kwargs)
+  print_help(file=None)
+  add_argument_group(*args, **kwargs)
+  add_mutually_exclusive_group(**kwargs)
+  error(message)
+module threading
+  Thread(group=None, target=None, name=None, args=(), kwargs=None, *, daemon=None) Thread
+  Lock() Lock
+  RLock(*args, **kwargs)
+  Event() Event
+  Condition(lock=None) Condition
+  Semaphore(value=1) Semaphore
+  current_thread() Thread
+  Timer(interval, function, args=None, kwargs=None) Timer
+type Thread
+  start()
+  run()
+  join(timeout=None)
+  is_alive() bool
+  name str
+  daemon bool
+module asyncio
+  run(main, *, debug=None, loop_factory=None)
+  gather(*coros_or_futures, return_exceptions=False)
+  sleep(delay, result=None)
+  create_task(coro, *, name=None, context=None) Task
+  wait_for(fut, timeout)
+  to_thread(func, *args, **kwargs)
+  Queue(maxsize=0) Queue
+  Lock() Lock
+  Event() Event
+  Semaphore(value=1) Semaphore
+  TaskGroup() TaskGroup
+  get_running_loop()
+  timeout(delay: Optional[float])
+module csv
+  reader(iterable, dialect='excel', **fmtparams)
+  writer(fileobj, dialect='excel', **fmtparams)
+  DictReader(f, fieldnames=None, restkey=None, restval=None, dialect='excel', *args, **kwds) DictReader
+  DictWriter(f, fieldnames, restval='', extrasaction='raise', dialect='excel', *args, **kwds) DictWriter
+module sqlite3
+  connect() Connection
+type Connection
+  execute() Cursor
+  executemany(sql, parameters) Cursor
+  executescript(sql_script) Cursor
+  commit()
+  rollback()
+  close()
+  cursor() Cursor
+  row_factory
+type Cursor
+  execute(sql, parameters=()) Cursor
+  executemany(sql, seq_of_parameters) Cursor
+  fetchone() tuple
+  fetchall() list<tuple>
+  fetchmany(size=1) list<tuple>
+  close()
+  rowcount int
+  lastrowid int
+module unittest
+  TestCase(methodName='runTest') TestCase
+  main(module='__main__', defaultTest=None, argv=None, testRunner=None, testLoader=…, exit=True, verbosity=1, failfast=None, catchbreak=None, buffer=None, warnings=None, *, tb_locals=False, durations=None) main
+type TestCase
+  setUp()
+  tearDown()
+  assertEqual(first, second, msg=None)
+  assertNotEqual(first, second, msg=None)
+  assertTrue(expr, msg=None)
+  assertFalse(expr, msg=None)
+  assertIs(expr1, expr2, msg=None)
+  assertIsNone(obj, msg=None)
+  assertIsNotNone(obj, msg=None)
+  assertIn(member, container, msg=None)
+  assertNotIn(member, container, msg=None)
+  assertIsInstance(obj, cls, msg=None)
+  assertRaises(expected_exception, *args, **kwargs)
+  assertRaisesRegex(expected_exception, expected_regex, *args, **kwargs)
+  assertAlmostEqual(first, second, places=None, msg=None, delta=None)
+  assertGreater(a, b, msg=None)
+  assertGreaterEqual(a, b, msg=None)
+  assertLess(a, b, msg=None)
+  assertLessEqual(a, b, msg=None)
+  assertRegex(text, expected_regex, msg=None)
+  assertCountEqual(first, second, msg=None)
+  subTest(msg=…, **params)
+  skipTest(reason)
+  fail(msg=None)
+module dataclasses
+  dataclass(cls=None, *, init=True, repr=True, eq=True, order=False, unsafe_hash=False, frozen=False, match_args=True, kw_only=False, slots=False, weakref_slot=False)
+  field(*, default=…, default_factory=…, init=True, repr=True, hash=None, compare=True, metadata=None, kw_only=…)
+  asdict(obj, *, dict_factory=…) dict
+  astuple(obj, *, tuple_factory=…) tuple
+  replace(obj, **changes)
+  fields(class_or_instance) tuple
+module enum
+  Enum(new_class_name, names, *, module=None, qualname=None, type=None, start=1, boundary=None) Enum
+  IntEnum(new_class_name, names, *, module=None, qualname=None, type=None, start=1, boundary=None) IntEnum
+  StrEnum(new_class_name, names, *, module=None, qualname=None, type=None, start=1, boundary=None) StrEnum
+  Flag(new_class_name, names, *, module=None, qualname=None, type=None, start=1, boundary=None) Flag
+  auto(value=_auto_null) auto
+  unique(enumeration)
+module statistics
+  mean(data) float
+  median(data)
+  mode(data)
+  stdev(data, xbar=None) float
+  variance(data, xbar=None) float
+  quantiles(data, *, n=4, method='exclusive') list
+module string
+  ascii_letters str
+  ascii_lowercase str
+  ascii_uppercase str
+  digits str
+  punctuation str
+  whitespace str
+  Template(template) Template
+module textwrap
+  dedent(text) str
+  indent(text, prefix, predicate=None) str
+  wrap(text, width=70, **kwargs) list<str>
+  fill(text, width=70, **kwargs) str
+  shorten(text, width, **kwargs) str
+module tempfile
+  TemporaryDirectory(suffix=None, prefix=None, dir=None, ignore_cleanup_errors=False, *, delete=True) TemporaryDirectory
+  NamedTemporaryFile(mode='w+b', buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, delete=True, *, errors=None, delete_on_close=True)
+  gettempdir() str
+  mkdtemp(suffix=None, prefix=None, dir=None) str
+module glob
+  glob(pathname, *, root_dir=None, dir_fd=None, recursive=False, include_hidden=False) list<str>
+  iglob(pathname, *, root_dir=None, dir_fd=None, recursive=False, include_hidden=False) Iterable<str>
+module copy
+  copy(x)
+  deepcopy(x, memo=None, _nil=[])
+module heapq
+  heappush(heap, item)
+  heappop(heap)
+  heapify(heap)
+  nlargest(n, iterable, key=None) list
+  nsmallest(n, iterable, key=None) list
+module contextlib
+  contextmanager(func)
+  suppress(*exceptions) suppress
+  closing(thing) closing
+  redirect_stdout(new_target) redirect_stdout
+module urllib.request
+  urlopen(url, data=None, timeout=…, *, context=None)
+  Request(url, data=None, headers={}, origin_req_host=None, unverifiable=False, method=None) Request
+  urlretrieve(url, filename=None, reporthook=None, data=None)
+module urllib.parse
+  urlparse(url, scheme='', allow_fragments=True)
+  urljoin(base, url, allow_fragments=True) str
+  urlencode(query, doseq=False, safe='', encoding=None, errors=None, quote_via=…) str
+  quote(string, safe='/', encoding=None, errors=None) str
+  unquote(string, encoding='utf-8', errors='replace') str
+  parse_qs(qs, keep_blank_values=False, strict_parsing=False, encoding='utf-8', errors='replace', max_num_fields=None, separator='&') dict
+module typing
+  Any(*args, **kwargs) Any
+  Callable(*args, **kwargs)
+  Iterable(*args, **kwargs)
+  Iterator(*args, **kwargs)
+  Optional(*args, **kwds)
+  Union(*args, **kwds)
+  Literal(*args, **kwds)
+  TypeVar() TypeVar
+  Generic() Generic
+  Protocol() Protocol
+  NamedTuple(typename, fields=…, **kwargs)
+  TypedDict(typename, fields=…, *, total=True)
+  cast(typ, val)
+  Final(*args, **kwds)
+  ClassVar(*args, **kwds)
+  Self(*args, **kwds)
+  Annotated(*args, **kwds)
+  overload(func)
+  TYPE_CHECKING
+type BaseException
+  args tuple
+type Exception: BaseException
+type ValueError: Exception
+type TypeError: Exception
+type KeyError: LookupError
+type IndexError: LookupError
+type AttributeError: Exception
+type RuntimeError: Exception
+type NotImplementedError: RuntimeError
+type StopIteration: Exception
+type FileNotFoundError: OSError
+type FileExistsError: OSError
+type PermissionError: OSError
+type OSError: Exception
+type ImportError: Exception
+type ModuleNotFoundError: ImportError
+type ZeroDivisionError: ArithmeticError
+type ArithmeticError: Exception
+type OverflowError: ArithmeticError
+type AssertionError: Exception
+type EOFError: Exception
+type KeyboardInterrupt: BaseException
+type NameError: Exception
+type RecursionError: RuntimeError
+type TimeoutError: OSError
+type UnicodeDecodeError: UnicodeError
+type UnicodeEncodeError: UnicodeError
+type LookupError: Exception

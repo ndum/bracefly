@@ -1,0 +1,34 @@
+# JavaScript and TypeScript: https://github.com/microsoft/vscode-js-debug
+# Below the folder of the project it looks for what a compiler made of the
+# TypeScript there, so that breakpoints count before that is loaded.
+name = "js-debug"
+languages = ["javascript", "typescript"]
+command = [
+    "node '{debuggers}/js-debug/src/dapDebugServer.js' {pipe}",
+    "node '{debuggers}/js-debug/src/dapDebugServer.js' {socket}",
+]
+install = [
+    "powershell -NoProfile -Command \"cd '{debuggers}'; curl.exe -Lo new.tgz https://github.com/microsoft/vscode-js-debug/releases/download/v1.151.0/js-debug-dap-v1.151.0.tar.gz; tar -xf new.tgz; del new.tgz\"",
+    "sh -c \"cd '{debuggers}' && curl -Lo new.tgz https://github.com/microsoft/vscode-js-debug/releases/download/v1.151.0/js-debug-dap-v1.151.0.tar.gz && tar -xf new.tgz && rm new.tgz\"",
+]
+
+[launch]
+type = "pwa-node"
+name = "{name}"
+program = "{program}"
+args = "{arguments}"
+cwd = "{folder}"
+env = "{environment}"
+console = "integratedTerminal"
+__workspaceFolder = "{project}"
+
+# A command that starts Node itself, such as a script of npm.
+[script]
+type = "pwa-node"
+name = "{name}"
+runtimeExecutable = "{command}"
+runtimeArgs = "{words}"
+cwd = "{folder}"
+env = "{environment}"
+console = "integratedTerminal"
+__workspaceFolder = "{project}"

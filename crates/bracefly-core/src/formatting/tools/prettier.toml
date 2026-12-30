@@ -1,0 +1,11 @@
+# The languages of the web: https://prettier.io
+# Every configuration can be a program or name plugins, which are programs. The
+# keys of a package can be written in more than one way.
+name = "Prettier"
+languages = ["javascript", "typescript", "tsx", "css", "scss", "less", "html", "markdown", "yaml", "json", "jsonc"]
+command = "prettier --stdin-filepath {file}"
+files = [".prettierrc*", "prettier.config.*", "package.json: \"prettier\"", "package.yaml: prettier"]
+programs = [".prettierrc*", "prettier.config.*", "package.json: prettier", "package.yaml"]
+spaces = "--tab-width {width}"
+tabs = "--use-tabs --tab-width {width}"
+install = "npm install --global prettier"

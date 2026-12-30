@@ -1,0 +1,43 @@
+language: svelte
+<script lang="ts">
+kkkkkkk pppp ssssk
+  import Chart from "./Chart.svelte";
+  kkkkkk yyyyy kkkk ssssssssssssssss
+  let { rows = [], ...rest }: Props = $props();
+  kkk                         yyyyy   llllll
+  let count = $state(0); $: doubled = count * 2; // a comment
+  kkk         llllll n                        n  cccccccccccc
+</script>
+kkkkkkkkk
+
+
+<svelte:head><title>Tides {count}</title></svelte:head>
+kkkkkkkkkkkkkkkkkkkk      k     kkkkkkkkkkkkkkkkkkkkkkk
+{#if rows.length > 3 && open}
+kkkk      pppppp   n        k
+  <button on:click={() => (count += 1)} class="a {open ? 'b' : ''}" disabled={!open} {...rest}>{count}</button>
+  kkkkkkk pppppppp k                n k ppppp sssk       sss   ssks pppppppp k     k k       kkk     kkkkkkkkkk
+{:else if count === 0}
+kkkkkkkkk           nk
+  {#each rows as row, index (row.id)}<p>{row.height.toFixed(2)} It's {`${index} m`}</p>{:else}none{/each}
+  kkkkkk      kk                 pp kkkkk    pppppp lllllll n k      kskk     kssskkkkkkkkkkkk    kkkkkkk
+{/if}
+kkkkk
+{#await load() then { value }}{@html value}{:catch error}{error.message}{/await}
+kkkkkkk llll                 kkkkkkk      kkkkkkkk      kk      pppppppkkkkkkkkk
+<Chart {rows} bind:value={count} style="color: red" title={{ a: 1 }} onclick={() => {
+kyyyyy k    k pppppppppp k     k ppppp sppppp     s ppppp k  p  n  k ppppppp k
+  count = { a: 1 }.a;
+            p  n   p
+}} />
+ k kk
+<p title={"a } b"}>{count === "}" ? '{' : 2} and text</p>
+kk ppppp kssssssskkk          sss   sss   nk         kkkk
+
+
+<style>
+kkkkkkk
+  p { color: #001f3f; }
+  m   ppppp  nnnnnnn
+</style>
+kkkkkkkk

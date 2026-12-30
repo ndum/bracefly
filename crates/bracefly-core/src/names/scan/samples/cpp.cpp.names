@@ -1,0 +1,20 @@
+const LIMIT
+fn MIN(a, b)
+type Water
+static const Water.High -> Water
+static const Water.Low -> Water
+type Harbor -> Place, Named
+shut field Harbor.depth_ -> int
+fn Harbor.Harbor(std::string name) -> Harbor
+static field Harbor.limit -> int
+fn Harbor.tides(int days = 3) -> std::vector<Tide> &
+fn Harbor.find(const std::map<std::string, K> &of) -> K
+field Harbor.name -> std::string
+field Harbor.other -> std::string
+shut fn Harbor.sort()
+type Tide
+field Tide.height -> double
+field Tide.hours -> int
+type Rows -> std::vector<Tide>
+fn Harbor.tides(int days)
+fn main(int argc, char **argv) -> int

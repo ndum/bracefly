@@ -1,0 +1,907 @@
+// The library of C#, made by make/make.py.
+type "": string
+type 0: int
+type 0.5: double
+type []<T>: Array, IEnumerable<T>
+type Console
+  static WriteLine(object value)
+  static WriteLine(string value)
+  static WriteLine(string format, object arg0)
+  static Write(object value)
+  static Write(string value)
+  static Write(string format, object arg0)
+  static ReadLine() string
+  static ReadKey() ConsoleKeyInfo
+  static ReadKey(bool intercept) ConsoleKeyInfo
+  static Clear()
+  static Error TextWriter
+  static Out TextWriter
+  static Title string
+  static ForegroundColor ConsoleColor
+  static BackgroundColor ConsoleColor
+  static ResetColor()
+type string: IEnumerable<char>
+  Length int
+  Substring(int startIndex) string
+  Substring(int startIndex, int length) string
+  IndexOf(string value) int
+  IndexOf(string value, int startIndex) int
+  IndexOf(string value, StringComparison comparisonType) int
+  LastIndexOf(string value) int
+  LastIndexOf(string value, int startIndex) int
+  LastIndexOf(string value, StringComparison comparisonType) int
+  Contains(string value) bool
+  Contains(string value, StringComparison comparisonType) bool
+  Contains(char value) bool
+  StartsWith(string value) bool
+  StartsWith(string value, StringComparison comparisonType) bool
+  StartsWith(string value, bool ignoreCase, CultureInfo culture) bool
+  EndsWith(string value) bool
+  EndsWith(string value, StringComparison comparisonType) bool
+  EndsWith(string value, bool ignoreCase, CultureInfo culture) bool
+  Equals(object obj) bool
+  Equals(string value) bool
+  static Equals(object objA, object objB) bool
+  Trim() string
+  Trim(char trimChar) string
+  Trim(params char[] trimChars) string
+  TrimStart() string
+  TrimStart(char trimChar) string
+  TrimStart(params char[] trimChars) string
+  TrimEnd() string
+  TrimEnd(char trimChar) string
+  TrimEnd(params char[] trimChars) string
+  Split(string separator, StringSplitOptions options) string[]
+  Split(string separator, int count, StringSplitOptions options) string[]
+  Split(params char[] separator) string[]
+  Replace(string oldValue, string newValue) string
+  Replace(string oldValue, string newValue, StringComparison comparisonType) string
+  Replace(string oldValue, string newValue, bool ignoreCase, CultureInfo culture) string
+  ToLower() string
+  ToLower(CultureInfo culture) string
+  ToUpper() string
+  ToUpper(CultureInfo culture) string
+  ToLowerInvariant() string
+  ToUpperInvariant() string
+  Insert(int startIndex, string value) string
+  Remove(int startIndex) string
+  Remove(int startIndex, int count) string
+  PadLeft(int totalWidth) string
+  PadLeft(int totalWidth, char paddingChar) string
+  PadRight(int totalWidth) string
+  PadRight(int totalWidth, char paddingChar) string
+  ToCharArray() char[]
+  ToCharArray(int startIndex, int length) char[]
+  static Join(string separator, IEnumerable<string> values) string
+  static Join(string separator, IEnumerable<T> values) string
+  static Join(string separator, params object[] values) string
+  static Format(string format, object arg0) string
+  static Format(string format, params object[] args) string
+  static Format(IFormatProvider provider, string format, object arg0) string
+  static Concat(object arg0) string
+  static Concat(object arg0, object arg1) string
+  static Concat(string str0, string str1) string
+  static IsNullOrEmpty(string value) bool
+  static IsNullOrWhiteSpace(string value) bool
+  static Compare(string strA, string strB) int
+  static Compare(string strA, string strB, bool ignoreCase) int
+  static Compare(string strA, string strB, StringComparison comparisonType) int
+  CompareTo(object value) int
+  CompareTo(string strB) int
+  static Empty string
+type object
+  Equals(object obj) bool
+  static Equals(object objA, object objB) bool
+  GetHashCode() int
+  ToString() string
+  GetType() Type
+  static ReferenceEquals(object objA, object objB) bool
+type int
+  static Parse(string s) int
+  static Parse(string s, IFormatProvider provider) int
+  static Parse(string s, NumberStyles style) int
+  static TryParse(string s, out int result) bool
+  static TryParse(string s, IFormatProvider provider, out int result) bool
+  static TryParse(string s, NumberStyles style, IFormatProvider provider, out int result) bool
+  ToString() string
+  ToString(string format) string
+  ToString(string format, IFormatProvider provider) string
+  CompareTo(object value) int
+  CompareTo(int value) int
+  static MaxValue int
+  static MinValue int
+type long
+  static Parse(string s) long
+  static Parse(string s, IFormatProvider provider) long
+  static Parse(string s, NumberStyles style) long
+  static TryParse(string s, out long result) bool
+  static TryParse(string s, IFormatProvider provider, out long result) bool
+  static TryParse(string s, NumberStyles style, IFormatProvider provider, out long result) bool
+  ToString() string
+  ToString(string format) string
+  ToString(string format, IFormatProvider provider) string
+  static MaxValue long
+  static MinValue long
+type double
+  static Parse(string s) double
+  static Parse(string s, IFormatProvider provider) double
+  static Parse(string s, NumberStyles style) double
+  static TryParse(string s, out double result) bool
+  static TryParse(string s, IFormatProvider provider, out double result) bool
+  static TryParse(string s, NumberStyles style, IFormatProvider provider, out double result) bool
+  ToString() string
+  ToString(string format) string
+  ToString(string format, IFormatProvider provider) string
+  static IsNaN(double d) bool
+  static MaxValue double
+  static Epsilon double
+type decimal
+  static Parse(string s) decimal
+  static Parse(string s, IFormatProvider provider) decimal
+  static Parse(string s, NumberStyles style) decimal
+  static TryParse(string s, out decimal result) bool
+  static TryParse(string s, IFormatProvider provider, out decimal result) bool
+  static TryParse(string s, NumberStyles style, IFormatProvider provider, out decimal result) bool
+  ToString() string
+  ToString(string format) string
+  ToString(string format, IFormatProvider provider) string
+  static Round(decimal d) decimal
+  static Round(decimal d, int decimals) decimal
+  static Round(decimal d, MidpointRounding mode) decimal
+type bool
+  static Parse(string value) bool
+  static TryParse(string value, out bool result) bool
+  ToString() string
+  ToString(IFormatProvider provider) string
+type char
+  static IsDigit(string s, int index) bool
+  static IsDigit(char c) bool
+  static IsLetter(string s, int index) bool
+  static IsLetter(char c) bool
+  static IsLetterOrDigit(string s, int index) bool
+  static IsLetterOrDigit(char c) bool
+  static IsWhiteSpace(string s, int index) bool
+  static IsWhiteSpace(char c) bool
+  static IsUpper(string s, int index) bool
+  static IsUpper(char c) bool
+  static IsLower(string s, int index) bool
+  static IsLower(char c) bool
+  static IsPunctuation(string s, int index) bool
+  static IsPunctuation(char c) bool
+  static ToUpper(char c) char
+  static ToUpper(char c, CultureInfo culture) char
+  static ToLower(char c) char
+  static ToLower(char c, CultureInfo culture) char
+type StringBuilder
+  Append(object value) StringBuilder
+  Append(string value) StringBuilder
+  Append(string value, int startIndex, int count) StringBuilder
+  AppendLine() StringBuilder
+  AppendLine(string value) StringBuilder
+  AppendLine(ref AppendInterpolatedStringHandler handler) StringBuilder
+  AppendFormat(string format, object arg0) StringBuilder
+  AppendFormat(string format, params object[] args) StringBuilder
+  AppendFormat(IFormatProvider provider, string format, object arg0) StringBuilder
+  Insert(int index, object value) StringBuilder
+  Insert(int index, string value) StringBuilder
+  Insert(int index, string value, int count) StringBuilder
+  Remove(int startIndex, int length) StringBuilder
+  Replace(string oldValue, string newValue) StringBuilder
+  Replace(string oldValue, string newValue, int startIndex, int count) StringBuilder
+  Replace(char oldChar, char newChar) StringBuilder
+  Clear() StringBuilder
+  ToString() string
+  ToString(int startIndex, int length) string
+  Length int
+type Math
+  static Abs(decimal value) decimal
+  static Abs(double value) double
+  static Abs(float value) float
+  static Max(byte val1, byte val2) byte
+  static Max(decimal val1, decimal val2) decimal
+  static Max(double val1, double val2) double
+  static Min(byte val1, byte val2) byte
+  static Min(decimal val1, decimal val2) decimal
+  static Min(double val1, double val2) double
+  static Pow(double x, double y) double
+  static Sqrt(double d) double
+  static Round(decimal d) decimal
+  static Round(double a) double
+  static Round(decimal d, int decimals) decimal
+  static Floor(decimal d) decimal
+  static Floor(double d) double
+  static Ceiling(decimal d) decimal
+  static Ceiling(double a) double
+  static Truncate(decimal d) decimal
+  static Truncate(double d) double
+  static Sin(double a) double
+  static Cos(double d) double
+  static Tan(double a) double
+  static Atan2(double y, double x) double
+  static Log(double d) double
+  static Log(double a, double newBase) double
+  static Log10(double d) double
+  static Exp(double d) double
+  static Sign(decimal value) int
+  static Sign(double value) int
+  static Sign(float value) int
+  static Clamp(byte value, byte min, byte max) byte
+  static Clamp(decimal value, decimal min, decimal max) decimal
+  static Clamp(double value, double min, double max) double
+  static PI double
+  static E double
+type Random
+  Next() int
+  Next(int maxValue) int
+  Next(int minValue, int maxValue) int
+  NextDouble() double
+  NextInt64() long
+  NextInt64(long maxValue) long
+  NextInt64(long minValue, long maxValue) long
+  static Shared Random
+  Shuffle(T[] values)
+type Array
+  Length int
+  static Sort(Array array)
+  static Sort(T[] array)
+  static Sort(Array array, IComparer comparer)
+  static Reverse(Array array)
+  static Reverse(T[] array)
+  static Reverse(Array array, int index, int length)
+  static IndexOf(Array array, object value) int
+  static IndexOf(Array array, object value, int startIndex) int
+  static IndexOf(Array array, object value, int startIndex, int count) int
+  static Copy(Array sourceArray, Array destinationArray, int length)
+  static Copy(Array sourceArray, Array destinationArray, long length)
+  static Copy(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
+  static Resize(ref T[] array, int newSize)
+  static Fill(T[] array, T value)
+  static Fill(T[] array, T value, int startIndex, int count)
+  Clone() object
+  static Empty() T[]
+type IEnumerable<T>
+type ICollection<T>: IEnumerable<T>
+  Add(T item)
+  Remove(T item) bool
+  Contains(T item) bool
+  Clear()
+  Count int
+type IList<T>: ICollection<T>, IEnumerable<T>
+  IndexOf(T item) int
+  Insert(int index, T item)
+  RemoveAt(int index)
+type List<T>: IList<T>, ICollection<T>, IEnumerable<T>
+  Add(T item)
+  AddRange(IEnumerable<T> collection)
+  Insert(int index, T item)
+  Remove(T item) bool
+  RemoveAt(int index)
+  RemoveAll(Predicate<T> match) int
+  Clear()
+  Contains(T item) bool
+  IndexOf(T item) int
+  IndexOf(T item, int index) int
+  IndexOf(T item, int index, int count) int
+  Find(Predicate<T> match) T
+  FindAll(Predicate<T> match) List<T>
+  FindIndex(Predicate<T> match) int
+  FindIndex(int startIndex, Predicate<T> match) int
+  FindIndex(int startIndex, int count, Predicate<T> match) int
+  Exists(Predicate<T> match) bool
+  ForEach(Action<T> action)
+  Sort(Comparison<T> comparison)
+  Sort(IComparer<T> comparer)
+  Sort(int index, int count, IComparer<T> comparer)
+  Reverse(int index, int count)
+  Reverse()
+  ToArray() T[]
+  BinarySearch(T item) int
+  BinarySearch(T item, IComparer<T> comparer) int
+  BinarySearch(int index, int count, T item, IComparer<T> comparer) int
+  GetRange(int index, int count) List<T>
+  Count int
+  Capacity int
+type Dictionary<TKey, TValue>: IDictionary<TKey, TValue>, ICollection<KeyValuePair<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>
+  Add(TKey key, TValue value)
+  TryAdd(TKey key, TValue value) bool
+  TryGetValue(TKey key, out TValue value) bool
+  ContainsKey(TKey key) bool
+  ContainsValue(TValue value) bool
+  Remove(TKey key) bool
+  Remove(TKey key, out TValue value) bool
+  Clear()
+  Count int
+  Keys KeyCollection<TKey, TValue>
+  Values ValueCollection<TKey, TValue>
+type IDictionary<TKey, TValue>: ICollection<KeyValuePair<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>
+  Add(TKey key, TValue value)
+  TryGetValue(TKey key, out TValue value) bool
+  ContainsKey(TKey key) bool
+  Remove(TKey key) bool
+  Keys ICollection<TKey>
+  Values ICollection<TValue>
+type KeyValuePair<TKey, TValue>
+  Key TKey
+  Value TValue
+type HashSet<T>: ICollection<T>, IEnumerable<T>
+  Add(T item) bool
+  Remove(T item) bool
+  Contains(T item) bool
+  Clear()
+  UnionWith(IEnumerable<T> other)
+  IntersectWith(IEnumerable<T> other)
+  ExceptWith(IEnumerable<T> other)
+  IsSubsetOf(IEnumerable<T> other) bool
+  Count int
+type Queue<T>: IEnumerable<T>
+  Enqueue(T item)
+  Dequeue() T
+  TryDequeue(out T result) bool
+  Peek() T
+  Clear()
+  Contains(T item) bool
+  Count int
+type Stack<T>: IEnumerable<T>
+  Push(T item)
+  Pop() T
+  TryPop(out T result) bool
+  Peek() T
+  Clear()
+  Contains(T item) bool
+  Count int
+type ConcurrentDictionary<TKey, TValue>: IDictionary<TKey, TValue>, ICollection<KeyValuePair<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>
+  TryAdd(TKey key, TValue value) bool
+  TryGetValue(TKey key, out TValue value) bool
+  TryRemove(KeyValuePair<TKey, TValue> item) bool
+  TryRemove(TKey key, out TValue value) bool
+  GetOrAdd(TKey key, Func<TKey, TValue> valueFactory) TValue
+  GetOrAdd(TKey key, TValue value) TValue
+  GetOrAdd(TKey key, Func<TKey, TArg, TValue> valueFactory, TArg factoryArgument) TValue
+  AddOrUpdate(TKey key, Func<TKey, TValue> addValueFactory, Func<TKey, TValue, TValue> updateValueFactory) TValue
+  AddOrUpdate(TKey key, TValue addValue, Func<TKey, TValue, TValue> updateValueFactory) TValue
+  AddOrUpdate(TKey key, Func<TKey, TArg, TValue> addValueFactory, Func<TKey, TValue, TArg, TValue> updateValueFactory, TArg factoryArgument) TValue
+  ContainsKey(TKey key) bool
+  Count int
+  Keys ICollection<TKey>
+  Values ICollection<TValue>
+type Enumerable
+  static Range(int start, int count) IEnumerable<int>
+  static Repeat(TResult element, int count) IEnumerable<TResult>
+  static Empty() IEnumerable<TResult>
+type IEnumerable<T>
+  Where(Func<T, bool> predicate) IEnumerable<T>
+  Where(Func<T, int, bool> predicate) IEnumerable<T>
+  Select(Func<T, int, R> selector) IEnumerable<R>
+  Select(Func<T, R> selector) IEnumerable<R>
+  SelectMany(Func<T, IEnumerable<R>> selector) IEnumerable<R>
+  SelectMany(Func<T, int, IEnumerable<R>> selector) IEnumerable<R>
+  OrderBy(Func<T, TKey> keySelector) IOrderedEnumerable<T>
+  OrderBy(Func<T, TKey> keySelector, IComparer<TKey> comparer) IOrderedEnumerable<T>
+  OrderByDescending(Func<T, TKey> keySelector) IOrderedEnumerable<T>
+  OrderByDescending(Func<T, TKey> keySelector, IComparer<TKey> comparer) IOrderedEnumerable<T>
+  GroupBy(Func<T, TKey> keySelector) IEnumerable<IGrouping<TKey, T>>
+  GroupBy(Func<T, TKey> keySelector, Func<TKey, IEnumerable<T>, R> resultSelector) IEnumerable<R>
+  Join(IEnumerable<TInner> inner, Func<TOuter, TKey> outerKeySelector, Func<TInner, TKey> innerKeySelector, Func<TOuter, TInner, R> resultSelector) IEnumerable<R>
+  Join(IEnumerable<TInner> inner, Func<TOuter, TKey> outerKeySelector, Func<TInner, TKey> innerKeySelector, Func<TOuter, TInner, R> resultSelector, IEqualityComparer<TKey> comparer) IEnumerable<R>
+  Any() bool
+  Any(Func<T, bool> predicate) bool
+  All(Func<T, bool> predicate) bool
+  Count() int
+  Count(Func<T, bool> predicate) int
+  First() T
+  First(Func<T, bool> predicate) T
+  FirstOrDefault() T
+  FirstOrDefault(Func<T, bool> predicate) T
+  Last() T
+  Last(Func<T, bool> predicate) T
+  LastOrDefault() T
+  LastOrDefault(Func<T, bool> predicate) T
+  Single() T
+  Single(Func<T, bool> predicate) T
+  SingleOrDefault() T
+  SingleOrDefault(Func<T, bool> predicate) T
+  Sum() decimal?
+  Sum() decimal
+  Average() decimal?
+  Average() decimal
+  Min() decimal?
+  Min() decimal
+  Max() decimal?
+  Max() decimal
+  MinBy(Func<T, TKey> keySelector) T
+  MinBy(Func<T, TKey> keySelector, IComparer<TKey> comparer) T
+  MaxBy(Func<T, TKey> keySelector) T
+  MaxBy(Func<T, TKey> keySelector, IComparer<TKey> comparer) T
+  Take(int count) IEnumerable<T>
+  Take(Range range) IEnumerable<T>
+  Skip(int count) IEnumerable<T>
+  TakeWhile(Func<T, bool> predicate) IEnumerable<T>
+  TakeWhile(Func<T, int, bool> predicate) IEnumerable<T>
+  SkipWhile(Func<T, bool> predicate) IEnumerable<T>
+  SkipWhile(Func<T, int, bool> predicate) IEnumerable<T>
+  Distinct() IEnumerable<T>
+  Distinct(IEqualityComparer<T> comparer) IEnumerable<T>
+  DistinctBy(Func<T, TKey> keySelector) IEnumerable<T>
+  DistinctBy(Func<T, TKey> keySelector, IEqualityComparer<TKey> comparer) IEnumerable<T>
+  Reverse() IEnumerable<T>
+  Reverse() IEnumerable<T>
+  Concat(IEnumerable<T> second) IEnumerable<T>
+  Union(IEnumerable<T> second) IEnumerable<T>
+  Union(IEnumerable<T> second, IEqualityComparer<T> comparer) IEnumerable<T>
+  Intersect(IEnumerable<T> second) IEnumerable<T>
+  Intersect(IEnumerable<T> second, IEqualityComparer<T> comparer) IEnumerable<T>
+  Except(IEnumerable<T> second) IEnumerable<T>
+  Except(IEnumerable<T> second, IEqualityComparer<T> comparer) IEnumerable<T>
+  Zip(IEnumerable<TSecond> second) IEnumerable<ValueTuple<TFirst, TSecond>>
+  Zip(IEnumerable<TSecond> second, Func<TFirst, TSecond, R> resultSelector) IEnumerable<R>
+  Chunk(int size) IEnumerable<T[]>
+  Aggregate(Func<T, T, T> func) T
+  Aggregate(TAccumulate seed, Func<TAccumulate, T, TAccumulate> func) TAccumulate
+  Contains(T value) bool
+  Contains(T value, IEqualityComparer<T> comparer) bool
+  Append(T element) IEnumerable<T>
+  Prepend(T element) IEnumerable<T>
+  ToList() List<T>
+  ToArray() T[]
+  ToDictionary() Dictionary<TKey, TValue>
+  ToDictionary() Dictionary<TKey, TValue>
+  ToHashSet() HashSet<T>
+  ToHashSet(IEqualityComparer<T> comparer) HashSet<T>
+  Cast() IEnumerable<R>
+  OfType() IEnumerable<R>
+  ElementAt(Index index) T
+  ElementAt(int index) T
+type DateTime
+  static Now DateTime
+  static UtcNow DateTime
+  static Today DateTime
+  static Parse(string s) DateTime
+  static Parse(string s, IFormatProvider provider) DateTime
+  static Parse(string s, IFormatProvider provider, DateTimeStyles styles) DateTime
+  static TryParse(string s, out DateTime result) bool
+  static TryParse(string s, IFormatProvider provider, out DateTime result) bool
+  static TryParse(string s, IFormatProvider provider, DateTimeStyles styles, out DateTime result) bool
+  static ParseExact(string s, string format, IFormatProvider provider) DateTime
+  static ParseExact(string s, string format, IFormatProvider provider, DateTimeStyles style) DateTime
+  static ParseExact(string s, string[] formats, IFormatProvider provider, DateTimeStyles style) DateTime
+  AddDays(double value) DateTime
+  AddHours(double value) DateTime
+  AddMinutes(double value) DateTime
+  AddSeconds(double value) DateTime
+  AddMonths(int months) DateTime
+  AddYears(int value) DateTime
+  Year int
+  Month int
+  Day int
+  Hour int
+  Minute int
+  Second int
+  DayOfWeek DayOfWeek
+  Date DateTime
+  Ticks long
+  ToString() string
+  ToString(string format) string
+  ToString(string format, IFormatProvider provider) string
+  Subtract(DateTime value) TimeSpan
+  Subtract(TimeSpan value) DateTime
+type DateOnly
+  static FromDateTime(DateTime dateTime) DateOnly
+  static Parse(string s) DateOnly
+  static Parse(string s, IFormatProvider provider) DateOnly
+  static Parse(string s, IFormatProvider provider, DateTimeStyles style) DateOnly
+  AddDays(int value) DateOnly
+  AddMonths(int value) DateOnly
+  Year int
+  Month int
+  Day int
+  DayOfWeek DayOfWeek
+type TimeSpan
+  static FromSeconds(double value) TimeSpan
+  static FromSeconds(long seconds) TimeSpan
+  static FromSeconds(long seconds, long milliseconds, long microseconds) TimeSpan
+  static FromMilliseconds(double value) TimeSpan
+  static FromMilliseconds(long milliseconds) TimeSpan
+  static FromMilliseconds(long milliseconds, long microseconds) TimeSpan
+  static FromMinutes(double value) TimeSpan
+  static FromMinutes(long minutes) TimeSpan
+  static FromMinutes(long minutes, long seconds, long milliseconds, long microseconds) TimeSpan
+  static FromHours(double value) TimeSpan
+  static FromHours(int hours) TimeSpan
+  static FromHours(int hours, long minutes, long seconds, long milliseconds, long microseconds) TimeSpan
+  static FromDays(double value) TimeSpan
+  static FromDays(int days) TimeSpan
+  static FromDays(int days, int hours, long minutes, long seconds, long milliseconds, long microseconds) TimeSpan
+  TotalSeconds double
+  TotalMilliseconds double
+  TotalMinutes double
+  TotalHours double
+  Hours int
+  Minutes int
+  Seconds int
+  static Zero TimeSpan
+type Guid
+  static NewGuid() Guid
+  static Parse(string input) Guid
+  static Parse(string s, IFormatProvider provider) Guid
+  static TryParse(string input, out Guid result) bool
+  static TryParse(string s, IFormatProvider provider, out Guid result) bool
+  static Empty Guid
+  ToString() string
+  ToString(string format) string
+  ToString(string format, IFormatProvider provider) string
+type Convert
+  static ToInt32(object value) int
+  static ToInt32(string value) int
+  static ToInt32(object value, IFormatProvider provider) int
+  static ToDouble(object value) double
+  static ToDouble(string value) double
+  static ToDouble(object value, IFormatProvider provider) double
+  ToString() string
+  static ToString(object value) string
+  static ToString(string value) string
+  static ToBoolean(object value) bool
+  static ToBoolean(string value) bool
+  static ToBoolean(object value, IFormatProvider provider) bool
+  static ToDateTime(object value) DateTime
+  static ToDateTime(string value) DateTime
+  static ToDateTime(object value, IFormatProvider provider) DateTime
+  static ToBase64String(byte[] inArray) string
+  static ToBase64String(byte[] inArray, Base64FormattingOptions options) string
+  static ToBase64String(byte[] inArray, int offset, int length) string
+  static FromBase64String(string s) byte[]
+type Environment
+  static NewLine string
+  static Exit(int exitCode)
+  static GetEnvironmentVariable(string variable) string
+  static GetEnvironmentVariable(string variable, EnvironmentVariableTarget target) string
+  static GetCommandLineArgs() string[]
+  static CurrentDirectory string
+  static MachineName string
+  static ProcessorCount int
+  static GetFolderPath(SpecialFolder folder) string
+  static GetFolderPath(SpecialFolder folder, SpecialFolderOption option) string
+type Exception
+  Message string
+  StackTrace string
+  InnerException Exception
+  ToString() string
+type ArgumentException: SystemException
+  Message string
+type ArgumentNullException: ArgumentException
+  static ThrowIfNull(object argument, string paramName)
+type InvalidOperationException: SystemException
+  Message string
+type NotImplementedException: SystemException
+  Message string
+type File
+  static ReadAllText(string path) string
+  static ReadAllText(string path, Encoding encoding) string
+  static ReadAllLines(string path) string[]
+  static ReadAllLines(string path, Encoding encoding) string[]
+  static ReadLines(string path) IEnumerable<string>
+  static ReadLines(string path, Encoding encoding) IEnumerable<string>
+  static ReadAllBytes(string path) byte[]
+  static WriteAllText(string path, string contents)
+  static WriteAllText(string path, string contents, Encoding encoding)
+  static WriteAllLines(string path, IEnumerable<string> contents)
+  static WriteAllLines(string path, string[] contents)
+  static WriteAllLines(string path, IEnumerable<string> contents, Encoding encoding)
+  static WriteAllBytes(string path, byte[] bytes)
+  static AppendAllText(string path, string contents)
+  static AppendAllText(string path, string contents, Encoding encoding)
+  static Exists(string path) bool
+  static Delete(string path)
+  static Copy(string sourceFileName, string destFileName)
+  static Copy(string sourceFileName, string destFileName, bool overwrite)
+  static Move(string sourceFileName, string destFileName)
+  static Move(string sourceFileName, string destFileName, bool overwrite)
+  static OpenRead(string path) FileStream
+  static OpenWrite(string path) FileStream
+  static Create(string path) FileStream
+  static Create(string path, int bufferSize) FileStream
+  static Create(string path, int bufferSize, FileOptions options) FileStream
+  static OpenText(string path) StreamReader
+  static CreateText(string path) StreamWriter
+  static ReadAllTextAsync(string path, CancellationToken cancellationToken) Task<string>
+  static ReadAllTextAsync(string path, Encoding encoding, CancellationToken cancellationToken) Task<string>
+  static WriteAllTextAsync(string path, ReadOnlyMemory<char> contents, CancellationToken cancellationToken) Task
+  static WriteAllTextAsync(string path, string contents, CancellationToken cancellationToken) Task
+  static WriteAllTextAsync(string path, ReadOnlyMemory<char> contents, Encoding encoding, CancellationToken cancellationToken) Task
+  static GetLastWriteTime(string path) DateTime
+  static GetLastWriteTime(SafeFileHandle fileHandle) DateTime
+type Path
+  static Combine(string path1, string path2) string
+  static Combine(string path1, string path2, string path3) string
+  static Combine(string path1, string path2, string path3, string path4) string
+  static GetFileName(string path) string
+  static GetFileNameWithoutExtension(string path) string
+  static GetExtension(string path) string
+  static GetDirectoryName(string path) string
+  static GetFullPath(string path) string
+  static GetFullPath(string path, string basePath) string
+  static GetTempPath() string
+  static ChangeExtension(string path, string extension) string
+  static Exists(string path) bool
+type Directory
+  static CreateDirectory(string path) DirectoryInfo
+  static CreateDirectory(string path, UnixFileMode unixCreateMode) DirectoryInfo
+  static Exists(string path) bool
+  static Delete(string path)
+  static Delete(string path, bool recursive)
+  static GetFiles(string path) string[]
+  static GetFiles(string path, string searchPattern) string[]
+  static GetFiles(string path, string searchPattern, EnumerationOptions enumerationOptions) string[]
+  static GetDirectories(string path) string[]
+  static GetDirectories(string path, string searchPattern) string[]
+  static GetDirectories(string path, string searchPattern, EnumerationOptions enumerationOptions) string[]
+  static EnumerateFiles(string path) IEnumerable<string>
+  static EnumerateFiles(string path, string searchPattern) IEnumerable<string>
+  static EnumerateFiles(string path, string searchPattern, EnumerationOptions enumerationOptions) IEnumerable<string>
+  static GetCurrentDirectory() string
+type StreamReader: TextReader
+  ReadLine() string
+  ReadToEnd() string
+  ReadLineAsync() Task<string>
+  ReadLineAsync(CancellationToken cancellationToken) ValueTask<string>
+  ReadToEndAsync() Task<string>
+  ReadToEndAsync(CancellationToken cancellationToken) Task<string>
+  EndOfStream bool
+  Close()
+type StreamWriter: TextWriter
+  Write(object value)
+  Write(string value)
+  Write(string format, object arg0)
+  WriteLine(object value)
+  WriteLine(string value)
+  WriteLine(string format, object arg0)
+  WriteLineAsync() Task
+  WriteLineAsync(string value) Task
+  WriteLineAsync(char value) Task
+  Flush()
+  Close()
+type Stream
+  Read(byte[] buffer, int offset, int count) int
+  Write(byte[] buffer, int offset, int count)
+  CopyTo(Stream destination)
+  CopyTo(Stream destination, int bufferSize)
+  CopyToAsync(Stream destination) Task
+  CopyToAsync(Stream destination, CancellationToken cancellationToken) Task
+  CopyToAsync(Stream destination, int bufferSize) Task
+  Flush()
+  Seek(long offset, SeekOrigin origin) long
+  Close()
+  Length long
+  Position long
+type Task
+  static Run(Action action) Task
+  static Run(Func<Task<TResult>> function) Task<TResult>
+  static Run(Func<Task> function) Task
+  static Delay(int millisecondsDelay) Task
+  static Delay(TimeSpan delay) Task
+  static Delay(int millisecondsDelay, CancellationToken cancellationToken) Task
+  static WhenAll(IEnumerable<Task<TResult>> tasks) Task<TResult[]>
+  static WhenAll(IEnumerable<Task> tasks) Task
+  static WhenAll(params Task[] tasks) Task
+  static WhenAny(IEnumerable<Task<TResult>> tasks) Task<Task<TResult>>
+  static WhenAny(IEnumerable<Task> tasks) Task<Task>
+  static WhenAny(params Task[] tasks) Task<Task>
+  static FromResult(TResult result) Task<TResult>
+  static CompletedTask Task
+  Wait(CancellationToken cancellationToken)
+  Wait(int millisecondsTimeout) bool
+  Wait(TimeSpan timeout) bool
+  ContinueWith(Action<Task, object> continuationAction, object state) Task
+  ContinueWith(Func<Task, object, TResult> continuationFunction, object state) Task<TResult>
+  ContinueWith(Action<Task, object> continuationAction, object state, CancellationToken cancellationToken) Task
+  IsCompleted bool
+type Task<TResult>: Task
+  Result TResult
+type Parallel
+  static For(int fromInclusive, int toExclusive, Action<int, ParallelLoopState> body) ParallelLoopResult
+  static For(int fromInclusive, int toExclusive, Action<int> body) ParallelLoopResult
+  static For(long fromInclusive, long toExclusive, Action<long, ParallelLoopState> body) ParallelLoopResult
+  static ForEach(IEnumerable<TSource> source, Action<TSource, ParallelLoopState, long> body) ParallelLoopResult
+  static ForEach(IEnumerable<TSource> source, Action<TSource, ParallelLoopState> body) ParallelLoopResult
+  static ForEach(IEnumerable<TSource> source, Action<TSource> body) ParallelLoopResult
+  static ForEachAsync(IAsyncEnumerable<TSource> source, Func<TSource, CancellationToken, ValueTask> body) Task
+  static ForEachAsync(IEnumerable<TSource> source, Func<TSource, CancellationToken, ValueTask> body) Task
+  static ForEachAsync(IAsyncEnumerable<TSource> source, CancellationToken cancellationToken, Func<TSource, CancellationToken, ValueTask> body) Task
+type Thread: CriticalFinalizerObject
+  Start(object parameter)
+  Start()
+  Join(int millisecondsTimeout) bool
+  Join(TimeSpan timeout) bool
+  Join()
+  static Sleep(int millisecondsTimeout)
+  static Sleep(TimeSpan timeout)
+  static CurrentThread Thread
+  IsBackground bool
+  Name string
+type CancellationToken
+  IsCancellationRequested bool
+  ThrowIfCancellationRequested()
+  static None CancellationToken
+  Register(Action<object, CancellationToken> callback, object state) CancellationTokenRegistration
+  Register(Action<object> callback, object state) CancellationTokenRegistration
+  Register(Action<object> callback, object state, bool useSynchronizationContext) CancellationTokenRegistration
+type CancellationTokenSource
+  Token CancellationToken
+  Cancel(bool throwOnFirstException)
+  Cancel()
+  CancelAfter(int millisecondsDelay)
+  CancelAfter(TimeSpan delay)
+  Dispose()
+type SemaphoreSlim
+  Wait(CancellationToken cancellationToken)
+  Wait(int millisecondsTimeout) bool
+  Wait(TimeSpan timeout) bool
+  WaitAsync() Task
+  WaitAsync(CancellationToken cancellationToken) Task
+  WaitAsync(int millisecondsTimeout) Task<bool>
+  Release() int
+  Release(int releaseCount) int
+type Interlocked
+  static Increment(ref int location) int
+  static Increment(ref long location) long
+  static Increment(ref uint location) uint
+  static Decrement(ref int location) int
+  static Decrement(ref long location) long
+  static Decrement(ref uint location) uint
+  static Add(ref int location1, int value) int
+  static Add(ref long location1, long value) long
+  static Add(ref uint location1, uint value) uint
+  static Exchange(ref object location1, object value) object
+  static Exchange(ref byte location1, byte value) byte
+  static Exchange(ref double location1, double value) double
+  static CompareExchange(ref object location1, object value, object comparand) object
+  static CompareExchange(ref byte location1, byte value, byte comparand) byte
+  static CompareExchange(ref double location1, double value, double comparand) double
+type Stopwatch
+  static StartNew() Stopwatch
+  Start()
+  Stop()
+  Reset()
+  Restart()
+  Elapsed TimeSpan
+  ElapsedMilliseconds long
+type Process: Component
+  Start() bool
+  static Start(string fileName) Process
+  static Start(string fileName, IEnumerable<string> arguments) Process
+  Kill(bool entireProcessTree)
+  Kill()
+  WaitForExit(int milliseconds) bool
+  WaitForExit(TimeSpan timeout) bool
+  WaitForExit()
+  static GetCurrentProcess() Process
+  ExitCode int
+  StandardOutput StreamReader
+type Debug
+  static WriteLine(object value)
+  static WriteLine(string message)
+  static WriteLine(object value, string category)
+  static Assert(bool condition, string message)
+  static Assert(bool condition, string message, string detailMessage)
+  static Assert(bool condition, string message, string detailMessageFormat, params object[] args)
+type Encoding
+  static UTF8 Encoding
+  static ASCII Encoding
+  static Unicode Encoding
+  GetBytes(string s) byte[]
+  GetBytes(string s, int index, int count) byte[]
+  GetBytes(string s, int charIndex, int charCount, byte[] bytes, int byteIndex) int
+  GetString(byte[] bytes) string
+  GetString(byte[] bytes, int index, int count) string
+  static GetEncoding(string name) Encoding
+  static GetEncoding(string name, EncoderFallback encoderFallback, DecoderFallback decoderFallback) Encoding
+  static GetEncoding(int codepage) Encoding
+type Regex
+  Match(string input) Match
+  Match(string input, int startat) Match
+  static Match(string input, string pattern) Match
+  Matches(string input) MatchCollection
+  Matches(string input, int startat) MatchCollection
+  static Matches(string input, string pattern) MatchCollection
+  IsMatch(string input) bool
+  IsMatch(string input, int startat) bool
+  static IsMatch(string input, string pattern) bool
+  Replace(string input, MatchEvaluator evaluator) string
+  Replace(string input, string replacement) string
+  Replace(string input, MatchEvaluator evaluator, int count) string
+  Split(string input) string[]
+  Split(string input, int count) string[]
+  static Split(string input, string pattern) string[]
+  static Escape(string str) string
+type Match: Group
+  Success bool
+  Value string
+  Index int
+  Length int
+  Groups GroupCollection
+  NextMatch() Match
+type JsonSerializer
+  static Serialize(object value, JsonTypeInfo jsonTypeInfo) string
+  static Serialize(object value, Type inputType, JsonSerializerContext context) string
+  static Serialize(object value, Type inputType, JsonSerializerOptions options) string
+  static Deserialize(string json, JsonSerializerOptions options) TValue
+  static Deserialize(string json, JsonTypeInfo jsonTypeInfo) object
+  static Deserialize(string json, JsonTypeInfo<TValue> jsonTypeInfo) TValue
+  static SerializeAsync(PipeWriter utf8Json, object value, JsonTypeInfo jsonTypeInfo, CancellationToken cancellationToken) Task
+  static SerializeAsync(Stream utf8Json, object value, JsonTypeInfo jsonTypeInfo, CancellationToken cancellationToken) Task
+  static SerializeAsync(PipeWriter utf8Json, object value, Type inputType, JsonSerializerContext context, CancellationToken cancellationToken) Task
+  static DeserializeAsync(PipeReader utf8Json, JsonSerializerOptions options, CancellationToken cancellationToken) ValueTask<TValue>
+  static DeserializeAsync(PipeReader utf8Json, JsonTypeInfo jsonTypeInfo, CancellationToken cancellationToken) ValueTask<object>
+  static DeserializeAsync(PipeReader utf8Json, JsonTypeInfo<TValue> jsonTypeInfo, CancellationToken cancellationToken) ValueTask<TValue>
+type IEnumerable<T>
+  Deserialize(JsonSerializerOptions options) TValue
+  Deserialize(JsonTypeInfo jsonTypeInfo) object
+type HttpClient: HttpMessageInvoker
+  GetAsync(string requestUri) Task<HttpResponseMessage>
+  GetAsync(string requestUri, CancellationToken cancellationToken) Task<HttpResponseMessage>
+  GetAsync(string requestUri, HttpCompletionOption completionOption) Task<HttpResponseMessage>
+  GetStringAsync(string requestUri) Task<string>
+  GetStringAsync(string requestUri, CancellationToken cancellationToken) Task<string>
+  GetStringAsync(Uri requestUri) Task<string>
+  PostAsync(string requestUri, HttpContent content) Task<HttpResponseMessage>
+  PostAsync(string requestUri, HttpContent content, CancellationToken cancellationToken) Task<HttpResponseMessage>
+  PostAsync(Uri requestUri, HttpContent content) Task<HttpResponseMessage>
+  PutAsync(string requestUri, HttpContent content) Task<HttpResponseMessage>
+  PutAsync(string requestUri, HttpContent content, CancellationToken cancellationToken) Task<HttpResponseMessage>
+  PutAsync(Uri requestUri, HttpContent content) Task<HttpResponseMessage>
+  DeleteAsync(string requestUri) Task<HttpResponseMessage>
+  DeleteAsync(string requestUri, CancellationToken cancellationToken) Task<HttpResponseMessage>
+  DeleteAsync(Uri requestUri) Task<HttpResponseMessage>
+  SendAsync(HttpRequestMessage request) Task<HttpResponseMessage>
+  SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) Task<HttpResponseMessage>
+  SendAsync(HttpRequestMessage request, HttpCompletionOption completionOption) Task<HttpResponseMessage>
+  BaseAddress Uri
+  Timeout TimeSpan
+  DefaultRequestHeaders HttpRequestHeaders
+type HttpResponseMessage
+  StatusCode HttpStatusCode
+  Content HttpContent
+  IsSuccessStatusCode bool
+  EnsureSuccessStatusCode() HttpResponseMessage
+  Headers HttpResponseHeaders
+type HttpContent
+  ReadAsStringAsync() Task<string>
+  ReadAsStringAsync(CancellationToken cancellationToken) Task<string>
+  ReadAsStreamAsync() Task<Stream>
+  ReadAsStreamAsync(CancellationToken cancellationToken) Task<Stream>
+  ReadAsByteArrayAsync() Task<byte[]>
+  ReadAsByteArrayAsync(CancellationToken cancellationToken) Task<byte[]>
+  Headers HttpContentHeaders
+type Nullable<T>
+  HasValue bool
+  Value T
+  GetValueOrDefault() T
+  GetValueOrDefault(T defaultValue) T
+type Tuple
+  static Create(T1 item1) Tuple<T1>
+  static Create(T1 item1, T2 item2) Tuple<T1, T2>
+  static Create(T1 item1, T2 item2, T3 item3) Tuple<T1, T2, T3>
+type Enum
+  static Parse(string value) TEnum
+  static Parse(string value, bool ignoreCase) TEnum
+  static Parse(Type enumType, string value) object
+  static TryParse(string value, out TEnum result) bool
+  static TryParse(string value, bool ignoreCase, out TEnum result) bool
+  static TryParse(Type enumType, string value, out object result) bool
+  static GetValues() TEnum[]
+  static GetValues(Type enumType) Array
+  static GetNames() string[]
+  static GetNames(Type enumType) string[]
+  static IsDefined(Type enumType, object value) bool
+  static IsDefined(TEnum value) bool
+  HasFlag(Enum flag) bool
+type IDisposable
+  Dispose()
+type Uri
+  AbsoluteUri string
+  Host string
+  LocalPath string
+  Query string
+  Scheme string
+  static TryCreate(string uriString, ref UriCreationOptions creationOptions, out Uri result) bool
+  static TryCreate(string uriString, UriKind uriKind, out Uri result) bool
+  static TryCreate(Uri baseUri, string relativeUri, out Uri result) bool

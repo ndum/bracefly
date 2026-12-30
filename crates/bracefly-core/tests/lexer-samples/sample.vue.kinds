@@ -1,0 +1,43 @@
+language: vue
+<script setup lang="ts">
+kkkkkkk ppppp pppp ssssk
+import { ref, computed } from "vue";
+kkkkkk                   kkkk sssss
+const props = defineProps<{ rows: number[] }>();
+kkkkk         lllllllllll   pppp  yyyyyy
+const open = ref<boolean>(false); // a comment
+kkkkk        lll yyyyyyy  kkkkk   cccccccccccc
+</script>
+kkkkkkkkk
+
+
+<template>
+kkkkkkkkkk
+  <div class="chart" :class="{ open: open && rows.length > 3 }" @click="open = !open" v-if="rows.length">
+  kkkk ppppp sssssss pppppp s  pppp               pppppp   n  s pppppp s            s pppp s     ppppppsk
+    <p v-for="(row, index) in rows" :key="row">It's {{ row.toFixed(2) + " m" }} and {{
+    kk ppppp s             kk     s pppp s   sk     kk     lllllll n    ssss kk     kk
+      index + 1
+              n
+    }}</p>
+    kkkkkk
+    <Chart v-model:value="open" #default="{ item }" title="a" disabled /> <!-- a comment -->
+    kyyyyy ppppppppppppp s    s pppppppp s        s ppppp sss pppppppp kk cccccccccccccccccc
+    <slot name="foot">{{ $t("none") }}</slot>
+    kkkkk pppp sssssskkk ll ssssss  kkkkkkkkk
+  </div>
+  kkkkkk
+</template>
+kkkkkkkkkkk
+
+
+<style lang="scss" scoped>
+kkkkkk pppp ssssss ppppppk
+$sea: #001f3f; // a comment
+pppp  nnnnnnn  cccccccccccc
+.chart { color: $sea; &:hover { opacity: .5; } }
+mmmmmm   ppppp  pppp  mmmmmmm   ppppppp  nn
+</style>
+kkkkkkkk
+<i18n lang="json">{ "a": 1 }</i18n>
+kkkkk pppp ssssssk          kkkkkkk

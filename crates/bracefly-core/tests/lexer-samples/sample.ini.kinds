@@ -1,0 +1,49 @@
+language: ini
+; A made-up file.
+ccccccccccccccccc
+# Another comment.
+cccccccccccccccccc
+root = true
+pppp   kkkk
+
+
+[core]
+kkkkkk
+editor = code --wait
+pppppp
+path = "C:\new folder\${HOME}\a" rest
+pppp   ssssssssssssssspppppppsss
+autocrlf=false
+pppppppp kkkkk
+size = 128M
+pppp   nnnn
+rate = -0.5
+pppp   nnnn
+version = 1.2.3
+ppppppp
+url: https://example.com/a?b=c
+ppp
+empty =
+ppppp
+
+
+[remote "origin"] ; the first one
+kkkkkkkkkkkkkkkkk ccccccccccccccc
+	fetch = +refs/heads/*:refs/remotes/origin/*
+ ppppp
+[*.{js,ts}]
+kkkkkkkkkkk
+indent_size = 2
+ppppppppppp   n
+export API_KEY='abc'
+kkkkkk ppppppp sssss
+CACHE=${HOME}/.cache/${USER}
+ppppp ppppppp        ppppppp
+node_modules/
+
+[Bb]in/
+
+!keep.txt
+
+http://example.com
+

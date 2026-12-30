@@ -1,0 +1,326 @@
+// The library of PHP, made by make/make.py.
+type "": string
+type string
+strlen(string $string) int
+str_replace(array|string $search, array|string $replace, array|string $subject, &$count = NULL) array|string
+strpos(string $haystack, string $needle, int $offset = 0) int
+stripos(string $haystack, string $needle, int $offset = 0) int
+strrpos(string $haystack, string $needle, int $offset = 0) int
+substr(string $string, int $offset, ?int $length = NULL) string
+substr_count(string $haystack, string $needle, int $offset = 0, ?int $length = NULL) int
+str_contains(string $haystack, string $needle) bool
+str_starts_with(string $haystack, string $needle) bool
+str_ends_with(string $haystack, string $needle) bool
+strtolower(string $string) string
+strtoupper(string $string) string
+ucfirst(string $string) string
+ucwords(string $string, string $separators = '') string
+lcfirst(string $string) string
+trim(string $string, string $characters = ''."\0".'') string
+ltrim(string $string, string $characters = ''."\0".'') string
+rtrim(string $string, string $characters = ''."\0".'') string
+explode(string $separator, string $string, int $limit = 9223372036854775807) array
+implode(array|string $separator, ?array $array = NULL) string
+str_split(string $string, int $length = 1) array
+str_repeat(string $string, int $times) string
+str_pad(string $string, int $length, string $pad_string = '', int $pad_type = 1) string
+strrev(string $string) string
+strcmp(string $string1, string $string2) int
+strcasecmp(string $string1, string $string2) int
+nl2br(string $string, bool $use_xhtml = true) string
+htmlspecialchars(string $string, int $flags = 11, ?string $encoding = NULL, bool $double_encode = true) string
+htmlspecialchars_decode(string $string, int $flags = 11) string
+strip_tags(string $string, array|string|null $allowed_tags = NULL) string
+addslashes(string $string) string
+sprintf(string $format, mixed ...$values) string
+printf(string $format, mixed ...$values) int
+number_format(float $num, int $decimals = 0, ?string $decimal_separator = '.', ?string $thousands_separator = ',') string
+wordwrap(string $string, int $width = 75, string $break = '', bool $cut_long_words = false) string
+similar_text(string $string1, string $string2, &$percent = NULL) int
+levenshtein(string $string1, string $string2, int $insertion_cost = 1, int $replacement_cost = 1, int $deletion_cost = 1) int
+md5(string $string, bool $binary = false) string
+sha1(string $string, bool $binary = false) string
+crc32(string $string) int
+hash(string $algo, string $data, bool $binary = false, array $options = array()) string
+base64_encode(string $string) string
+base64_decode(string $string, bool $strict = false) string
+bin2hex(string $string) string
+urlencode(string $string) string
+urldecode(string $string) string
+rawurlencode(string $string) string
+http_build_query(object|array $data, string $numeric_prefix = '', ?string $arg_separator = NULL, int $encoding_type = 1) string
+parse_url(string $url, int $component = -1) array|string|int|false|null
+parse_str(string $string, &$result)
+mb_strlen(string $string, ?string $encoding = NULL) int
+mb_substr(string $string, int $start, ?int $length = NULL, ?string $encoding = NULL) string
+mb_strtolower(string $string, ?string $encoding = NULL) string
+mb_strtoupper(string $string, ?string $encoding = NULL) string
+mb_strpos(string $haystack, string $needle, int $offset = 0, ?string $encoding = NULL) int
+count(Countable|array $value, int $mode = 0) int
+array_push(array &$array, mixed ...$values) int
+array_pop(array &$array) mixed
+array_shift(array &$array) mixed
+array_unshift(array &$array, mixed ...$values) int
+array_merge(array ...$arrays) array
+array_merge_recursive(array ...$arrays) array
+array_combine(array $keys, array $values) array
+array_keys(array $array, mixed $filter_value, bool $strict = false) array
+array_values(array $array) array
+array_key_exists($key, array $array) bool
+array_key_first(array $array) string|int|null
+array_key_last(array $array) string|int|null
+in_array(mixed $needle, array $haystack, bool $strict = false) bool
+array_search(mixed $needle, array $haystack, bool $strict = false) string|int
+array_slice(array $array, int $offset, ?int $length = NULL, bool $preserve_keys = false) array
+array_splice(array &$array, int $offset, ?int $length = NULL, mixed $replacement = array()) array
+array_map(?callable $callback, array $array, array ...$arrays) array
+array_filter(array $array, ?callable $callback = NULL, int $mode = 0) array
+array_reduce(array $array, callable $callback, mixed $initial = NULL) mixed
+array_walk(object|array &$array, callable $callback, mixed $arg) true
+array_column(array $array, string|int|null $column_key, string|int|null $index_key = NULL) array
+array_unique(array $array, int $flags = 2) array
+array_reverse(array $array, bool $preserve_keys = false) array
+array_flip(array $array) array
+array_fill(int $start_index, int $count, mixed $value) array
+array_fill_keys(array $keys, mixed $value) array
+array_sum(array $array) int|float
+array_product(array $array) int|float
+array_diff(array $array, array ...$arrays) array
+array_diff_key(array $array, array ...$arrays) array
+array_intersect(array $array, array ...$arrays) array
+array_chunk(array $array, int $length, bool $preserve_keys = false) array
+array_pad(array $array, int $length, mixed $value) array
+array_rand(array $array, int $num = 1) array|string|int
+shuffle(array &$array) true
+sort(array &$array, int $flags = 0) true
+rsort(array &$array, int $flags = 0) true
+usort(array &$array, callable $callback) true
+uasort(array &$array, callable $callback) true
+uksort(array &$array, callable $callback) true
+asort(array &$array, int $flags = 0) true
+arsort(array &$array, int $flags = 0) true
+ksort(array &$array, int $flags = 0) true
+krsort(array &$array, int $flags = 0) true
+range(string|int|float $start, string|int|float $end, int|float $step = 1) array
+compact($var_name, ...$var_names) array
+extract(array &$array, int $flags = 0, string $prefix = '') int
+current(object|array $array) mixed
+key(object|array $array) string|int|null
+next(object|array &$array) mixed
+reset(object|array &$array) mixed
+end(object|array &$array) mixed
+is_array(mixed $value) bool
+iterator_to_array(Traversable|array $iterator, bool $preserve_keys = true) array
+abs(int|float $num) int|float
+ceil(int|float $num) float
+floor(int|float $num) float
+round(int|float $num, int $precision = 0, int $mode = 1) float
+sqrt(float $num) float
+pow(mixed $num, mixed $exponent) object|int|float
+intdiv(int $num1, int $num2) int
+fmod(float $num1, float $num2) float
+max(mixed $value, mixed ...$values) mixed
+min(mixed $value, mixed ...$values) mixed
+rand(int $min, int $max) int
+random_int(int $min, int $max) int
+mt_rand(int $min, int $max) int
+pi() float
+sin(float $num) float
+cos(float $num) float
+tan(float $num) float
+log(float $num, float $base = 2.718281828459045) float
+log10(float $num) float
+exp(float $num) float
+is_nan(float $num) bool
+isset($value) bool
+empty($value) bool
+is_null(mixed $value) bool
+is_string(mixed $value) bool
+is_int(mixed $value) bool
+is_float(mixed $value) bool
+is_bool(mixed $value) bool
+is_numeric(mixed $value) bool
+is_object(mixed $value) bool
+is_callable(mixed $value, bool $syntax_only = false, &$callable_name = NULL) bool
+intval(mixed $value, int $base = 10) int
+floatval(mixed $value) float
+strval(mixed $value) string
+boolval(mixed $value) bool
+gettype(mixed $value) string
+get_debug_type(mixed $value) string
+var_dump(mixed $value, mixed ...$values)
+var_export(mixed $value, bool $return = false) ?string
+print_r(mixed $value, bool $return = false) string|bool
+serialize(mixed $value) string
+unserialize(string $data, array $options = array()) mixed
+settype(mixed &$var, string $type) bool
+file_get_contents(string $filename, bool $use_include_path = false, $context = NULL, int $offset = 0, ?int $length = NULL) string
+file_put_contents(string $filename, mixed $data, int $flags = 0, $context = NULL) int
+fopen(string $filename, string $mode, bool $use_include_path = false, $context = NULL)
+fclose($stream) bool
+fread($stream, int $length) string
+fwrite($stream, string $data, ?int $length = NULL) int
+fgets($stream, ?int $length = NULL) string
+fgetcsv($stream, ?int $length = NULL, string $separator = ',', string $enclosure = '"', string $escape = '\\') array
+fputcsv($stream, array $fields, string $separator = ',', string $enclosure = '"', string $escape = '\\', string $eol = '') int
+feof($stream) bool
+file(string $filename, int $flags = 0, $context = NULL) array
+file_exists(string $filename) bool
+is_file(string $filename) bool
+is_dir(string $filename) bool
+mkdir(string $directory, int $permissions = 511, bool $recursive = false, $context = NULL) bool
+rmdir(string $directory, $context = NULL) bool
+unlink(string $filename, $context = NULL) bool
+rename(string $from, string $to, $context = NULL) bool
+copy(string $from, string $to, $context = NULL) bool
+scandir(string $directory, int $sorting_order = 0, $context = NULL) array
+glob(string $pattern, int $flags = 0) array
+filesize(string $filename) int
+filemtime(string $filename) int
+basename(string $path, string $suffix = '') string
+dirname(string $path, int $levels = 1) string
+pathinfo(string $path, int $flags = 15) array|string
+realpath(string $path) string
+tempnam(string $directory, string $prefix) string
+sys_get_temp_dir() string
+date(string $format, ?int $timestamp = NULL) string
+time() int
+mktime(int $hour, ?int $minute = NULL, ?int $second = NULL, ?int $month = NULL, ?int $day = NULL, ?int $year = NULL) int
+strtotime(string $datetime, ?int $baseTimestamp = NULL) int
+microtime(bool $as_float = false) string|float
+checkdate(int $month, int $day, int $year) bool
+date_default_timezone_set(string $timezoneId) bool
+usleep(int $microseconds)
+sleep(int $seconds) int
+hrtime(bool $as_number = false) array|int|float
+json_encode(mixed $value, int $flags = 0, int $depth = 512) string
+json_decode(string $json, ?bool $associative = NULL, int $depth = 512, int $flags = 0) mixed
+json_last_error() int
+json_last_error_msg() string
+preg_match(string $pattern, string $subject, &$matches = NULL, int $flags = 0, int $offset = 0) int
+preg_match_all(string $pattern, string $subject, &$matches = NULL, int $flags = 0, int $offset = 0) int
+preg_replace(array|string $pattern, array|string $replacement, array|string $subject, int $limit = -1, &$count = NULL) array|string|null
+preg_replace_callback(array|string $pattern, callable $callback, array|string $subject, int $limit = -1, &$count = NULL, int $flags = 0) array|string|null
+preg_split(string $pattern, string $subject, int $limit = -1, int $flags = 0) array
+preg_quote(string $str, ?string $delimiter = NULL) string
+header(string $header, bool $replace = true, int $response_code = 0)
+http_response_code(int $response_code = 0) int|bool
+setcookie(string $name, string $value = '', array|int $expires_or_options = 0, string $path = '', string $domain = '', bool $secure = false, bool $httponly = false) bool
+session_start(array $options = array()) bool
+session_destroy() bool
+filter_var(mixed $value, int $filter = 516, array|int $options = 0) mixed
+filter_input(int $type, string $var_name, int $filter = 516, array|int $options = 0) mixed
+password_hash(string $password, string|int|null $algo, array $options = array()) string
+password_verify(string $password, string $hash) bool
+uniqid(string $prefix = '', bool $more_entropy = false) string
+ini_set(string $option, string|int|float|bool|null $value) string
+error_log(string $message, int $message_type = 0, ?string $destination = NULL, ?string $additional_headers = NULL) bool
+error_reporting(?int $error_level = NULL) int
+set_error_handler(?callable $callback, int $error_levels = 32767)
+set_exception_handler(?callable $callback)
+trigger_error(string $message, int $error_level = 1024) bool
+define(string $constant_name, mixed $value, bool $case_insensitive = false) bool
+defined(string $constant_name) bool
+constant(string $name) mixed
+function_exists(string $function) bool
+method_exists($object_or_class, string $method) bool
+property_exists($object_or_class, string $property) bool
+class_exists(string $class, bool $autoload = true) bool
+get_class(object $object) string
+call_user_func(callable $callback, mixed ...$args) mixed
+call_user_func_array(callable $callback, array $args) mixed
+func_get_args() array
+spl_autoload_register(?callable $callback = NULL, bool $throw = true, bool $prepend = false) bool
+php_sapi_name() string
+phpversion(?string $extension = NULL) string
+getenv(?string $name = NULL, bool $local_only = false) array|string
+exec(string $command, &$output = NULL, &$result_code = NULL) string
+shell_exec(string $command) string|false|null
+escapeshellarg(string $arg) string
+version_compare(string $version1, string $version2, ?string $operator = NULL) int|bool
+memory_get_usage(bool $real_usage = false) int
+gc_collect_cycles() int
+type DateTime
+  format(string $format) string
+  modify(string $modifier) DateTime
+  add(DateInterval $interval) DateTime
+  sub(DateInterval $interval) DateTime
+  diff(DateTimeInterface $targetObject, bool $absolute = false) DateInterval
+  setDate(int $year, int $month, int $day) DateTime
+  setTime(int $hour, int $minute, int $second = 0, int $microsecond = 0) DateTime
+  setTimezone(DateTimeZone $timezone) DateTime
+  getTimestamp() int
+  static createFromFormat(string $format, string $datetime, ?DateTimeZone $timezone = NULL) DateTime
+type DateTimeImmutable
+  format(string $format) string
+  modify(string $modifier) DateTimeImmutable
+  add(DateInterval $interval) DateTimeImmutable
+  sub(DateInterval $interval) DateTimeImmutable
+  diff(DateTimeInterface $targetObject, bool $absolute = false) DateInterval
+  setDate(int $year, int $month, int $day) DateTimeImmutable
+  setTime(int $hour, int $minute, int $second = 0, int $microsecond = 0) DateTimeImmutable
+  getTimestamp() int
+  static createFromFormat(string $format, string $datetime, ?DateTimeZone $timezone = NULL) DateTimeImmutable
+type DateInterval
+  format(string $format) string
+type PDO
+  prepare(string $query, array $options = array()) PDOStatement
+  query(string $query, ?int $fetchMode = NULL, mixed ...$fetchModeArgs) PDOStatement
+  exec(string $statement) int
+  lastInsertId(?string $name = NULL) string
+  beginTransaction() bool
+  commit() bool
+  rollBack() bool
+  setAttribute(int $attribute, mixed $value) bool
+  quote(string $string, int $type = 2) string
+  errorInfo() array
+type PDOStatement
+  execute(?array $params = NULL) bool
+  fetch(int $mode = 0, int $cursorOrientation = 0, int $cursorOffset = 0) mixed
+  fetchAll(int $mode = 0, mixed ...$args) array
+  fetchColumn(int $column = 0) mixed
+  bindValue(string|int $param, mixed $value, int $type = 2) bool
+  bindParam(string|int $param, mixed &$var, int $type = 2, int $maxLength = 0, mixed $driverOptions = NULL) bool
+  rowCount() int
+  closeCursor() bool
+type Exception
+  getMessage() string
+  getCode()
+  getPrevious() ?Throwable
+  getFile() string
+  getLine() int
+  getTrace() array
+  getTraceAsString() string
+type InvalidArgumentException: LogicException
+  getMessage() string
+type RuntimeException: Exception
+  getMessage() string
+type ArrayObject
+  append(mixed $value)
+  count() int
+  getArrayCopy() array
+type ArrayIterator
+  current() mixed
+  key() string|int|null
+  next()
+  rewind()
+  valid() bool
+  count() int
+type SplFileInfo
+  getFilename() string
+  getExtension() string
+  getPathname() string
+  getSize() int
+  isFile() bool
+  isDir() bool
+type ReflectionClass
+  newInstance(mixed ...$args) object
+  getMethods(?int $filter = NULL) array
+  getProperties(?int $filter = NULL) array
+  getAttributes(?string $name = NULL, int $flags = 0) array
+  getShortName() string
+type Closure
+  static bind(Closure $closure, ?object $newThis, object|string|null $newScope = 'static') ?Closure
+  bindTo(?object $newThis, object|string|null $newScope = 'static') ?Closure
+  call(object $newThis, mixed ...$args) mixed
+  static fromCallable(callable $callback) Closure

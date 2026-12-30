@@ -1,0 +1,15 @@
+# C#: https://github.com/Samsung/netcoredbg
+name = "netcoredbg"
+languages = ["csharp"]
+command = [
+    "netcoredbg --interpreter=vscode",
+    "'{debuggers}/netcoredbg/netcoredbg' --interpreter=vscode",
+]
+page = "https://github.com/Samsung/netcoredbg/releases"
+
+[launch]
+program = "{program}"
+args = "{arguments}"
+cwd = "{folder}"
+env = "{environment}"
+justMyCode = true

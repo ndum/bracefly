@@ -1,0 +1,15 @@
+type Harbor<T extends Tide> -> Place, Named, Closeable
+shut static const Harbor.LIMIT -> int
+shut field Harbor.rows -> Map<String, List<Tide>>
+shut field Harbor.hours -> int[]
+fn Harbor.Harbor(String name, int... days) -> Harbor
+fn Harbor.tides(final Map<String, K> of, int days) -> List<K>
+type Named
+fn Named.name() -> String
+type Water
+static const Water.HIGH -> Water
+static const Water.LOW -> Water
+fn Water.Water(String sign) -> Water
+field Point.x -> int
+field Point.y -> int
+type Point

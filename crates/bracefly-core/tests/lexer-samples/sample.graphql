@@ -1,0 +1,19 @@
+# Tides of a harbor
+"""A harbor"""
+type Harbor implements Node & Named @key(fields: "id") {
+  id: ID!
+  "The name"
+  name(upper: Boolean = false): String @deprecated(reason: "no")
+  tides(first: Int = 3, kind: Water!): [Tide!]!
+}
+enum Water { HIGH LOW }
+input Filter { days: Int, names: [String!] }
+union Any = Harbor | Tide
+extend schema @link(url: "https://example.org")
+directive @key(fields: String!) repeatable on OBJECT | INTERFACE
+query Tides($name: String!, $days: Int = 3) {
+  harbor(name: $name) { ...Part @include(if: true) high: tides(first: $days, kind: HIGH) { height } }
+}
+fragment Part on Harbor { id name }
+mutation { add(tide: { height: 3.5, hour: 7 }) { id } }
+subscription { tides { height } } scalar Date

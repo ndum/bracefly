@@ -1,0 +1,77 @@
+language: markdown
+---
+kkk
+title: A made-up page
+ppppp
+tags: [notes, "test"]
+pppp          ssssss
+---
+kkk
+# Heading with `code`
+kkkkkkkkkkkkkkkkkkkkk
+
+
+Some *emphasis*, **strong**, ~~struck~~ and snake_case_name text.
+     k        k  kk      kk  kk      kk
+A [link](https://example.com) and an ![image](logo.png), escaped \* star.
+  ffffff                              fffffff                    kk
+
+
+> A quote with a [reference][ref].
+k                fffffffffff
+
+
+- [ ] a task
+k kkk
+- [x] done
+k kkk
+1. first
+kk
+2) second
+kk
+
+
+```rust
+kkkkkkk
+fn main() { println!("hi"); }
+kk ffff     ffffffff ssss
+```
+kkk
+
+
+~~~
+kkk
+plain code
+
+~~~
+kkk
+
+
+```js
+kkkkk
+const s = `template
+kkkkk     sssssssss
+over lines`;
+sssssssssss
+```
+kkk
+
+
+<!-- a comment
+cccccccccccccc
+     over two lines -->
+ccccccccccccccccccccccc
+Text &amp; more, inline `a`` b` code.
+     kkkkk              sssssss
+
+
+***
+kkk
+Setext heading
+
+==============
+kkkkkkkkkkkkkk
+
+
+[ref]: https://example.com/reference
+fffff

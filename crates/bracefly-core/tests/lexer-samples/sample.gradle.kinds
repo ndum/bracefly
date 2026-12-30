@@ -1,0 +1,81 @@
+language: groovy
+// A made-up build.
+ccccccccccccccccccc
+plugins {
+lllllll
+    id 'java'
+    ll ssssss
+    id "org.springframework.boot" version "3.2.0"
+    ll ssssssssssssssssssssssssss         sssssss
+}
+
+
+
+ext.versions = [junit: '5.10', kotlin: "$kotlinVersion"]
+    pppppppp    ppppp  ssssss  pppppp  spppppppppppppps
+
+
+repositories { mavenCentral() }
+llllllllllll   llllllllllll
+
+
+dependencies {
+llllllllllll
+    implementation project(':core')
+    llllllllllllll lllllll sssssss
+    implementation "com.example:lib:${versions.junit}"
+    llllllllllllll ssssssssssssssssskk         pppppks
+    testImplementation platform('org.junit:junit-bom:5.10')
+    llllllllllllllllll llllllll ssssssssssssssssssssssssss
+}
+
+
+
+@CompileStatic
+mmmmmmmmmmmmmm
+class Greeter {
+kkkkk yyyyyyy
+    private final String name = 'x'
+    kkkkkkk kkkkk yyyyyy        sss
+    static final int MAX_SIZE = 1_000
+    kkkkkk kkkkk yyy pppppppp   nnnnn
+
+
+    String greet(Map<String, Integer> map) {
+    yyyyyy fffff yyy yyyyyy  yyyyyyy
+        def text = map.collect { key, value -> "${key}=${value + 1}" }.join('\n')
+        kkk            lllllll                 skk   kskk        nks   llll skks
+        if (text ==~ /\d+\/a/ && text.length() / 2 > 1) {
+        kk           skkskkss         llllll     n   n
+            return """one
+            kkkkkk ssssss
+two $name"""
+sssspppppsss
+        }
+
+        switch (text) {
+        kkkkkk
+            case 'a': break
+            kkkk sss  kkkkk
+            default: return null
+            kkkkkkk  kkkkkk kkkk
+        }
+
+    }
+
+}
+
+
+
+def shout(value) { value.toUpperCase() }
+kkk fffff                lllllllllll
+
+
+tasks.register('hello', Copy) {
+      llllllll sssssss  yyyy
+    from 'src'
+    llll sssss
+    doLast { println "Hello ${project.name}" }
+    llllll   lllllll ssssssskk        ppppks
+}
+

@@ -1,0 +1,21 @@
+const std -> =@import("std")
+const Allocator -> =std.mem.Allocator
+const limit -> f64
+var count -> usize
+type Tide
+field Tide.height -> f64
+field Tide.name -> []const u8
+const Tide.unit -> ="m"
+fn Tide.init(height: f64) -> Tide
+fn Tide.isHigh(self: Tide) -> bool
+type Kind
+static const Kind.high -> Kind
+static const Kind.low -> Kind
+type Failure
+static const Failure.NoTide -> Failure
+static const Failure.TooLate -> Failure
+type Value
+field Value.whole -> i64
+field Value.text -> []const u8
+fn highest(tides: []const Tide, allocator: Allocator) -> !?Tide
+fn main() -> !void

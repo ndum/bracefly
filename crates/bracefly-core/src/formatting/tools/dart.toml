@@ -1,0 +1,5 @@
+# Dart, which brings it along: https://dart.dev/tools/dart-format
+name = "Dart"
+languages = ["dart"]
+command = "dart format --stdin-name {file}"
+page = "https://dart.dev/get-dart"

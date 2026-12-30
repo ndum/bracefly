@@ -1,0 +1,660 @@
+// The library of JavaScript, in browsers and in Node.
+type "": string
+type 0: number
+type 0.5: number
+type []<T>: Array<T>
+type {}: Object
+type string: String
+type number: Number
+type String
+  length number
+  at(index) string
+  charAt(index) string
+  charCodeAt(index) number
+  codePointAt(index) number
+  concat(...strings) string
+  endsWith(search, end?) boolean
+  includes(search, position?) boolean
+  indexOf(search, position?) number
+  lastIndexOf(search, position?) number
+  localeCompare(other, locales?, options?) number
+  match(regexp) RegExpMatchArray
+  matchAll(regexp) Iterator<RegExpMatchArray>
+  normalize(form?) string
+  padEnd(length, fill?) string
+  padStart(length, fill?) string
+  repeat(count) string
+  replace(search, replacement) string
+  replaceAll(search, replacement) string
+  search(regexp) number
+  slice(start?, end?) string
+  split(separator, limit?) string[]
+  startsWith(search, position?) boolean
+  substring(start, end?) string
+  toLowerCase() string
+  toUpperCase() string
+  toString() string
+  trim() string
+  trimStart() string
+  trimEnd() string
+  static fromCharCode(...codes) string
+  static raw(strings, ...values) string
+type Array<T>
+  length number
+  at(index) T | undefined
+  concat(...items) T[]
+  copyWithin(target, start, end?) T[]
+  entries() Iterator<[number, T]>
+  every(test) boolean
+  fill(value, start?, end?) T[]
+  filter(test) T[]
+  find(test) T | undefined
+  findIndex(test) number
+  findLast(test) T | undefined
+  findLastIndex(test) number
+  flat(depth?) T[]
+  flatMap(change) U[]
+  forEach(action)
+  includes(value, from?) boolean
+  indexOf(value, from?) number
+  join(separator?) string
+  keys() Iterator<number>
+  lastIndexOf(value, from?) number
+  map(change) U[]
+  pop() T | undefined
+  push(...items) number
+  reduce(combine, start?) U
+  reduceRight(combine, start?) U
+  reverse() T[]
+  shift() T | undefined
+  slice(start?, end?) T[]
+  some(test) boolean
+  sort(compare?) T[]
+  splice(start, count?, ...items) T[]
+  toReversed() T[]
+  toSorted(compare?) T[]
+  toSpliced(start, count?, ...items) T[]
+  unshift(...items) number
+  values() Iterator<T>
+  with(index, value) T[]
+  static from(source, change?) U[]
+  static isArray(value) boolean
+  static of(...items) U[]
+type Number
+  toFixed(digits?) string
+  toLocaleString(locales?, options?) string
+  toPrecision(digits?) string
+  toString(radix?) string
+  static isFinite(value) boolean
+  static isInteger(value) boolean
+  static isNaN(value) boolean
+  static isSafeInteger(value) boolean
+  static parseFloat(text) number
+  static parseInt(text, radix?) number
+  static EPSILON number
+  static MAX_SAFE_INTEGER number
+  static MIN_SAFE_INTEGER number
+  static MAX_VALUE number
+  static POSITIVE_INFINITY number
+type Object
+  hasOwnProperty(key) boolean
+  toString() string
+  static assign(target, ...sources) Object
+  static create(prototype, properties?) Object
+  static defineProperty(object, key, descriptor) Object
+  static entries(object) [string, T][]
+  static freeze(object) Object
+  static fromEntries(entries) Object
+  static getOwnPropertyNames(object) string[]
+  static getPrototypeOf(object) Object
+  static groupBy(items, key) Object
+  static hasOwn(object, key) boolean
+  static is(one, other) boolean
+  static keys(object) string[]
+  static seal(object) Object
+  static values(object) T[]
+type Map<K, V>
+  size number
+  get(key) V | undefined
+  set(key, value) Map<K, V>
+  has(key) boolean
+  delete(key) boolean
+  clear()
+  keys() Iterator<K>
+  values() Iterator<V>
+  entries() Iterator<[K, V]>
+  forEach(action)
+  static groupBy(items, key) Map<K, V>
+type Set<T>
+  size number
+  add(value) Set<T>
+  has(value) boolean
+  delete(value) boolean
+  clear()
+  values() Iterator<T>
+  entries() Iterator<[T, T]>
+  forEach(action)
+  union(other) Set<T>
+  intersection(other) Set<T>
+  difference(other) Set<T>
+  isSubsetOf(other) boolean
+type WeakMap<K, V>
+  get(key) V | undefined
+  set(key, value) WeakMap<K, V>
+  has(key) boolean
+  delete(key) boolean
+type WeakSet<T>
+  add(value) WeakSet<T>
+  has(value) boolean
+  delete(value) boolean
+type Iterator<T>
+  next() IteratorResult<T>
+  map(change) Iterator<U>
+  filter(test) Iterator<T>
+  take(count) Iterator<T>
+  drop(count) Iterator<T>
+  toArray() T[]
+  forEach(action)
+  some(test) boolean
+  every(test) boolean
+  find(test) T
+type Promise<T>
+  then(done, failed?) Promise<U>
+  catch(failed) Promise<T>
+  finally(action) Promise<T>
+  static all(promises) Promise<T[]>
+  static allSettled(promises) Promise<T[]>
+  static any(promises) Promise<T>
+  static race(promises) Promise<T>
+  static resolve(value?) Promise<T>
+  static reject(reason) Promise<T>
+  static withResolvers() PromiseWithResolvers<T>
+type Date
+  getTime() number
+  getFullYear() number
+  getMonth() number
+  getDate() number
+  getDay() number
+  getHours() number
+  getMinutes() number
+  getSeconds() number
+  getMilliseconds() number
+  getTimezoneOffset() number
+  setFullYear(year, month?, day?) number
+  setMonth(month, day?) number
+  setDate(day) number
+  setHours(hours, minutes?, seconds?, milliseconds?) number
+  setMinutes(minutes, seconds?, milliseconds?) number
+  toISOString() string
+  toJSON() string
+  toLocaleDateString(locales?, options?) string
+  toLocaleTimeString(locales?, options?) string
+  toLocaleString(locales?, options?) string
+  toDateString() string
+  static now() number
+  static parse(text) number
+  static UTC(year, month?, day?, hours?, minutes?, seconds?) number
+type RegExp
+  test(text) boolean
+  exec(text) RegExpMatchArray
+  source string
+  flags string
+  global boolean
+  lastIndex number
+type RegExpMatchArray: Array<string>
+  index number
+  input string
+  groups Object
+type Error
+  message string
+  name string
+  stack string
+  cause Error
+type TypeError: Error
+type RangeError: Error
+type SyntaxError: Error
+type ReferenceError: Error
+type AggregateError: Error
+type Function
+  call(object, ...values)
+  apply(object, values)
+  bind(object, ...values) Function
+  name string
+  length number
+type Symbol
+  description string
+  static iterator Symbol
+  static asyncIterator Symbol
+  static for(key) Symbol
+type BigInt
+  toString(radix?) string
+  static asIntN(bits, value) BigInt
+type Uint8Array: Array<number>
+  buffer ArrayBuffer
+  byteLength number
+  set(source, offset?)
+  subarray(start?, end?) Uint8Array
+type ArrayBuffer
+  byteLength number
+  slice(start, end?) ArrayBuffer
+type Math
+  abs(x) number
+  ceil(x) number
+  floor(x) number
+  round(x) number
+  trunc(x) number
+  max(...values) number
+  min(...values) number
+  pow(base, exponent) number
+  sqrt(x) number
+  cbrt(x) number
+  hypot(...values) number
+  random() number
+  sign(x) number
+  sin(x) number
+  cos(x) number
+  tan(x) number
+  asin(x) number
+  acos(x) number
+  atan(x) number
+  atan2(y, x) number
+  exp(x) number
+  log(x) number
+  log2(x) number
+  log10(x) number
+  PI number
+  E number
+type JSON
+  parse(text, reviver?)
+  stringify(value, replacer?, space?) string
+type Intl
+  DateTimeFormat(locales?, options?)
+  NumberFormat(locales?, options?)
+  Collator(locales?, options?)
+  PluralRules(locales?, options?)
+  RelativeTimeFormat(locales?, options?)
+type console
+  log(...values)
+  error(...values)
+  warn(...values)
+  info(...values)
+  debug(...values)
+  table(data, columns?)
+  dir(value, options?)
+  trace(...values)
+  group(...labels)
+  groupEnd()
+  time(label?)
+  timeEnd(label?)
+  timeLog(label?, ...values)
+  count(label?)
+  assert(condition, ...values)
+  clear()
+type globalThis
+type URL
+  href string
+  origin string
+  protocol string
+  host string
+  hostname string
+  port string
+  pathname string
+  search string
+  searchParams URLSearchParams
+  hash string
+  toString() string
+  static canParse(url, base?) boolean
+type URLSearchParams
+  get(name) string
+  getAll(name) string[]
+  set(name, value)
+  append(name, value)
+  delete(name)
+  has(name) boolean
+  toString() string
+  entries() Iterator<[string, string]>
+type Response
+  ok boolean
+  status number
+  statusText string
+  headers Headers
+  url string
+  body ReadableStream
+  json() Promise<Object>
+  text() Promise<string>
+  blob() Promise<Blob>
+  arrayBuffer() Promise<ArrayBuffer>
+  formData() Promise<FormData>
+  clone() Response
+type Request
+  method string
+  url string
+  headers Headers
+  json() Promise<Object>
+  text() Promise<string>
+type Headers
+  get(name) string
+  set(name, value)
+  append(name, value)
+  has(name) boolean
+  delete(name)
+type AbortController
+  signal AbortSignal
+  abort(reason?)
+type AbortSignal
+  aborted boolean
+  reason
+  static timeout(milliseconds) AbortSignal
+type Blob
+  size number
+  type string
+  text() Promise<string>
+  arrayBuffer() Promise<ArrayBuffer>
+  slice(start?, end?, type?) Blob
+type FormData
+  get(name) string
+  getAll(name) string[]
+  set(name, value)
+  append(name, value)
+  has(name) boolean
+  delete(name)
+type TextEncoder
+  encode(text) Uint8Array
+type TextDecoder
+  decode(bytes) string
+// What a browser has.
+type EventTarget
+  addEventListener(type, listener, options?)
+  removeEventListener(type, listener, options?)
+  dispatchEvent(event) boolean
+type Node: EventTarget
+  childNodes NodeList<Node>
+  firstChild Node
+  lastChild Node
+  nextSibling Node
+  parentNode Node
+  parentElement HTMLElement
+  textContent string
+  appendChild(node) Node
+  insertBefore(node, before) Node
+  removeChild(node) Node
+  replaceChild(node, old) Node
+  cloneNode(deep?) Node
+  contains(node) boolean
+type NodeList<T>
+  length number
+  item(index) T
+  forEach(action)
+  entries() Iterator<[number, T]>
+type Element: Node
+  id string
+  className string
+  classList DOMTokenList
+  tagName string
+  innerHTML string
+  outerHTML string
+  attributes NamedNodeMap
+  children NodeList<HTMLElement>
+  firstElementChild HTMLElement
+  lastElementChild HTMLElement
+  nextElementSibling HTMLElement
+  previousElementSibling HTMLElement
+  clientWidth number
+  clientHeight number
+  scrollTop number
+  scrollHeight number
+  querySelector(selectors) HTMLElement
+  querySelectorAll(selectors) NodeList<HTMLElement>
+  closest(selectors) HTMLElement
+  matches(selectors) boolean
+  getAttribute(name) string
+  setAttribute(name, value)
+  removeAttribute(name)
+  hasAttribute(name) boolean
+  toggleAttribute(name, force?) boolean
+  getBoundingClientRect() DOMRect
+  append(...nodes)
+  prepend(...nodes)
+  before(...nodes)
+  after(...nodes)
+  replaceWith(...nodes)
+  replaceChildren(...nodes)
+  remove()
+  insertAdjacentHTML(position, text)
+  scrollIntoView(options?)
+  animate(keyframes, options?) Animation
+type HTMLElement: Element
+  style CSSStyleDeclaration
+  dataset Object
+  hidden boolean
+  innerText string
+  tabIndex number
+  title string
+  offsetWidth number
+  offsetHeight number
+  offsetTop number
+  offsetLeft number
+  click()
+  focus(options?)
+  blur()
+type HTMLInputElement: HTMLElement
+  value string
+  checked boolean
+  disabled boolean
+  name string
+  type string
+  files FileList
+  form HTMLFormElement
+  select()
+  checkValidity() boolean
+type HTMLFormElement: HTMLElement
+  elements HTMLCollection
+  submit()
+  reset()
+  requestSubmit()
+type HTMLCanvasElement: HTMLElement
+  width number
+  height number
+  getContext(type) CanvasRenderingContext2D
+  toDataURL(type?) string
+type CanvasRenderingContext2D
+  canvas HTMLCanvasElement
+  fillStyle string
+  strokeStyle string
+  lineWidth number
+  font string
+  beginPath()
+  closePath()
+  moveTo(x, y)
+  lineTo(x, y)
+  arc(x, y, radius, start, end)
+  rect(x, y, width, height)
+  fill()
+  stroke()
+  fillRect(x, y, width, height)
+  strokeRect(x, y, width, height)
+  clearRect(x, y, width, height)
+  fillText(text, x, y)
+  measureText(text) TextMetrics
+  drawImage(image, x, y, width?, height?)
+  save()
+  restore()
+  translate(x, y)
+  rotate(angle)
+  scale(x, y)
+type DOMTokenList
+  add(...tokens)
+  remove(...tokens)
+  toggle(token, force?) boolean
+  contains(token) boolean
+  replace(token, other) boolean
+type DOMRect
+  x number
+  y number
+  width number
+  height number
+  top number
+  right number
+  bottom number
+  left number
+type CSSStyleDeclaration
+  setProperty(name, value)
+  getPropertyValue(name) string
+  removeProperty(name) string
+type Event
+  type string
+  target HTMLElement
+  currentTarget HTMLElement
+  preventDefault()
+  stopPropagation()
+type MouseEvent: Event
+  clientX number
+  clientY number
+  button number
+type KeyboardEvent: Event
+  key string
+  code string
+  altKey boolean
+  ctrlKey boolean
+  metaKey boolean
+  shiftKey boolean
+type Document: Node
+  body HTMLElement
+  head HTMLElement
+  documentElement HTMLElement
+  title string
+  cookie string
+  readyState string
+  activeElement HTMLElement
+  getElementById(id) HTMLElement
+  getElementsByClassName(names) NodeList<HTMLElement>
+  getElementsByTagName(name) NodeList<HTMLElement>
+  querySelector(selectors) HTMLElement
+  querySelectorAll(selectors) NodeList<HTMLElement>
+  createElement(name) HTMLElement
+  createTextNode(text) Node
+  createDocumentFragment() Element
+type Window: EventTarget
+  document Document
+  location Location
+  history History
+  navigator Navigator
+  localStorage Storage
+  sessionStorage Storage
+  innerWidth number
+  innerHeight number
+  devicePixelRatio number
+  scrollX number
+  scrollY number
+  alert(message?)
+  confirm(message?) boolean
+  prompt(message?, value?) string
+  open(url?, target?, features?) Window
+  close()
+  scrollTo(options)
+  getComputedStyle(element) CSSStyleDeclaration
+  matchMedia(query) MediaQueryList
+type Location: URL
+  assign(url)
+  reload()
+  replace(url)
+type History
+  back()
+  forward()
+  go(delta?)
+  pushState(state, unused, url?)
+  replaceState(state, unused, url?)
+type Navigator
+  language string
+  languages string[]
+  onLine boolean
+  userAgent string
+  clipboard Clipboard
+type Clipboard
+  readText() Promise<string>
+  writeText(text) Promise<void>
+type Storage
+  length number
+  getItem(key) string
+  setItem(key, value)
+  removeItem(key)
+  clear()
+  key(index) string
+type performance
+  now() number
+  mark(name)
+  measure(name, start?, end?)
+document Document
+window Window
+location Location
+navigator Navigator
+localStorage Storage
+sessionStorage Storage
+history History
+fetch(resource, options?) Promise<Response>
+setTimeout(action, delay?, ...values) number
+setInterval(action, delay?, ...values) number
+clearTimeout(id)
+clearInterval(id)
+queueMicrotask(action)
+requestAnimationFrame(action) number
+cancelAnimationFrame(id)
+structuredClone(value) Object
+parseInt(text, radix?) number
+parseFloat(text) number
+isNaN(value) boolean
+isFinite(value) boolean
+encodeURIComponent(text) string
+decodeURIComponent(text) string
+encodeURI(text) string
+decodeURI(text) string
+alert(message?)
+undefined
+NaN number
+Infinity number
+// What Node has.
+process Process
+type Process
+  argv string[]
+  env Object
+  exit(code?)
+  cwd() string
+  platform string
+  pid number
+  version string
+  uptime() number
+  memoryUsage() Object
+  nextTick(action, ...values)
+  on(event, listener) Process
+  stdin Object
+  stdout Object
+  stderr Object
+require(id)
+module fs
+  readFileSync(path, options?) string
+  writeFileSync(file, data, options?)
+  appendFileSync(path, data, options?)
+  existsSync(path) boolean
+  readdirSync(path, options?) string[]
+  statSync(path, options?) Stats
+  mkdirSync(path, options?) string
+  rmSync(path, options?)
+  unlinkSync(path)
+  renameSync(from, to)
+  copyFileSync(from, to, mode?)
+  readFile(path, options, done)
+  writeFile(file, data, options, done)
+  createReadStream(path, options?) Object
+  createWriteStream(path, options?) Object
+  watch(path, options?, listener?) Object
+module path
+  join(...parts) string
+  resolve(...parts) string
+  basename(path, suffix?) string
+  dirname(path) string
+  extname(path) string
+  relative(from, to) string
+  normalize(path) string
+  isAbsolute(path) boolean
+  parse(path) Object
+  sep string

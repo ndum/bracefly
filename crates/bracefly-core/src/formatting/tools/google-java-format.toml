@@ -1,0 +1,7 @@
+# Java: https://github.com/google/google-java-format
+name = "google-java-format"
+languages = ["java"]
+command = "google-java-format --assume-filename {file} -"
+spaces = "4: --aosp"
+install = "brew install google-java-format"
+page = "https://github.com/google/google-java-format/releases"

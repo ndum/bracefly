@@ -1,0 +1,132 @@
+# Builds and tests every state on both systems. A tag such as v1.0.0 also makes the
+# files of a release with a proof of their origin, and a draft that has them. Nothing is
+# published before a maintainer publishes the draft.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check and test
+        run: |
+          cargo fmt --all --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --workspace --locked
+      - name: Install Inno Setup
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKSUM: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+        run: |
+          $setup = "innosetup-7.1.1-x64.exe"
+          gh release download is-7_1_1 --repo jrsoftware/issrc --pattern $setup --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $file = Join-Path $env:RUNNER_TEMP $setup
+          if ((Get-FileHash -LiteralPath $file).Hash -ne $env:CHECKSUM) { throw "$setup has another checksum." }
+          $done = Start-Process -Wait -PassThru $file '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
+          exit $done.ExitCode
+      # With these two the editor looks for newer versions, and knows that they are ours.
+      - name: Make the installer
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          BRACEFLY_UPDATES: https://github.com/${{ github.repository }}/releases/latest/download/update.txt
+        run: |
+          $env:BRACEFLY_UPDATE_KEY = (Get-Content .github/update-key.txt -ErrorAction Stop).Trim()
+          ./scripts/make-installer.ps1
+      # No installer goes out that was not run: it installs the version of the tag, and
+      # removes it again.
+      - name: Try the installer
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $place = "$env:LOCALAPPDATA\Programs\Bracefly"
+          $quietly = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $setup = (Get-Item target/installer/*.exe).FullName
+          $done = Start-Process -Wait -PassThru $setup $quietly
+          if ($done.ExitCode) { throw "The installer ended with $($done.ExitCode)." }
+          $says = & "$place\bracefly.exe" --version
+          if ($says -ne "bracefly $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "The installed program is $says." }
+          $done = Start-Process -Wait -PassThru "$place\unins000.exe" $quietly
+          if ($done.ExitCode -or (Test-Path $place)) { throw 'The program was not removed.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: windows
+          path: target/installer/*.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Test an update
+        if: startsWith(github.ref, 'refs/tags/')
+        run: cargo test --locked -p bracefly-macos -- --ignored
+      - name: Make the installer and the disk image
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          BRACEFLY_UPDATES: https://github.com/${{ github.repository }}/releases/latest/download/update.txt
+          BRACEFLY_BUNDLE_ID: io.github.${{ github.repository_owner }}.bracefly
+        run: |
+          BRACEFLY_UPDATE_KEY=$(cat .github/update-key.txt)
+          export BRACEFLY_UPDATE_KEY
+          scripts/make-installer.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: macos
+          path: target/installer/*
+          if-no-files-found: error
+
+  release:
+    name: Draft of the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd files && sha256sum -- * > SHA256SUMS)
+          gh release create "$TAG" files/* --draft --verify-tag --title "Bracefly ${TAG#v}" \
+            --notes "See the [changelog](https://github.com/$GH_REPO/blob/$TAG/CHANGELOG.md)."

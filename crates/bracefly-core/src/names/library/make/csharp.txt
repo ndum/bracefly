@@ -1,0 +1,66 @@
+# What the list of C# has. The runtime knows what each of them takes and gives.
+System.Console WriteLine Write ReadLine ReadKey Clear Error Out Title ForegroundColor BackgroundColor ResetColor
+System.String Length Substring IndexOf LastIndexOf Contains StartsWith EndsWith Equals Trim TrimStart TrimEnd Split Replace ToLower ToUpper ToLowerInvariant ToUpperInvariant Insert Remove PadLeft PadRight ToCharArray Join Format Concat IsNullOrEmpty IsNullOrWhiteSpace Compare CompareTo Empty
+System.Object Equals GetHashCode ToString GetType ReferenceEquals
+System.Int32 Parse TryParse ToString CompareTo MaxValue MinValue
+System.Int64 Parse TryParse ToString MaxValue MinValue
+System.Double Parse TryParse ToString IsNaN MaxValue Epsilon
+System.Decimal Parse TryParse ToString Round
+System.Boolean Parse TryParse ToString
+System.Char IsDigit IsLetter IsLetterOrDigit IsWhiteSpace IsUpper IsLower IsPunctuation ToUpper ToLower
+System.Text.StringBuilder Append AppendLine AppendFormat Insert Remove Replace Clear ToString Length
+System.Math Abs Max Min Pow Sqrt Round Floor Ceiling Truncate Sin Cos Tan Atan2 Log Log10 Exp Sign Clamp PI E
+System.Random Next NextDouble NextInt64 Shared Shuffle
+System.Array Length Sort Reverse IndexOf Copy Resize Fill Clone Empty
+System.Collections.Generic.IEnumerable`1
+System.Collections.Generic.ICollection`1 Add Remove Contains Clear Count
+System.Collections.Generic.IList`1 IndexOf Insert RemoveAt
+System.Collections.Generic.List`1 Add AddRange Insert Remove RemoveAt RemoveAll Clear Contains IndexOf Find FindAll FindIndex Exists ForEach Sort Reverse ToArray BinarySearch GetRange Count Capacity
+System.Collections.Generic.Dictionary`2 Add TryAdd TryGetValue ContainsKey ContainsValue Remove Clear Count Keys Values
+System.Collections.Generic.IDictionary`2 Add TryGetValue ContainsKey Remove Keys Values
+System.Collections.Generic.KeyValuePair`2 Key Value
+System.Collections.Generic.HashSet`1 Add Remove Contains Clear UnionWith IntersectWith ExceptWith IsSubsetOf Count
+System.Collections.Generic.Queue`1 Enqueue Dequeue TryDequeue Peek Clear Contains Count
+System.Collections.Generic.Stack`1 Push Pop TryPop Peek Clear Contains Count
+System.Collections.Concurrent.ConcurrentDictionary`2 TryAdd TryGetValue TryRemove GetOrAdd AddOrUpdate ContainsKey Count Keys Values
+System.Linq.Enumerable Range Repeat Empty Where Select SelectMany OrderBy OrderByDescending GroupBy Join Any All Count First FirstOrDefault Last LastOrDefault Single SingleOrDefault Sum Average Min Max MinBy MaxBy Take Skip TakeWhile SkipWhile Distinct DistinctBy Reverse Concat Union Intersect Except Zip Chunk Aggregate Contains Append Prepend ToList ToArray ToDictionary ToHashSet Cast OfType ElementAt
+System.DateTime Now UtcNow Today Parse TryParse ParseExact AddDays AddHours AddMinutes AddSeconds AddMonths AddYears Year Month Day Hour Minute Second DayOfWeek Date Ticks ToString Subtract
+System.DateOnly FromDateTime Parse AddDays AddMonths Year Month Day DayOfWeek
+System.TimeSpan FromSeconds FromMilliseconds FromMinutes FromHours FromDays TotalSeconds TotalMilliseconds TotalMinutes TotalHours Hours Minutes Seconds Zero
+System.Guid NewGuid Parse TryParse Empty ToString
+System.Convert ToInt32 ToDouble ToString ToBoolean ToDateTime ToBase64String FromBase64String
+System.Environment NewLine Exit GetEnvironmentVariable GetCommandLineArgs CurrentDirectory MachineName ProcessorCount GetFolderPath
+System.Exception Message StackTrace InnerException ToString
+System.ArgumentException Message
+System.ArgumentNullException ThrowIfNull
+System.InvalidOperationException Message
+System.NotImplementedException Message
+System.IO.File ReadAllText ReadAllLines ReadLines ReadAllBytes WriteAllText WriteAllLines WriteAllBytes AppendAllText Exists Delete Copy Move OpenRead OpenWrite Create OpenText CreateText ReadAllTextAsync WriteAllTextAsync GetLastWriteTime
+System.IO.Path Combine GetFileName GetFileNameWithoutExtension GetExtension GetDirectoryName GetFullPath GetTempPath ChangeExtension Exists
+System.IO.Directory CreateDirectory Exists Delete GetFiles GetDirectories EnumerateFiles GetCurrentDirectory
+System.IO.StreamReader ReadLine ReadToEnd ReadLineAsync ReadToEndAsync EndOfStream Close
+System.IO.StreamWriter Write WriteLine WriteLineAsync Flush Close
+System.IO.Stream Read Write CopyTo CopyToAsync Flush Seek Close Length Position
+System.Threading.Tasks.Task Run Delay WhenAll WhenAny FromResult CompletedTask Wait ContinueWith IsCompleted
+System.Threading.Tasks.Task`1 Result
+System.Threading.Tasks.Parallel For ForEach ForEachAsync
+System.Threading.Thread Start Join Sleep CurrentThread IsBackground Name
+System.Threading.CancellationToken IsCancellationRequested ThrowIfCancellationRequested None Register
+System.Threading.CancellationTokenSource Token Cancel CancelAfter Dispose
+System.Threading.SemaphoreSlim Wait WaitAsync Release
+System.Threading.Interlocked Increment Decrement Add Exchange CompareExchange
+System.Diagnostics.Stopwatch StartNew Start Stop Reset Restart Elapsed ElapsedMilliseconds
+System.Diagnostics.Process Start Kill WaitForExit GetCurrentProcess ExitCode StandardOutput
+System.Diagnostics.Debug WriteLine Assert
+System.Text.Encoding UTF8 ASCII Unicode GetBytes GetString GetEncoding
+System.Text.RegularExpressions.Regex Match Matches IsMatch Replace Split Escape
+System.Text.RegularExpressions.Match Success Value Index Length Groups NextMatch
+System.Text.Json.JsonSerializer Serialize Deserialize SerializeAsync DeserializeAsync
+System.Net.Http.HttpClient GetAsync GetStringAsync PostAsync PutAsync DeleteAsync SendAsync BaseAddress Timeout DefaultRequestHeaders
+System.Net.Http.HttpResponseMessage StatusCode Content IsSuccessStatusCode EnsureSuccessStatusCode Headers
+System.Net.Http.HttpContent ReadAsStringAsync ReadAsStreamAsync ReadAsByteArrayAsync Headers
+System.Nullable`1 HasValue Value GetValueOrDefault
+System.Tuple Create
+System.Enum Parse TryParse GetValues GetNames IsDefined HasFlag
+System.IDisposable Dispose
+System.Uri AbsoluteUri Host LocalPath Query Scheme TryCreate

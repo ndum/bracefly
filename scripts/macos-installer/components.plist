@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- How the Installer of macOS treats an app that is there already: the one in
+     ~/Applications is replaced, whatever it is. Otherwise the Installer would say that the
+     installation was successful, and
+     - put the new app where somebody has moved the old one (BundleIsRelocatable),
+     - leave a newer version as it is (BundleIsVersionChecked),
+     - leave an app with another identifier as it is, such as one that somebody
+       built, and put the new one into a folder beside it (BundleHasStrictIdentifier). -->
+<plist version="1.0">
+<array>
+	<dict>
+		<key>RootRelativeBundlePath</key>
+		<string>Bracefly.app</string>
+		<key>BundleIsRelocatable</key>
+		<false/>
+		<key>BundleIsVersionChecked</key>
+		<false/>
+		<key>BundleHasStrictIdentifier</key>
+		<false/>
+		<key>BundleOverwriteAction</key>
+		<string>upgrade</string>
+	</dict>
+</array>
+</plist>

@@ -1,0 +1,53 @@
+language: less
+// A made-up sheet.
+ccccccccccccccccccc
+@import (reference) "theme";
+kkkkkkk             sssssss
+@primary: #3366ff;
+pppppppp  nnnnnnn
+@my-rules: { color: red; };
+ppppppppp    ppppp
+@plugin "plugin";
+kkkkkkk ssssssss
+
+
+.bordered(@width: 2px; @style: solid) when (iscolor(@primary)) and (@width > 1) {
+mmmmmmmmm pppppp  nnn  pppppp         kkkk  lllllll pppppppp   kkk  pppppp   n
+  border: @width @style fade(@primary, 50%);
+  pppppp  pppppp pppppp llll pppppppp  nnn
+}
+
+
+
+#header {
+mmmmmmm
+  .bordered(4px; dashed);
+  mmmmmmmmm nnn
+  .rounded() !important;
+  mmmmmmmm   kkkkkkkkkk
+  @my-rules();
+  ppppppppp
+  width: ~"calc(100% - @{gap})";
+  ppppp   ssssssssssssskkpppkss
+  @media (min-width: 768px) and (max-width: @max) { float: left }
+  kkkkkk  ppppppppp  nnnnn       ppppppppp  pppp    ppppp
+  .@{name}-item:hover { background+: url("@{path}/a.png"); }
+  mkkppppkmmmmmmmmmmm   pppppppppp   lll skkppppksssssss
+  &:extend(.nav all);
+  mmmmmmmm mmmm mmm
+  height: (@size * 2);
+  pppppp   ppppp   n
+  @r: { a: b };
+  pp    p
+  color: @@name;
+  ppppp  pppppp
+  .inner when (default()) { margin: -@gap; }
+  mmmmmm kkkk  lllllll      pppppp   pppp
+}
+
+
+
+@media screen { .a { color: @primary } }
+kkkkkk          mm   ppppp  pppppppp
+@font-face { font-family: "A"; }
+kkkkkkkkkk   ppppppppppp  sss

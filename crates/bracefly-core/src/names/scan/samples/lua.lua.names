@@ -1,0 +1,7 @@
+var Harbor -> ={}
+const LIMIT -> =3
+fn Harbor.new(name, ...) -> Harbor
+field Harbor.name -> =name
+fn Harbor.tides(days)
+fn draw(rows)
+fn Harbor.show(own)

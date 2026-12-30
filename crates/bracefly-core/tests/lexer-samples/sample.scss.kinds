@@ -1,0 +1,85 @@
+language: scss
+// A made-up sheet.
+ccccccccccccccccccc
+@use "sass:math" as m;
+kkkk sssssssssss kk
+@import 'reset', "theme";
+kkkkkkk sssssss  sssssss
+
+
+$primary: #3366ff !default;
+pppppppp  nnnnnnn kkkkkkkk
+$sizes: (
+pppppp
+  small: 10px,
+  ppppp  nnnn
+  "large": math.div(20px, 2),
+  sssssss       lll nnnn  n
+);
+
+
+
+/* A block
+cccccccccc
+   comment. */
+cccccccccccccc
+@mixin button($color, $pad: 1rem) {
+kkkkkk ffffff pppppp  pppp  nnnn
+  padding: $pad math.div($pad, 2);
+  ppppppp  pppp      lll pppp  n
+  &:hover:not(.disabled) { color: darken($color, 10%); }
+  mmmmmmmmmmm mmmmmmmmm    ppppp  llllll pppppp  nnn
+  &-icon > svg { fill: currentColor }
+  mmmmmm   mmm   pppp
+}
+
+
+
+@function double($n) {
+kkkkkkkkk ffffff pp
+  @return $n * 2;
+  kkkkkkk pp   n
+}
+
+
+
+%placeholder { margin: 0 auto; }
+mmmmmmmmmmmm   pppppp  n
+
+
+.nav {
+mmmm
+  @include button($primary, $pad: 2em);
+  kkkkkkkk llllll pppppppp  pppp  nnn
+  @extend %placeholder;
+  kkkkkkk
+  width: calc(100% - #{$gap});
+  ppppp  llll nnnn   kkppppk
+  margin-#{$side}: -1.5px;
+  pppppppkkpppppk  nnnnnn
+  #{$prop}: url("img/#{$name}.png") no-repeat;
+  kkpppppk  lll ssssskkpppppksssss
+  --var: #{$primary};
+  ppppp  kkppppppppk
+  .item-#{$index} & { color: red !important; }
+  mmmmmmkkppppppk m   ppppp      kkkkkkkkkk
+  a:hover, b { top: 0 }
+  mmmmmmm  m   ppp  n
+  @if $a == b and not $c {
+  kkk pp      kkk kkk pp
+    display: none;
+    ppppppp
+  } @else if $on { display: block }
+    kkkkk kk ppp   ppppppp
+  @each $name, $size in $sizes {
+  kkkkk ppppp  ppppp kk pppppp
+    .w-#{$name} { width: $size; }
+    mmmkkpppppk   ppppp  ppppp
+  }
+
+  @for $i from 1 through 3 { .m-#{$i} { margin: $i * 4px } }
+  kkkk pp kkkk n kkkkkkk n   mmmkkppk   pppppp  pp   nnn
+  @media screen and (min-width: 40em) { float: left; }
+  kkkkkk             ppppppppp  nnnn    ppppp
+}
+

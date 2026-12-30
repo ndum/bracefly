@@ -1,0 +1,39 @@
+language: tsx
+// A made-up component in TSX.
+cccccccccccccccccccccccccccccc
+import { useMemo } from "react";
+kkkkkk             kkkk sssssss
+
+
+type Props = { items: string[]; onPick: (item: string) => void };
+kkkk yyyyy     ppppp  yyyyyy    pppppp         yyyyyy     kkkk
+
+
+const identity = <T,>(value: T): T => value;
+kkkkk ffffffff    y          y   y
+
+
+export function Picker({ items, onPick }: Props) {
+kkkkkk kkkkkkkk ffffff                    yyyyy
+  const sorted = useMemo(() => [...items].sort(), [items]);
+  kkkkk          lllllll                  llll
+  return (
+  kkkkkk
+    <ul>
+    kkkk
+      {sorted.map((item) => (
+              lll
+        <li key={item} onClick={() => onPick(item)}>
+        kkk ppp        ppppppp        llllll       k
+          {item}
+
+        </li>
+        kkkkk
+      ))}
+
+    </ul>
+    kkkkk
+  );
+
+}
+

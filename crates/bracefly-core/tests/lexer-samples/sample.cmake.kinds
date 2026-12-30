@@ -1,0 +1,41 @@
+language: cmake
+# Tides of a harbor
+ccccccccccccccccccc
+cmake_minimum_required(VERSION 3.30...4.1)
+llllllllllllllllllllll ppppppp nnnn   nnn
+project(tide VERSION 1.0.1 LANGUAGES CXX)
+lllllll      ppppppp nnn n ppppppppp ppp
+#[[ A block
+ccccccccccc
+comment ]]
+cccccccccc
+set(CMAKE_CXX_STANDARD 23) # behind
+lll pppppppppppppppppp nn  cccccccc
+option(TIDE_TESTS "Build the tests" ON)
+llllll pppppppppp sssssssssssssssss kk
+file(GLOB SOURCES CONFIGURE_DEPENDS src/*.cpp)
+llll pppp ppppppp ppppppppppppppppp
+add_executable(tide ${SOURCES} main.cpp)
+llllllllllllll      pppppppppp
+target_link_libraries(tide PRIVATE fmt::fmt $<$<CONFIG:Debug>:asan>)
+lllllllllllllllllllll      ppppppp              pppppp
+if(NOT MSVC AND "${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+kk kkk pppp kkk skkppppppppppppppppks kkkkkkkk sssssss
+  target_compile_options(tide PRIVATE -Wall "-DNAME=\"${PROJECT_NAME}\"")
+  llllllllllllllllllllll      ppppppp       sssssssskkkkppppppppppppkkks
+elseif(DEFINED ENV{CI})
+kkkkkk kkkkkkk ppp pp
+  message(STATUS "It's ${CMAKE_VERSION} and $ENV{HOME}")
+  lllllll pppppp sssssskkpppppppppppppksssssppppsssssss
+endif()
+kkkkk
+function(add_tide name)
+kkkkkkkk ffffffff
+  foreach(own IN LISTS ARGN)
+  kkkkkkk     pp ppppp pppp
+    install(TARGETS ${own} DESTINATION bin)
+    lllllll ppppppp pppppp ppppppppppp
+  endforeach()
+  kkkkkkkkkk
+endfunction()
+kkkkkkkkkkk

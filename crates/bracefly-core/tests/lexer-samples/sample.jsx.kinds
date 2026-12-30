@@ -1,0 +1,93 @@
+language: javascript
+#!/usr/bin/env node
+ccccccccccccccccccc
+// A made-up component.
+ccccccccccccccccccccccc
+import React, { useState } from "react";
+kkkkkk yyyyy               kkkk sssssss
+import * as path from 'node:path';
+kkkkkk   kk      kkkk sssssssssss
+
+
+const MAX_ITEMS = 10;
+kkkkk ppppppppp   nn
+const pattern = /^[a-z/]+\d*$/gi;
+kkkkk           ssssssssskksssss
+const half = total / 2 / count;
+kkkkk                n
+
+
+/**
+ccc
+ * Renders a list.
+cccccccccccccccccc
+ */
+ccc
+export default function List({ items, title = "Items" }) {
+kkkkkk kkkkkkk kkkkkkkk ffff                  sssssss
+  const [open, setOpen] = useState(false);
+  kkkkk                   llllllll kkkkk
+  const toggle = () => setOpen(!open);
+  kkkkk ffffff         lllllll
+  const label = `Shown: ${items.length > 0 ? `${items.length} items` : "none"}\n`;
+  kkkkk         sssssssskk      pppppp   n   skk      ppppppksssssss   sssssskkks
+  const style = { color: "red", 'font-size': 12, [key]: 1.5e3 };
+  kkkkk           ppppp  sssss  ppppppppppp  nn         nnnnn
+  if (items.length < MAX_ITEMS && open) {
+  kk        pppppp   ppppppppp
+    console.log(label, style?.color, this.#count);
+            lll               ppppp  kkkk pppppp
+  }
+
+  return (
+  kkkkkk
+    <div className="list" onClick={toggle}>
+    kkkk ppppppppp ssssss ppppppp         k
+      <h1>{title} &amp; more</h1>
+      kkkk        kkkkk     kkkkk
+      {/* a comment in JSX */}
+       cccccccccccccccccccccc
+      {items.map((item) => (
+             lll
+        <Item key={item.id} {...item} />
+        kyyyy ppp       pp            kk
+      ))}
+
+      <p>Don't panic</p>
+      kkk           kkkk
+    </div>
+    kkkkkk
+  );
+
+}
+
+
+
+class Store {
+kkkkk yyyyy
+  #count = 0;
+  pppppp   n
+  static create() {
+  kkkkkk ffffff
+    return new Store();
+    kkkkkk kkk yyyyy
+  }
+
+  async *entries() {
+  kkkkk  fffffff
+    for await (const entry of this.list) yield entry;
+    kkk kkkkk  kkkkk       kk kkkk pppp  kkkkk
+  }
+
+  get size() { return this.#count; }
+  kkk ffff     kkkkkk kkkk pppppp
+}
+
+
+
+const fetchAll = async (urls) => Promise.all(urls.map((url) => fetch(url)));
+kkkkk ffffffff   kkkkk           yyyyyyy lll      lll          lllll
+let text = `first line
+kkk        sssssssssss
+second line with ${value}`;
+ssssssssssssssssskk     ks

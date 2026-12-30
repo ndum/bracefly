@@ -1,0 +1,13 @@
+type Tides
+const Tides.LIMIT -> =3
+type Harbor -> Place
+field Harbor.name
+field Harbor.pier
+const Harbor.COLORS -> =%w[navy red].freeze
+fn Harbor.initialize(name, days: 3, *rest, &block)
+shut field Harbor.rows -> =[]
+static fn Harbor.of(name) -> =new(name)
+fn Harbor.empty?
+shut fn Harbor.sort!
+shut fn Harbor.merge!(other)
+fn draw(rows)

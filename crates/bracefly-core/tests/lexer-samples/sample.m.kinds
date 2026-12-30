@@ -1,0 +1,45 @@
+language: objective-c
+// Tides of a harbor
+cccccccccccccccccccc
+#import <Foundation/Foundation.h>
+mmmmmmm sssssssssssssssssssssssss
+#define LIMIT 3
+mmmmmmm ppppp n
+NS_ASSUME_NONNULL_BEGIN
+ppppppppppppppppppppppp
+@protocol Named <NSObject>
+kkkkkkkkk yyyyy  yyyyyyyy
+@property (nonatomic, copy, readonly, nullable) NSString *name;
+kkkkkkkkk  kkkkkkkkk  kkkk  kkkkkkkk  kkkkkkkk  yyyyyyyy
+@end
+kkkk
+@interface Harbor : Place <Named> { @private NSInteger _count; }
+kkkkkkkkkk yyyyyy   yyyyy  yyyyy    kkkkkkkk yyyyyyyyy
+- (instancetype)initWithName:(NSString *)name days:(int)days NS_DESIGNATED_INITIALIZER;
+   yyyyyyyyyyyy ffffffffffff  yyyyyyyy              yyy      ppppppppppppppppppppppppp
++ (nullable Harbor *)harborNamed:(NSString *)name;
+   kkkkkkkk yyyyyy   fffffffffff  yyyyyyyy
+@end
+kkkk
+@implementation Harbor
+kkkkkkkkkkkkkkk yyyyyy
+- (NSArray<Tide *> *)tides:(int)days {
+   yyyyyyy yyyy      fffff  yyy
+    @autoreleasepool { NSLog(@"It's %@ and %d\n", self.name, days); }
+    kkkkkkkkkkkkkkkk   lllll sssssssssssssssskks  kkkk pppp
+    for (Tide *tide in _rows) { if (tide.height > 3.5f && !tide.isHigh) continue; }
+    kkk  yyyy       kk          kk       pppppp   nnnn          pppppp  kkkkkkkk
+    NSDictionary *map = @{ @"a": @1, @"b": @[ @YES, @(3 + 1) ] }; char c = '\n';
+    yyyyyyyyyyyy           ssss   n  ssss     pppp    n   n       yyyy     skks
+    dispatch_async(queue, ^{ [self draw:@selector(tides:) with:nil]; });
+    llllllllllllll            kkkk llll kkkkkkkkk         llll kkk
+    @try { @throw [NSException new]; } @catch (NSException *e) { } @finally { }
+    kkkk   kkkkkk  yyyyyyyyyyy kkk     kkkkkk  yyyyyyyyyyy         kkkkkkkk
+    return self->_rows;
+    kkkkkk kkkk  ppppp
+}
+
+@end
+kkkk
+static int find(const char *name) { return sizeof(name); }
+kkkkkk yyy ffff kkkkk yyyy          kkkkkk kkkkkk

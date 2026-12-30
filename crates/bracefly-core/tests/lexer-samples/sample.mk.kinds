@@ -1,0 +1,87 @@
+language: makefile
+# A made-up file.
+ccccccccccccccccc
+CC ?= gcc
+pp
+CFLAGS := -Wall -O2 $(EXTRA)
+pppppp              pppppppp
+SRCS = $(wildcard src/*.c) \
+pppp   llllllllll        l
+	main.c
+
+OBJS = $(patsubst %.c,%.o,$(SRCS:.x=.c)) # the objects
+pppp   llllllllll         pppppppppppppl ccccccccccccc
+export PATH := $(PATH):/bin
+kkkkkk pppp    ppppppp
+
+
+include config.mk
+kkkkkkk
+-include $(DEPS)
+kkkkkkkk ppppppp
+
+
+.PHONY: all clean
+kkkkkk
+.DEFAULT_GOAL := all
+ppppppppppppp
+
+
+all: build/app | build
+fff
+
+
+build/app: $(OBJS)
+fffffffff  ppppppp
+	@echo "Linking $@ for $$USER"
+ kllll sssssssssppssssssppppps
+	$(CC) $(CFLAGS) -o $@ $^
+ ppppp ppppppppp    pp pp
+
+
+%.o: %.c shop.h
+fff
+	-$(CC) -c $< -o "$@"
+ kppppp    pp    spps
+
+
+ifeq ($(OS),Windows_NT)
+kkkk  ppppp
+  EXT = .exe
+  ppp
+else ifdef DEBUG
+kkkk kkkkk ppppp
+  CFLAGS += -g
+  pppppp
+endif
+kkkkk
+
+
+debug: CFLAGS += -g
+fffff  pppppp
+debug: all
+fffff
+
+
+clean:
+fffff
+	@for f in $(OBJS); do \
+ kkkk   kk ppppppp  kk
+		if [ -f "$$f" ]; then rm "$$f"; fi; \
+          sspps    kkkk ll sspps  kk
+	done
+
+	rm -rf build # all of it
+ ll           ccccccccccc
+
+
+define HELP
+kkkkkk pppp
+usage: make $(info text)
+            llllll     l
+endef
+kkkkk
+
+
+NAME != uname -s
+pppp

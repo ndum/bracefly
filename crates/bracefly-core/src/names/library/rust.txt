@@ -1,0 +1,565 @@
+// The library of Rust.
+type "": str
+type 0: i32
+type 0.5: f64
+println!(format, …)
+print!(format, …)
+eprintln!(format, …)
+eprint!(format, …)
+format!(format, …) String
+vec!(values…) Vec<T>
+assert!(condition, …)
+assert_eq!(left, right, …)
+assert_ne!(left, right, …)
+debug_assert!(condition, …)
+matches!(value, pattern) bool
+panic!(format, …)
+todo!()
+unimplemented!()
+unreachable!()
+write!(target, format, …) Result<(), Error>
+writeln!(target, format, …) Result<(), Error>
+dbg!(value)
+include_str!(path) &str
+include_bytes!(path) &[u8]
+env!(name) &str
+concat!(…) &str
+stringify!(…) &str
+cfg!(…) bool
+Some(value: T) Option<T>
+Ok(value: T) Result<T, E>
+Err(error: E) Result<T, E>
+drop(value: T)
+type []<T>
+  len() usize
+  is_empty() bool
+  iter() Iterator<&T>
+  iter_mut() Iterator<&mut T>
+  first() Option<&T>
+  last() Option<&T>
+  get(index: usize) Option<&T>
+  get_mut(index: usize) Option<&mut T>
+  contains(value: &T) bool
+  sort()
+  sort_by(compare: F)
+  sort_by_key(key: F)
+  sort_unstable()
+  binary_search(value: &T) Result<usize, usize>
+  reverse()
+  swap(a: usize, b: usize)
+  to_vec() Vec<T>
+  join(separator: &str) String
+  concat() Vec<T>
+  chunks(size: usize) Iterator<&[T]>
+  windows(size: usize) Iterator<&[T]>
+  split_at(at: usize) (&[T], &[T])
+  split_first() Option<(&T, &[T])>
+  split_last() Option<(&T, &[T])>
+  starts_with(needle: &[T]) bool
+  ends_with(needle: &[T]) bool
+  copy_from_slice(source: &[T])
+  fill(value: T)
+type Vec<T>: []<T>
+  new() Vec<T>
+  with_capacity(capacity: usize) Vec<T>
+  push(&mut self, value: T)
+  pop(&mut self) Option<T>
+  insert(&mut self, index: usize, value: T)
+  remove(&mut self, index: usize) T
+  swap_remove(&mut self, index: usize) T
+  extend(&mut self, values: I)
+  append(&mut self, other: &mut Vec<T>)
+  clear(&mut self)
+  truncate(&mut self, length: usize)
+  resize(&mut self, length: usize, value: T)
+  retain(&mut self, keep: F)
+  dedup(&mut self)
+  drain(&mut self, range: R) Iterator<T>
+  into_iter(self) Iterator<T>
+  split_off(&mut self, at: usize) Vec<T>
+  capacity(&self) usize
+  reserve(&mut self, additional: usize)
+type str
+  len(&self) usize
+  is_empty(&self) bool
+  to_owned(&self) String
+  to_string(&self) String
+  as_bytes(&self) &[u8]
+  chars(&self) Iterator<char>
+  char_indices(&self) Iterator<(usize, char)>
+  bytes(&self) Iterator<u8>
+  lines(&self) Iterator<&str>
+  split(&self, pattern: P) Iterator<&str>
+  splitn(&self, count: usize, pattern: P) Iterator<&str>
+  rsplit(&self, pattern: P) Iterator<&str>
+  split_whitespace(&self) Iterator<&str>
+  split_once(&self, separator: P) Option<(&str, &str)>
+  rsplit_once(&self, separator: P) Option<(&str, &str)>
+  trim(&self) &str
+  trim_start(&self) &str
+  trim_end(&self) &str
+  trim_matches(&self, pattern: P) &str
+  strip_prefix(&self, prefix: P) Option<&str>
+  strip_suffix(&self, suffix: P) Option<&str>
+  contains(&self, pattern: P) bool
+  starts_with(&self, pattern: P) bool
+  ends_with(&self, pattern: P) bool
+  find(&self, pattern: P) Option<usize>
+  rfind(&self, pattern: P) Option<usize>
+  matches(&self, pattern: P) Iterator<&str>
+  replace(&self, from: P, to: &str) String
+  replacen(&self, from: P, to: &str, count: usize) String
+  to_lowercase(&self) String
+  to_uppercase(&self) String
+  repeat(&self, count: usize) String
+  parse(&self) Result<F, Error>
+  get(&self, range: R) Option<&str>
+  is_char_boundary(&self, index: usize) bool
+  eq_ignore_ascii_case(&self, other: &str) bool
+type String: str
+  new() String
+  from(text: &str) String
+  with_capacity(capacity: usize) String
+  push(&mut self, character: char)
+  push_str(&mut self, text: &str)
+  pop(&mut self) Option<char>
+  insert(&mut self, index: usize, character: char)
+  insert_str(&mut self, index: usize, text: &str)
+  remove(&mut self, index: usize) char
+  truncate(&mut self, length: usize)
+  clear(&mut self)
+  as_str(&self) &str
+  into_bytes(self) Vec<u8>
+  from_utf8(bytes: Vec<u8>) Result<String, FromUtf8Error>
+  from_utf8_lossy(bytes: &[u8]) Cow<str>
+type Cow<T>: T
+  into_owned(self) String
+type char
+  is_alphabetic(self) bool
+  is_alphanumeric(self) bool
+  is_numeric(self) bool
+  is_whitespace(self) bool
+  is_uppercase(self) bool
+  is_lowercase(self) bool
+  is_ascii_digit(&self) bool
+  is_ascii_punctuation(&self) bool
+  is_control(self) bool
+  to_digit(self, radix: u32) Option<u32>
+  to_ascii_lowercase(&self) char
+  to_ascii_uppercase(&self) char
+  to_lowercase(self) Iterator<char>
+  to_uppercase(self) Iterator<char>
+  len_utf8(self) usize
+type Option<T>
+  is_some(&self) bool
+  is_none(&self) bool
+  is_some_and(self, test: F) bool
+  unwrap(self) T
+  expect(self, message: &str) T
+  unwrap_or(self, default: T) T
+  unwrap_or_else(self, default: F) T
+  unwrap_or_default(self) T
+  map(self, change: F) Option<U>
+  map_or(self, default: U, change: F) U
+  map_or_else(self, default: D, change: F) U
+  and_then(self, next: F) Option<U>
+  or(self, other: Option<T>) Option<T>
+  or_else(self, other: F) Option<T>
+  filter(self, test: P) Option<T>
+  ok_or(self, error: E) Result<T, E>
+  ok_or_else(self, error: F) Result<T, E>
+  as_ref(&self) Option<&T>
+  as_mut(&mut self) Option<&mut T>
+  as_deref(&self) Option<&T>
+  take(&mut self) Option<T>
+  replace(&mut self, value: T) Option<T>
+  insert(&mut self, value: T) &mut T
+  get_or_insert_with(&mut self, value: F) &mut T
+  iter(&self) Iterator<&T>
+  copied(self) Option<T>
+  cloned(self) Option<T>
+  zip(self, other: Option<U>) Option<(T, U)>
+  flatten(self) T
+type Result<T, E>
+  is_ok(&self) bool
+  is_err(&self) bool
+  is_ok_and(self, test: F) bool
+  ok(self) Option<T>
+  err(self) Option<E>
+  unwrap(self) T
+  expect(self, message: &str) T
+  unwrap_or(self, default: T) T
+  unwrap_or_else(self, default: F) T
+  unwrap_or_default(self) T
+  unwrap_err(self) E
+  map(self, change: F) Result<U, E>
+  map_err(self, change: F) Result<T, G>
+  map_or(self, default: U, change: F) U
+  and_then(self, next: F) Result<U, E>
+  or_else(self, other: F) Result<T, G>
+  as_ref(&self) Result<&T, &E>
+  iter(&self) Iterator<&T>
+type Iterator<T>
+  next(&mut self) Option<T>
+  map(self, change: F) Iterator<U>
+  filter(self, test: P) Iterator<T>
+  filter_map(self, change: F) Iterator<U>
+  flat_map(self, change: F) Iterator<U>
+  flatten(self) Iterator<U>
+  for_each(self, action: F)
+  enumerate(self) Iterator<(usize, T)>
+  zip(self, other: U) Iterator<(T, U)>
+  chain(self, other: U) Iterator<T>
+  rev(self) Iterator<T>
+  take(self, count: usize) Iterator<T>
+  skip(self, count: usize) Iterator<T>
+  take_while(self, test: P) Iterator<T>
+  skip_while(self, test: P) Iterator<T>
+  step_by(self, step: usize) Iterator<T>
+  peekable(self) Peekable<T>
+  inspect(self, action: F) Iterator<T>
+  scan(self, start: S, change: F) Iterator<U>
+  cycle(self) Iterator<T>
+  copied(self) Iterator<T>
+  cloned(self) Iterator<T>
+  collect(self) B
+  count(self) usize
+  sum(self) S
+  product(self) P
+  fold(self, start: B, combine: F) B
+  reduce(self, combine: F) Option<T>
+  any(&mut self, test: F) bool
+  all(&mut self, test: F) bool
+  find(&mut self, test: P) Option<T>
+  find_map(&mut self, change: F) Option<U>
+  position(&mut self, test: P) Option<usize>
+  last(self) Option<T>
+  nth(&mut self, index: usize) Option<T>
+  min(self) Option<T>
+  max(self) Option<T>
+  min_by_key(self, key: F) Option<T>
+  max_by_key(self, key: F) Option<T>
+  min_by(self, compare: F) Option<T>
+  max_by(self, compare: F) Option<T>
+  partition(self, test: F) (B, B)
+  unzip(self) (A, B)
+type Peekable<T>: Iterator<T>
+  peek(&mut self) Option<&T>
+  next_if(&mut self, test: F) Option<T>
+type HashMap<K, V>
+  new() HashMap<K, V>
+  insert(&mut self, key: K, value: V) Option<V>
+  get(&self, key: &K) Option<&V>
+  get_mut(&mut self, key: &K) Option<&mut V>
+  contains_key(&self, key: &K) bool
+  remove(&mut self, key: &K) Option<V>
+  entry(&mut self, key: K) Entry<K, V>
+  keys(&self) Iterator<&K>
+  values(&self) Iterator<&V>
+  values_mut(&mut self) Iterator<&mut V>
+  iter(&self) Iterator<(&K, &V)>
+  iter_mut(&mut self) Iterator<(&K, &mut V)>
+  into_iter(self) Iterator<(K, V)>
+  len(&self) usize
+  is_empty(&self) bool
+  clear(&mut self)
+  retain(&mut self, keep: F)
+  extend(&mut self, values: I)
+type BTreeMap<K, V>: HashMap<K, V>
+  first_key_value(&self) Option<(&K, &V)>
+  last_key_value(&self) Option<(&K, &V)>
+  range(&self, range: R) Iterator<(&K, &V)>
+type Entry<K, V>
+  or_insert(self, default: V) &mut V
+  or_insert_with(self, default: F) &mut V
+  or_default(self) &mut V
+  and_modify(self, change: F) Entry<K, V>
+type HashSet<T>
+  new() HashSet<T>
+  insert(&mut self, value: T) bool
+  contains(&self, value: &T) bool
+  remove(&mut self, value: &T) bool
+  iter(&self) Iterator<&T>
+  into_iter(self) Iterator<T>
+  len(&self) usize
+  is_empty(&self) bool
+  union(&self, other: &HashSet<T>) Iterator<&T>
+  intersection(&self, other: &HashSet<T>) Iterator<&T>
+  difference(&self, other: &HashSet<T>) Iterator<&T>
+  is_subset(&self, other: &HashSet<T>) bool
+  clear(&mut self)
+  extend(&mut self, values: I)
+type BTreeSet<T>: HashSet<T>
+  first(&self) Option<&T>
+  last(&self) Option<&T>
+type VecDeque<T>
+  new() VecDeque<T>
+  push_back(&mut self, value: T)
+  push_front(&mut self, value: T)
+  pop_back(&mut self) Option<T>
+  pop_front(&mut self) Option<T>
+  front(&self) Option<&T>
+  back(&self) Option<&T>
+  get(&self, index: usize) Option<&T>
+  iter(&self) Iterator<&T>
+  len(&self) usize
+  is_empty(&self) bool
+  clear(&mut self)
+type Box<T>: T
+  new(value: T) Box<T>
+type Rc<T>: T
+  new(value: T) Rc<T>
+  clone(&self) Rc<T>
+  downgrade(this: &Rc<T>) Weak<T>
+  strong_count(this: &Rc<T>) usize
+  ptr_eq(this: &Rc<T>, other: &Rc<T>) bool
+type Arc<T>: T
+  new(value: T) Arc<T>
+  clone(&self) Arc<T>
+  downgrade(this: &Arc<T>) Weak<T>
+  strong_count(this: &Arc<T>) usize
+  ptr_eq(this: &Arc<T>, other: &Arc<T>) bool
+type Weak<T>
+  upgrade(&self) Option<Rc<T>>
+type Cell<T>
+  new(value: T) Cell<T>
+  get(&self) T
+  set(&self, value: T)
+  replace(&self, value: T) T
+  take(&self) T
+type RefCell<T>
+  new(value: T) RefCell<T>
+  borrow(&self) Ref<T>
+  borrow_mut(&self) Ref<T>
+  into_inner(self) T
+type Ref<T>: T
+type Mutex<T>
+  new(value: T) Mutex<T>
+  lock(&self) Result<Ref<T>, PoisonError>
+  try_lock(&self) Result<Ref<T>, TryLockError>
+  into_inner(self) Result<T, PoisonError>
+type RwLock<T>
+  new(value: T) RwLock<T>
+  read(&self) Result<Ref<T>, PoisonError>
+  write(&self) Result<Ref<T>, PoisonError>
+type i32
+  abs(self) i32
+  pow(self, exponent: u32) i32
+  min(self, other: i32) i32
+  max(self, other: i32) i32
+  clamp(self, least: i32, most: i32) i32
+  rem_euclid(self, divisor: i32) i32
+  div_euclid(self, divisor: i32) i32
+  signum(self) i32
+  abs_diff(self, other: i32) u32
+  checked_add(self, other: i32) Option<i32>
+  checked_sub(self, other: i32) Option<i32>
+  checked_mul(self, other: i32) Option<i32>
+  checked_div(self, other: i32) Option<i32>
+  saturating_add(self, other: i32) i32
+  saturating_sub(self, other: i32) i32
+  wrapping_add(self, other: i32) i32
+  wrapping_sub(self, other: i32) i32
+  count_ones(self) u32
+  leading_zeros(self) u32
+  trailing_zeros(self) u32
+  to_string(&self) String
+  MAX i32
+  MIN i32
+type i8: i32
+type i16: i32
+type i64: i32
+type i128: i32
+type isize: i32
+type u8: u32
+  is_ascii_digit(&self) bool
+  is_ascii_alphabetic(&self) bool
+  is_ascii_alphanumeric(&self) bool
+  is_ascii_whitespace(&self) bool
+  to_ascii_lowercase(&self) u8
+type u16: u32
+type u32: i32
+  is_power_of_two(self) bool
+  next_power_of_two(self) u32
+  div_ceil(self, divisor: u32) u32
+  next_multiple_of(self, factor: u32) u32
+type u64: u32
+type u128: u32
+type usize: u32
+type f64
+  abs(self) f64
+  sqrt(self) f64
+  powi(self, exponent: i32) f64
+  powf(self, exponent: f64) f64
+  floor(self) f64
+  ceil(self) f64
+  round(self) f64
+  trunc(self) f64
+  fract(self) f64
+  min(self, other: f64) f64
+  max(self, other: f64) f64
+  clamp(self, least: f64, most: f64) f64
+  mul_add(self, factor: f64, term: f64) f64
+  sin(self) f64
+  cos(self) f64
+  tan(self) f64
+  atan2(self, other: f64) f64
+  hypot(self, other: f64) f64
+  exp(self) f64
+  ln(self) f64
+  log10(self) f64
+  log2(self) f64
+  to_radians(self) f64
+  to_degrees(self) f64
+  is_nan(self) bool
+  is_finite(self) bool
+  total_cmp(&self, other: &f64) Ordering
+type f32: f64
+type bool
+  then(self, make: F) Option<T>
+  then_some(self, value: T) Option<T>
+type Ordering
+  reverse(self) Ordering
+  then(self, other: Ordering) Ordering
+  then_with(self, other: F) Ordering
+  is_eq(self) bool
+  is_lt(self) bool
+  is_gt(self) bool
+type Path
+  new(path: &str) &Path
+  join(&self, path: P) PathBuf
+  exists(&self) bool
+  is_file(&self) bool
+  is_dir(&self) bool
+  parent(&self) Option<&Path>
+  file_name(&self) Option<&OsStr>
+  file_stem(&self) Option<&OsStr>
+  extension(&self) Option<&OsStr>
+  with_extension(&self, extension: S) PathBuf
+  with_file_name(&self, name: S) PathBuf
+  to_path_buf(&self) PathBuf
+  to_str(&self) Option<&str>
+  to_string_lossy(&self) Cow<str>
+  display(&self) Display
+  components(&self) Iterator<Component>
+  strip_prefix(&self, base: P) Result<&Path, StripPrefixError>
+  starts_with(&self, base: P) bool
+  metadata(&self) Result<Metadata, Error>
+  read_dir(&self) Result<ReadDir, Error>
+type PathBuf: Path
+  from(path: &str) PathBuf
+  push(&mut self, path: P)
+  pop(&mut self) bool
+  set_extension(&mut self, extension: S) bool
+type OsStr
+  to_str(&self) Option<&str>
+  to_string_lossy(&self) Cow<str>
+type File
+  open(path: P) Result<File, Error>
+  create(path: P) Result<File, Error>
+  read_to_string(&mut self, into: &mut String) Result<usize, Error>
+  read_to_end(&mut self, into: &mut Vec<u8>) Result<usize, Error>
+  write_all(&mut self, bytes: &[u8]) Result<(), Error>
+  flush(&mut self) Result<(), Error>
+  metadata(&self) Result<Metadata, Error>
+  sync_all(&self) Result<(), Error>
+type Metadata
+  len(&self) u64
+  is_file(&self) bool
+  is_dir(&self) bool
+  modified(&self) Result<SystemTime, Error>
+type Duration
+  from_secs(seconds: u64) Duration
+  from_millis(milliseconds: u64) Duration
+  from_secs_f64(seconds: f64) Duration
+  as_secs(&self) u64
+  as_millis(&self) u128
+  as_micros(&self) u128
+  as_secs_f64(&self) f64
+  ZERO Duration
+type Instant
+  now() Instant
+  elapsed(&self) Duration
+  duration_since(&self, earlier: Instant) Duration
+type SystemTime
+  now() SystemTime
+  elapsed(&self) Result<Duration, SystemTimeError>
+  duration_since(&self, earlier: SystemTime) Result<Duration, SystemTimeError>
+  UNIX_EPOCH SystemTime
+type Command
+  new(program: S) Command
+  arg(&mut self, argument: S) &mut Command
+  args(&mut self, arguments: I) &mut Command
+  env(&mut self, name: K, value: V) &mut Command
+  current_dir(&mut self, folder: P) &mut Command
+  stdin(&mut self, stdin: T) &mut Command
+  stdout(&mut self, stdout: T) &mut Command
+  stderr(&mut self, stderr: T) &mut Command
+  spawn(&mut self) Result<Child, Error>
+  output(&mut self) Result<Output, Error>
+  status(&mut self) Result<ExitStatus, Error>
+type Child
+  wait(&mut self) Result<ExitStatus, Error>
+  kill(&mut self) Result<(), Error>
+  id(&self) u32
+  stdin Option<ChildStdin>
+  stdout Option<ChildStdout>
+  stderr Option<ChildStderr>
+type Output
+  status ExitStatus
+  stdout Vec<u8>
+  stderr Vec<u8>
+type ExitStatus
+  success(&self) bool
+  code(&self) Option<i32>
+type ExitCode
+  SUCCESS ExitCode
+  FAILURE ExitCode
+type Default
+  default() Self
+module fs
+  read(path: P) Result<Vec<u8>, Error>
+  read_to_string(path: P) Result<String, Error>
+  write(path: P, contents: C) Result<(), Error>
+  copy(from: P, to: Q) Result<u64, Error>
+  rename(from: P, to: Q) Result<(), Error>
+  remove_file(path: P) Result<(), Error>
+  create_dir_all(path: P) Result<(), Error>
+  remove_dir_all(path: P) Result<(), Error>
+  read_dir(path: P) Result<ReadDir, Error>
+  metadata(path: P) Result<Metadata, Error>
+  exists(path: P) Result<bool, Error>
+  canonicalize(path: P) Result<PathBuf, Error>
+module env
+  args() Iterator<String>
+  var(name: K) Result<String, VarError>
+  var_os(name: K) Option<OsString>
+  current_dir() Result<PathBuf, Error>
+  temp_dir() PathBuf
+  current_exe() Result<PathBuf, Error>
+module process
+  exit(code: i32)
+  id() u32
+module thread
+  spawn(work: F) JoinHandle<T>
+  sleep(duration: Duration)
+  scope(work: F) T
+  current() Thread
+type JoinHandle<T>
+  join(self) Result<T, Error>
+  is_finished(&self) bool
+module mem
+  swap(one: &mut T, other: &mut T)
+  replace(place: &mut T, value: T) T
+  take(place: &mut T) T
+  size_of() usize
+module io
+  stdin() Stdin
+  stdout() Stdout
+  stderr() Stderr
+type Stdin
+  read_line(&self, into: &mut String) Result<usize, Error>
+  lines(self) Iterator<Result<String, Error>>
+  lock(&self) StdinLock
+type Stdout: File
+type Stderr: File

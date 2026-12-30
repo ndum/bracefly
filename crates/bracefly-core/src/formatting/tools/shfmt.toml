@@ -1,0 +1,11 @@
+# The scripts of the shells: https://github.com/mvdan/sh
+name = "shfmt"
+languages = ["shell"]
+command = "shfmt --filename {file}"
+files = [".editorconfig"]
+spaces = "--indent {width}"
+install = [
+    "winget install --id mvdan.shfmt",
+    "brew install shfmt",
+    "go install mvdan.cc/sh/v3/cmd/shfmt@latest",
+]

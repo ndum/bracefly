@@ -1,0 +1,11 @@
+# Python: https://docs.astral.sh/ruff/formatter/
+name = "Ruff"
+languages = ["python"]
+command = "ruff format --stdin-filename {file} -"
+files = ["ruff.toml: [format", ".ruff.toml: [format", "pyproject.toml: [tool.ruff.format"]
+install = [
+    "winget install --id astral-sh.ruff",
+    "brew install ruff",
+    "pipx install ruff",
+    "{python} -m pip install ruff",
+]

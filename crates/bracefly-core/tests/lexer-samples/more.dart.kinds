@@ -1,0 +1,43 @@
+language: dart
+import 'package:flutter/material.dart' as m show Widget hide State;
+kkkkkk sssssssssssssssssssssssssssssss kk   kkkk yyyyyy kkkk yyyyy
+part 'tide.g.dart';
+kkkk sssssssssssss
+/// A [Harbor] with a name.
+ccccccccccccccccccccccccccc
+@immutable
+mmmmmmmmmm
+abstract class Harbor<T extends Object> extends Place with Named implements Other {
+kkkkkkkk kkkkk yyyyyy y kkkkkkk yyyyyy  kkkkkkk yyyyy kkkk yyyyy kkkkkkkkkk yyyyy
+  static const double high = 1.5e3; final Map<String, List<T>>? _rows; late final int depth;
+  kkkkkk kkkkk yyyyyy        nnnnn  kkkkk yyy yyyyyy  yyyy y           kkkk kkkkk yyy
+  const Harbor(this._rows, {required this.name, super.key, int days = 0xFF}) : depth = 3, super();
+  kkkkk ffffff kkkk ppppp   kkkkkkkk kkkk pppp  kkkkk ppp  yyy        nnnn             n  kkkkk
+  factory Harbor.of(String name) => Harbor(null, name: name);
+  kkkkkkk yyyyyy ff yyyyyy          yyyyyy kkkk
+  @override
+  mmmmmmmmm
+  Future<List<T>> tides(int days, [bool deep = false]) async {
+  yyyyyy yyyy y   fffff yyy        yyyy        kkkkk   kkkkk
+    final text = 'It\'s $name and ${_rows?.length ?? 0} \$no'; var raw = r'a \d $no'; var long = '''a
+    kkkkk        ssskksspppppssssskk       pppppp    nkskksss  kkk       sssssssssss  kkk        ssss
+      $name "text" ''';
+sssssspppppsssssssssss
+    for (final row in await load()) { if (row is! T || row == null) continue; }
+    kkk  kkkkk     kk kkkkk llll      kk      kk  y           kkkk  kkkkkkkk
+    switch (days) { case 1 when deep: break; case > 3 && < 9: return []; default: throw Exception("no"); }
+    kkkkkk          kkkk n kkkk       kkkkk  kkkk   n      n  kkkkkk     kkkkkkk  kkkkk yyyyyyyyy ssss
+    return rows..add(1)..sort((a, b) => a.compareTo(b));
+    kkkkkk       lll n   llll             lllllllll
+  }
+
+  int get size => 3; set size(int value) {} operator ==(Object other) => true;
+  yyy kkk         n  kkk ffff yyy           kkkkkkkk    yyyyyy           kkkk
+}
+
+enum Water { high(3), low(1); const Water(this.metres); final int metres; }
+kkkk yyyyy   llll n   lll n   kkkkk fffff kkkk pppppp   kkkkk yyy
+extension Shout on String { String shout() => toUpperCase(); } typedef Find = bool Function(int);
+kkkkkkkkk yyyyy kk yyyyyy   yyyyyy fffff      lllllllllll      kkkkkkk yyyy   yyyy yyyyyyyy yyy
+Stream<int> count() async* { yield 1; yield* other(); } sealed class A {} mixin B on A {}
+yyyyyy yyy  fffff   kkkkk    kkkkk n  kkkkk  lllll      kkkkkk kkkkk y    kkkkk y kk y

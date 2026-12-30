@@ -1,0 +1,65 @@
+# What the list of Python has, and what each function gives, which Python does not tell of its own ones.
+builtins print input:str len:int range:range enumerate:enumerate zip:zip map:map filter:filter sorted:list reversed:reversed sum min(iterable,*,key=None) max(iterable,*,key=None) abs round any:bool all:bool open:TextIOWrapper isinstance:bool issubclass:bool hasattr:bool getattr setattr delattr type id:int hash:int repr:str format:str chr:str ord:int bin:str hex:str oct:str pow divmod:tuple iter next super vars:dict dir:list callable:bool eval exec globals:dict locals:dict breakpoint help
+type str split:list<str> rsplit:list<str> join:str strip:str lstrip:str rstrip:str replace:str startswith(prefix,start=None,end=None):bool endswith(suffix,start=None,end=None):bool find(sub,start=None,end=None):int rfind(sub,start=None,end=None):int index(sub,start=None,end=None):int count(sub,start=None,end=None):int format(*args,**kwargs):str lower:str upper:str title:str capitalize:str casefold:str swapcase:str encode:bytes splitlines:list<str> partition:tuple<str> rpartition:tuple<str> removeprefix:str removesuffix:str zfill:str ljust:str rjust:str center:str isdigit:bool isalpha:bool isalnum:bool isspace:bool isupper:bool islower:bool isnumeric:bool isidentifier:bool translate:str maketrans(x,y=None,z=None):dict expandtabs:str
+type bytes decode:str split:list<bytes> join:bytes strip:bytes replace:bytes startswith(prefix):bool endswith(suffix):bool find(sub):int hex:str fromhex:bytes
+type list<T> append extend insert pop:T remove clear index:int count:int sort reverse copy:list<T>
+type tuple<T> index:int count:int
+type dict<K,V> get:V keys:Iterable<K> values:Iterable<V> items:Iterable<tuple<K,V>> pop(key,default=None):V popitem:tuple<K,V> setdefault:V update(other) clear copy:dict<K,V> fromkeys:dict<K,V>
+type set<T> add remove discard pop:T clear copy:set<T> union:set<T> intersection:set<T> difference:set<T> symmetric_difference:set<T> update issubset:bool issuperset:bool isdisjoint:bool
+type frozenset<T> union:frozenset<T> intersection:frozenset<T> difference:frozenset<T> issubset:bool issuperset:bool
+type int bit_length:int bit_count:int to_bytes:bytes from_bytes:int
+type float is_integer:bool as_integer_ratio:tuple<int> hex:str
+module os getcwd:str chdir listdir:list<str> scandir makedirs mkdir remove rename replace rmdir walk stat:stat_result getenv:str environ:dict<str,str> path cpu_count:int getpid:int urandom:bytes system:int name:str sep:str linesep:str
+module os.path join:str exists:bool isfile:bool isdir:bool basename:str dirname:str split:tuple<str> splitext:tuple<str> abspath:str realpath:str relpath:str normpath:str expanduser:str expandvars:str getsize:int getmtime:float
+module sys argv:list<str> exit path:list<str> stdin:TextIOWrapper stdout:TextIOWrapper stderr:TextIOWrapper version:str version_info platform:str executable:str modules:dict<str,ModuleType> maxsize:int getsizeof:int setrecursionlimit exc_info:tuple
+type TextIOWrapper=io.TextIOWrapper read:str readline:str readlines:list<str> write:int writelines close flush seek:int tell:int fileno:int
+module pathlib Path
+type Path=pathlib.Path exists:bool is_file:bool is_dir:bool read_text:str write_text:int read_bytes:bytes write_bytes:int open:TextIOWrapper mkdir rmdir unlink rename:Path replace:Path glob:Iterable<Path> rglob:Iterable<Path> iterdir:Iterable<Path> joinpath:Path resolve:Path absolute:Path relative_to:Path with_name:Path with_suffix:Path with_stem:Path touch stat:stat_result home:Path cwd:Path name:str stem:str suffix:str parent:Path parents:list<Path> parts:tuple<str> as_posix:str
+module json dumps:str loads dump load JSONDecodeError
+module re compile:Pattern match:Match search:Match fullmatch:Match findall:list<str> finditer:Iterable<Match> sub:str subn:tuple split:list<str> escape:str IGNORECASE MULTILINE DOTALL VERBOSE
+type Pattern=re.Pattern match:Match search:Match fullmatch:Match findall:list<str> finditer:Iterable<Match> sub:str split:list<str> pattern:str
+type Match=re.Match group:str groups:tuple<str> groupdict:dict<str,str> start:int end:int span:tuple<int>
+module math pi:float e:float inf:float nan:float sqrt:float floor:int ceil:int trunc:int fabs:float factorial:int gcd:int lcm:int comb:int perm:int pow:float exp:float log:float log2:float log10:float sin:float cos:float tan:float asin:float acos:float atan:float atan2:float hypot:float degrees:float radians:float isclose:bool isnan:bool isinf:bool prod dist:float fsum:float copysign:float
+module random random:float randint:int randrange:int choice choices:list sample:list shuffle uniform:float gauss:float seed
+module time time:float sleep perf_counter:float monotonic:float strftime:str localtime:struct_time gmtime:struct_time time_ns:int
+module datetime datetime date time timedelta(days=0,hours=0,minutes=0,seconds=0):timedelta timezone(offset,name=None):timezone
+type datetime=datetime.datetime now:datetime today:datetime fromisoformat(string):datetime fromtimestamp(timestamp,tz=None):datetime strptime(string,format):datetime combine(date,time):datetime strftime(format):str isoformat(sep='T'):str timestamp:float replace(**parts):datetime date:date time:time astimezone:datetime weekday:int isoweekday:int year:int month:int day:int hour:int minute:int second:int microsecond:int tzinfo:tzinfo
+type date=datetime.date today:date fromisoformat(string):date strftime(format):str isoformat:str weekday:int isoweekday:int replace(**parts):date year:int month:int day:int
+type timedelta=datetime.timedelta total_seconds:float days:int seconds:int microseconds:int
+module collections Counter defaultdict deque(iterable=(),maxlen=None):deque OrderedDict namedtuple ChainMap
+type Counter<K>=collections.Counter:dict<K,int> most_common:list<tuple<K,int>> elements:Iterable<K> subtract total:int
+type defaultdict<K,V>=collections.defaultdict:dict<K,V> default_factory
+type deque<T>=collections.deque append appendleft pop:T popleft:T extend extendleft rotate clear maxlen:int
+module itertools chain:Iterable combinations:Iterable permutations:Iterable product:Iterable groupby:Iterable islice:Iterable count:Iterable cycle:Iterable repeat:Iterable accumulate:Iterable zip_longest:Iterable takewhile:Iterable dropwhile:Iterable starmap:Iterable tee:tuple pairwise:Iterable batched:Iterable
+module functools partial reduce lru_cache cache wraps cached_property total_ordering singledispatch cmp_to_key
+module subprocess run:CompletedProcess Popen:Popen check_output:bytes check_call:int PIPE DEVNULL STDOUT CalledProcessError TimeoutExpired
+type CompletedProcess=subprocess.CompletedProcess check_returncode
+type Popen=subprocess.Popen communicate:tuple wait:int poll:int kill terminate send_signal
+module shutil copy:str copy2:str copyfile:str copytree:str move:str rmtree which:str make_archive:str unpack_archive disk_usage
+module logging getLogger:Logger basicConfig debug info warning error exception critical DEBUG INFO WARNING ERROR CRITICAL Formatter FileHandler StreamHandler
+type Logger=logging.Logger debug info warning error exception critical log setLevel addHandler removeHandler
+module argparse ArgumentParser Namespace FileType
+type ArgumentParser=argparse.ArgumentParser add_argument parse_args:Namespace add_subparsers print_help add_argument_group add_mutually_exclusive_group error
+module threading Thread Lock RLock Event Condition Semaphore current_thread:Thread Timer
+type Thread=threading.Thread start run join is_alive:bool name:str daemon:bool
+module asyncio run gather sleep create_task:Task wait_for to_thread Queue Lock Event Semaphore TaskGroup get_running_loop timeout
+module csv reader writer DictReader DictWriter
+module sqlite3 connect:Connection
+type Connection=sqlite3.Connection execute:Cursor executemany:Cursor executescript:Cursor commit rollback close cursor:Cursor row_factory
+type Cursor=sqlite3.Cursor execute:Cursor executemany:Cursor fetchone:tuple fetchall:list<tuple> fetchmany:list<tuple> close rowcount:int lastrowid:int
+module unittest TestCase main
+type TestCase=unittest.TestCase setUp tearDown assertEqual assertNotEqual assertTrue assertFalse assertIs assertIsNone assertIsNotNone assertIn assertNotIn assertIsInstance assertRaises assertRaisesRegex assertAlmostEqual assertGreater assertGreaterEqual assertLess assertLessEqual assertRegex assertCountEqual subTest skipTest fail
+module dataclasses dataclass field asdict:dict astuple:tuple replace fields:tuple
+module enum Enum IntEnum StrEnum Flag auto unique
+module statistics mean:float median mode stdev:float variance:float quantiles:list
+module string ascii_letters:str ascii_lowercase:str ascii_uppercase:str digits:str punctuation:str whitespace:str Template
+module textwrap dedent:str indent:str wrap:list<str> fill:str shorten:str
+module tempfile TemporaryDirectory NamedTemporaryFile gettempdir:str mkdtemp:str
+module glob glob:list<str> iglob:Iterable<str>
+module copy copy deepcopy
+module heapq heappush heappop heapify nlargest:list nsmallest:list
+module contextlib contextmanager suppress closing redirect_stdout
+module urllib.request urlopen Request urlretrieve
+module urllib.parse urlparse urljoin:str urlencode:str quote:str unquote:str parse_qs:dict
+module typing Any Callable Iterable Iterator Optional Union Literal TypeVar Generic Protocol NamedTuple TypedDict cast Final ClassVar Self Annotated overload TYPE_CHECKING
+errors BaseException Exception ValueError TypeError KeyError IndexError AttributeError RuntimeError NotImplementedError StopIteration FileNotFoundError FileExistsError PermissionError OSError ImportError ModuleNotFoundError ZeroDivisionError ArithmeticError OverflowError AssertionError EOFError KeyboardInterrupt NameError RecursionError TimeoutError UnicodeDecodeError UnicodeEncodeError LookupError

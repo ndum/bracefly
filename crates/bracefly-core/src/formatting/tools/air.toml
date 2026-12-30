@@ -1,0 +1,9 @@
+# R: https://posit-dev.github.io/air/
+# Another program of this name runs whatever a folder tells it to. It ends at the
+# first option, which it does not know.
+name = "Air"
+languages = ["r"]
+command = "air --no-color format --stdin-file-path {file}"
+files = ["air.toml", ".air.toml"]
+install = ["brew install air", "pipx install air-formatter"]
+page = "https://posit-dev.github.io/air/cli.html"

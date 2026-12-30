@@ -1,0 +1,14 @@
+# Ruby: https://github.com/ruby/debug
+# The program runs in the command itself, so that has the terminal. On Windows it knows
+# ports alone.
+name = "rdbg"
+languages = ["ruby"]
+command = [
+    "rdbg --open --sock-path={socket} -- {program} {arguments}",
+    "rdbg --open --port {port} -- {program} {arguments}",
+]
+terminal = true
+install = "gem install debug"
+
+[attach]
+localfs = true

@@ -1,0 +1,53 @@
+language: perl
+#!/usr/bin/perl
+ccccccccccccccc
+use strict; use warnings;
+kkk         kkk
+package Tides::Harbor;
+kkkkkkk yyyyy  yyyyyy
+# A comment
+ccccccccccc
+my ($self, %args) = @_; our @ISA = qw(Place
+kk  ppppp  ppppp    pp  kkk pppp   ssssssss
+    Named); my $last = $#rows; my $n = scalar @{$self->{rows}};
+ssssssssss  kk ppppp   pppppp  kk pp   llllll   ppppp
+sub tides {
+kkk fffff
+    my $text = "It's $self->{name} and @{[ 1 + 2 ]} \n"; my $one = 'no $name';
+    kk ppppp   sssssspppppsssssssssssssssssssssssssskks  kk pppp   ssssssssss
+    if ($text =~ m/^\s*(\w+)\/$/i && $1 ne 'a' or !defined $args{days}) { next unless $n % 2; }
+    kk  ppppp    ssssssssssssssss    pp kk sss kk  kkkkkkk ppppp          kkkk kkkkkk pp   n
+    (my $copy = $text) =~ s/a{2}/b\/c/g; $copy =~ tr/a-z/A-Z/; my @parts = split /,\s*/, $text;
+     kk ppppp   ppppp     sssssssssssss  ppppp    sssssssssss  kk pppppp   lllll sskkss  ppppp
+    foreach my $row (sort { $a <=> $b } keys %args) { print STDERR "$row\n" if $row > 3.5e3; }
+    kkkkkkk kk pppp  kkkk   pp     pp   llll ppppp    lllll pppppp sppppkks kk pppp   nnnnn
+    my $long = <<"END_TEXT";
+    kk ppppp   kkkkkkkkkkkk
+Some $text and more
+ssssspppppsssssssss
+END_TEXT
+kkkkkkkk
+    local $/ = undef; my %map = (key => 1, 'other' => [1, 2], y => 3); return \%map; # done
+    kkkkk pp   kkkkk  kk pppp           n  sssssss     n  n        n   kkkkkk  pppp  cccccc
+}
+
+my $flags = 1 <<2 | $n; # no document
+kk pppppp   n   n   pp  ccccccccccccc
+my $re = qr{^/path/(\d+)$}x; print q{it's}, qq[$re], `ls`;
+kk ppp   ssssssssssssssssss  lllll sssssss  sssssss  ssss
+=pod
+cccc
+
+
+=head1 A chapter
+cccccccccccccccc
+
+
+=cut
+cccc
+1;
+n
+__END__
+kkkkkkk
+Some data $x
+cccccccccccc

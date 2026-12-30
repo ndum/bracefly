@@ -1,0 +1,55 @@
+language: cpp
+class Harbor {
+kkkkk yyyyyy
+    explicit Harbor(std::string name) noexcept : name_{std::move(name)}, rows_(3) {}
+    kkkkkkkk ffffff      yyyyyy       kkkkkkkk              llll               n
+    Harbor() : depth_(3), name_("a") {}
+    ffffff            n         sss
+};
+
+using Rows = std::vector<int>;
+kkkkk yyyy        yyyyyy yyy
+
+
+#pragma once
+mmmmmmm
+#include <vector>
+mmmmmmmm ssssssss
+namespace tide::harbor {
+kkkkkkkkk
+template <typename T, std::size_t N = 3> requires std::integral<T>
+kkkkkkkk  kkkkkkkk y       yyyyyy     n  kkkkkkkk               y
+class [[nodiscard]] Harbor final : public Place, private virtual Named {
+kkkkk mmmmmmmmmmmmm yyyyyy kkkkk   kkkkkk yyyyy  kkkkkkk kkkkkkk yyyyy
+public:
+kkkkkk
+    explicit Harbor(std::string name) noexcept : name_{std::move(name)}, rows_(3) {}
+    kkkkkkkk ffffff      yyyyyy       kkkkkkkk              llll               n
+    ~Harbor() override = default; Harbor(const Harbor &) = delete;
+     ffffff   kkkkkkkk   kkkkkkk  llllll kkkkk yyyyyy      kkkkkk
+    auto tides(int days = 3) const & -> std::vector<T>; bool operator==(const Harbor &) const;
+    kkkk fffff yyy        n  kkkkk           yyyyyy y   yyyy kkkkkkkk   kkkkk yyyyyy    kkkkk
+    static constexpr double kHigh = 1'000.5e3; mutable std::map<std::string, T *> rows_;
+    kkkkkk kkkkkkkkk yyyyyy         nnnnnnnnn  kkkkkkk      yyy      yyyyyy  y
+};
+
+enum class Water : std::uint8_t { High, Low = 0b11 };
+kkkk kkkkk yyyyy        yyyyyyy   yyyy  yyy   nnnn
+}
+
+template <> auto tide::harbor::Harbor<int>::tides(int days) const & -> std::vector<int> {
+kkkkkkkk    kkkk               yyyyyy yyy   fffff yyy       kkkkk           yyyyyy yyy
+    const char *raw = R"x(a "raw" (text))x"; auto wide = u8"a"sv; char c = '"';
+    kkkkk yyyy        sssssssssssssssssssss  kkkk        sssss    yyyy     sss
+    for (const auto &[key, own] : rows_) if (own == nullptr) continue;
+    kkk  kkkkk kkkk                      kk         kkkkkkk  kkkkkkkk
+    auto find = [&, days](auto &&row) mutable -> bool { return row > days; };
+    kkkk                  kkkk        kkkkkkk    yyyy   kkkkkk
+    try { throw std::runtime_error{"no"}; } catch (const std::exception &e) { std::cerr << e.what() << '\n'; }
+    kkk   kkkkk      yyyyyyyyyyyyy ssss     kkkkk  kkkkk      yyyyyyyyy                      llll      skks
+    if constexpr (sizeof(int) > 2) co_await std::suspend_never{}; delete[] raw;
+    kk kkkkkkkkk  kkkkkk yyy    n  kkkkkkkk                       kkkkkk
+    return static_cast<int>(3) < 4 && true ? std::vector<int>{1, 2} : {};
+    kkkkkk kkkkkkkkkkk yyy  n    n    kkkk        yyyyyy yyy  n  n
+}
+

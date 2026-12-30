@@ -1,0 +1,93 @@
+language: kotlin
+package com.example.shop
+kkkkkkk
+
+
+import kotlinx.coroutines.flow.Flow as Stream
+kkkkkk                         yyyy kk yyyyyy
+
+
+/** A made-up class. /* It nests. */ */
+ccccccccccccccccccccccccccccccccccccccc
+@Serializable
+mmmmmmmmmmmmm
+data class Item(val name: String, var price: Double = 0.5)
+kkkk kkkkk yyyy kkk       yyyyyy  kkk        yyyyyy   nnn
+
+
+sealed interface State {
+kkkkkk kkkkkkkkk yyyyy
+    data object Empty : State
+    kkkk kkkkkk yyyyy   yyyyy
+}
+
+
+
+class Shop<T : Any>(private val size: Int) : Base(size), Closeable by other {
+kkkkk yyyy y   yyy  kkkkkkk kkk       yyy    yyyy        yyyyyyyyy kk
+    companion object {
+    kkkkkkkkk kkkkkk
+        const val MAX_SIZE = 1_000L
+        kkkkk kkk pppppppp   nnnnnn
+    }
+
+
+
+    val total: Int
+    kkk        yyy
+        get() = items.size
+        kkk           pppp
+
+
+    private val lazyName by lazy { "shop" }
+    kkkkkkk kkk          kk llll   ssssss
+
+
+    override suspend fun close(): Unit = withContext(Dispatchers.IO) {
+    kkkkkkkk kkkkkkk kkk fffff    yyyy   lllllllllll yyyyyyyyyyy pp
+        items.filter { it.price > 1 }.forEach { println(it.name) }
+              llllll      ppppp   n   lllllll   lllllll    pppp
+        if (closed) return@withContext
+        kk          kkkkkkmmmmmmmmmmmm
+        flush()
+        lllll
+    }
+
+
+
+    fun <R> List<R>.second(): R? = this.getOrNull(1)
+    kkk  y  yyyy y  ffffff    y    kkkk lllllllll n
+    fun String?.orDash() = this ?: "-"
+    kkk yyyyyy  ffffff     kkkk    sss
+    fun `a name with blanks`() {}
+    kkk ffffffffffffffffffff
+    inline fun <reified T> cast(value: Any): T = value as T
+    kkkkkk kkk  kkkkkkk y  ffff        yyy   y   kkkkk kk y
+}
+
+
+
+fun main(args: Array<String>) {
+kkk ffff       yyyyy yyyyyy
+    val text = "Hi $name, ${args.map { it.length + 1 }}\n\u0041 $1"
+    kkk        sssspppppsskk     lll      pppppp   n  kkkkkkkkkssss
+    val raw = """
+    kkk       sss
+        ${text.trim()} \n is no escape
+sssssssskk     llll  kssssssssssssssss
+    """.trimIndent()
+sssssss llllllllll
+    when (val x = args.size) {
+    kkkk  kkk          pppp
+        in 1..10 -> print('x')
+        kk n  nn    lllll sss
+        !is Int -> TODO()
+         kk yyy    llll
+        else -> throw IllegalStateException(raw)
+        kkkk    kkkkk yyyyyyyyyyyyyyyyyyyyy
+    }
+
+    val f = fun(x: Int): Int { return x }
+    kkk     kkk    yyy   yyy   kkkkkk
+}
+

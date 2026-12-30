@@ -1,0 +1,19 @@
+# The settings of a made-up service.
+title = "Example \"quoted\" \u00e9"
+[server]
+host = 'localhost'
+port = 8080
+ratio = -1.5e3
+enabled = true
+started = 1979-05-27T07:32:00Z
+"quoted key".inner = 0x1F
+site.name = """
+A multi-line
+string with \t an escape"""
+paths = [
+  "a/b",  # first
+  'c\d',
+]
+inline = { x = 1, y.z = inf }
+[[products]]
+name = "Hammer"

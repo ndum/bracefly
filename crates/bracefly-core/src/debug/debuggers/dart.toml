@@ -1,0 +1,12 @@
+# Dart, whose tools bring it along: https://dart.dev
+name = "Dart"
+languages = ["dart"]
+command = "dart debug_adapter"
+page = "https://dart.dev/get-dart"
+
+[launch]
+program = "{program}"
+args = "{arguments}"
+cwd = "{folder}"
+env = "{environment}"
+console = "terminal"

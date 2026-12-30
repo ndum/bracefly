@@ -1,0 +1,21 @@
+const LIMIT -> usize
+const NAMES -> &[&str]
+type Harbor<'a, T: Copy>
+field Harbor.name -> &'a str
+field Harbor.rows -> Vec<HashMap<String, T>>
+type Metres
+type Water
+static const Water.High -> Water
+static const Water.Low -> Water
+static const Water.None -> Water
+type Named -> Debug
+const Named.SIGN -> char
+type Own
+fn Named.name(&self) -> &str
+fn Named.show(&self)
+fn Harbor.new(name: &'a str) -> Self
+fn Harbor.tides(&mut self, days: usize, find: F) -> Result<Vec<Tide>, Error>
+more Harbor -> Named
+fn Harbor.name(&self) -> &str
+fn tide!
+type Rows -> Vec<Harbor<'static, u8>>

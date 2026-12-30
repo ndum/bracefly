@@ -1,0 +1,107 @@
+language: php
+<!DOCTYPE html>
+kkkkkkkkkkkkkkk
+<html lang="<?= $lang ?>">
+kkkkk pppp skkk ppppp kksk
+<head>
+kkkkkk
+<style>
+kkkkkkk
+p { color: <?= $color ?>; }
+m   ppppp  kkk pppppp kk
+</style>
+kkkkkkkk
+<?php
+kkkkk
+/**
+ccc
+ * A made-up page.
+cccccccccccccccccc
+ */
+ccc
+declare(strict_types=1);
+kkkkkkk              n
+
+
+namespace App\Shop;
+kkkkkkkkk
+
+
+use App\Models\{User, Item};
+kkk             yyyy  yyyy
+
+
+#[Route('/shop')]
+mmmmmmmmsssssssmm
+final class Page extends Base implements Shown
+kkkkk kkkkk yyyy kkkkkkk yyyy kkkkkkkkkk yyyyy
+{
+
+    const MAX_SIZE = 1_000;
+    kkkkk pppppppp   nnnnn
+    private ?string $name = null;
+    kkkkkkk  yyyyyy ppppp   kkkk
+
+
+    public function __construct(private readonly int $size = 10)
+    kkkkkk kkkkkkkk fffffffffff kkkkkkk kkkkkkkk yyy ppppp   nn
+    {
+
+        parent::__construct($size); // done ?>
+        kkkkkk  lllllllllll ppppp   cccccccckk
+<p>text</p>
+kkk    kkkk
+<?php
+kkkkk
+    }
+
+
+
+    public static function find(string $key): ?self
+    kkkkkk kkkkkk kkkkkkkk ffff yyyyyy pppp    kkkk
+    {
+
+        $path = 'it\'s \n' . "a\t{$this->items[$key]} $name ${key}\n";
+        ppppp   ssskksssss   sskkkkkkkk  ppppp pppp kspppppskk   kkks
+        $sql = <<<SQL
+        pppp   kkkkkk
+            SELECT * FROM {$table} WHERE id = $id
+sssssssssssssssssssssssssskppppppkssssssssssssppp
+            SQL;
+            kkk
+        $raw = <<<'EOT'
+        pppp   kkkkkkkk
+no $code here
+sssssssssssss
+EOT;
+kkk
+        foreach ($items as $index => $item) {
+        kkkkkkk  pppppp kk pppppp    ppppp
+            echo $item->name, $item->price(2.5), self::MAX_SIZE;
+            kkkk ppppp  pppp  ppppp  lllll nnn   kkkk  pppppppp
+        }
+
+        # A comment.
+        cccccccccccc
+        return $value ?? fn($x) => $x?->next instanceof static;
+        kkkkkk pppppp    kk pp     pp   pppp kkkkkkkkkk kkkkkk
+    }
+
+}
+
+?>
+kk
+</head>
+kkkkkkk
+<body>
+kkkkkk
+<?php if ($user): ?>
+kkkkk kk  ppppp   kk
+  <p class="<?php echo $class; ?>" onclick="go(1)">Hello <?= htmlspecialchars($user->name) ?>!</p>
+  kk ppppp skkkkk kkkk pppppp  kks ppppppp sll n sk      kkk llllllllllllllll ppppp  pppp  kk kkkk
+<?php endif ?>
+kkkkk kkkkk kk
+</body>
+kkkkkkk
+</html>
+kkkkkkk

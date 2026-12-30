@@ -1,0 +1,344 @@
+// The library of C++, besides that of C.
+module std
+  cout ostream
+  cerr ostream
+  clog ostream
+  cin istream
+  endl
+  string
+  string_view
+  vector
+  array
+  map
+  unordered_map
+  set
+  unordered_set
+  pair
+  tuple
+  optional
+  variant
+  span
+  deque
+  queue
+  stack
+  list
+  priority_queue
+  unique_ptr
+  shared_ptr
+  weak_ptr
+  function
+  thread
+  mutex
+  lock_guard
+  unique_lock
+  atomic
+  condition_variable
+  future
+  ifstream
+  ofstream
+  stringstream
+  exception
+  runtime_error
+  invalid_argument
+  out_of_range
+  size_t
+  make_unique(arguments...) unique_ptr<T>
+  make_shared(arguments...) shared_ptr<T>
+  make_pair(first, second) pair<T, U>
+  make_tuple(values...) tuple<T>
+  move(value)
+  forward(value)
+  swap(one, other)
+  get(tuple)
+  tie(values...) tuple<T>
+  to_string(value) string
+  stoi(text, position, base) int
+  stol(text, position, base) long
+  stod(text, position) double
+  getline(input, text, delimiter) istream
+  format(format, arguments...) string
+  print(format, arguments...)
+  println(format, arguments...)
+  sort(first, last, compare)
+  stable_sort(first, last, compare)
+  find(first, last, value)
+  find_if(first, last, test)
+  count(first, last, value) int
+  count_if(first, last, test) int
+  copy(first, last, to)
+  transform(first, last, to, change)
+  for_each(first, last, action)
+  any_of(first, last, test) bool
+  all_of(first, last, test) bool
+  none_of(first, last, test) bool
+  reverse(first, last)
+  unique(first, last)
+  remove_if(first, last, test)
+  binary_search(first, last, value) bool
+  lower_bound(first, last, value)
+  upper_bound(first, last, value)
+  min_element(first, last)
+  max_element(first, last)
+  accumulate(first, last, start)
+  iota(first, last, value)
+  fill(first, last, value)
+  min(one, other)
+  max(one, other)
+  clamp(value, least, most)
+  abs(value)
+  sqrt(value) double
+  pow(base, exponent) double
+  round(value) double
+  floor(value) double
+  ceil(value) double
+  begin(container)
+  end(container)
+  size(container) size_t
+  back_inserter(container)
+  distance(first, last)
+  next(iterator, count)
+  prev(iterator, count)
+  advance(iterator, count)
+  async(work, arguments...) future<T>
+  chrono
+  filesystem
+  ranges
+  this_thread
+type "": const char *
+type string
+  size() size_t
+  length() size_t
+  empty() bool
+  c_str() const char *
+  data() char *
+  at(position) char
+  front() char
+  back() char
+  push_back(character)
+  pop_back()
+  append(text) string
+  insert(position, text) string
+  erase(position, count) string
+  replace(position, count, text) string
+  substr(position, count) string
+  find(text, position) size_t
+  rfind(text, position) size_t
+  find_first_of(characters, position) size_t
+  find_last_of(characters, position) size_t
+  compare(text) int
+  starts_with(prefix) bool
+  ends_with(suffix) bool
+  contains(text) bool
+  clear()
+  resize(count, character)
+  reserve(count)
+  capacity() size_t
+  begin() iterator
+  end() iterator
+  npos size_t
+type string_view: string
+  remove_prefix(count)
+  remove_suffix(count)
+type vector<T>
+  push_back(value)
+  emplace_back(arguments...) T
+  pop_back()
+  size() size_t
+  empty() bool
+  at(position) T
+  front() T
+  back() T
+  data() T *
+  begin() iterator
+  end() iterator
+  rbegin() iterator
+  rend() iterator
+  insert(position, value) iterator
+  emplace(position, arguments...) iterator
+  erase(position) iterator
+  clear()
+  resize(count, value)
+  reserve(count)
+  capacity() size_t
+  shrink_to_fit()
+  assign(count, value)
+  swap(other)
+type array<T, N>
+  size() size_t
+  empty() bool
+  at(position) T
+  front() T
+  back() T
+  data() T *
+  fill(value)
+  begin() iterator
+  end() iterator
+type span<T>: array<T>
+  subspan(offset, count) span<T>
+  first(count) span<T>
+  last(count) span<T>
+type deque<T>: vector<T>
+  push_front(value)
+  emplace_front(arguments...) T
+  pop_front()
+type list<T>: deque<T>
+  sort()
+  remove(value)
+  unique()
+  splice(position, other)
+type map<K, V>
+  at(key) V
+  find(key) iterator
+  contains(key) bool
+  count(key) size_t
+  insert(value) pair<iterator, bool>
+  insert_or_assign(key, value) pair<iterator, bool>
+  emplace(arguments...) pair<iterator, bool>
+  try_emplace(key, arguments...) pair<iterator, bool>
+  erase(key) size_t
+  size() size_t
+  empty() bool
+  clear()
+  begin() iterator
+  end() iterator
+  lower_bound(key) iterator
+  upper_bound(key) iterator
+type unordered_map<K, V>: map<K, V>
+  reserve(count)
+type set<T>
+  find(key) iterator
+  contains(key) bool
+  count(key) size_t
+  insert(value) pair<iterator, bool>
+  emplace(arguments...) pair<iterator, bool>
+  erase(key) size_t
+  size() size_t
+  empty() bool
+  clear()
+  begin() iterator
+  end() iterator
+type unordered_set<T>: set<T>
+  reserve(count)
+type pair<T, U>
+  first T
+  second U
+type iterator
+  first
+  second
+type optional<T>: T
+  has_value() bool
+  value() T
+  value_or(other) T
+  reset()
+  emplace(arguments...) T
+type unique_ptr<T>: T
+  get() T *
+  release() T *
+  reset(pointer)
+type shared_ptr<T>: T
+  get() T *
+  reset(pointer)
+  use_count() long
+type weak_ptr<T>
+  lock() shared_ptr<T>
+  expired() bool
+type queue<T>
+  push(value)
+  emplace(arguments...)
+  pop()
+  front() T
+  back() T
+  size() size_t
+  empty() bool
+type stack<T>
+  push(value)
+  emplace(arguments...)
+  pop()
+  top() T
+  size() size_t
+  empty() bool
+type priority_queue<T>: stack<T>
+type ostream
+  write(text, count) ostream
+  put(character) ostream
+  flush() ostream
+  good() bool
+  fail() bool
+type istream
+  read(text, count) istream
+  get(character) istream
+  ignore(count, delimiter) istream
+  peek() int
+  good() bool
+  eof() bool
+  fail() bool
+  clear()
+type ifstream: istream
+  open(filename, mode)
+  is_open() bool
+  close()
+type ofstream: ostream
+  open(filename, mode)
+  is_open() bool
+  close()
+type stringstream: istream, ostream
+  str() string
+type thread
+  join()
+  detach()
+  joinable() bool
+  get_id()
+  hardware_concurrency() unsigned int
+type mutex
+  lock()
+  unlock()
+  try_lock() bool
+type atomic<T>
+  load() T
+  store(value)
+  exchange(value) T
+  fetch_add(value) T
+  fetch_sub(value) T
+  compare_exchange_strong(expected, desired) bool
+type exception
+  what() const char *
+type runtime_error: exception
+type invalid_argument: exception
+type out_of_range: exception
+type function
+type tuple<T>
+type future<T>
+  get() T
+  wait()
+  valid() bool
+module chrono
+  steady_clock
+  system_clock
+  high_resolution_clock
+  milliseconds
+  microseconds
+  nanoseconds
+  seconds
+  minutes
+  hours
+  duration
+  duration_cast(duration)
+module filesystem
+  path
+  exists(path) bool
+  is_directory(path) bool
+  is_regular_file(path) bool
+  create_directories(path) bool
+  remove(path) bool
+  remove_all(path) size_t
+  rename(from, to)
+  copy(from, to)
+  file_size(path) size_t
+  current_path() path
+  directory_iterator
+  recursive_directory_iterator
+module this_thread
+  sleep_for(duration)
+  sleep_until(time)
+  get_id()
+  yield()

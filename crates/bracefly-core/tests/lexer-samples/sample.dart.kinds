@@ -1,0 +1,87 @@
+language: dart
+import 'package:flutter/material.dart' show Widget;
+kkkkkk sssssssssssssssssssssssssssssss kkkk yyyyyy
+part of 'shop.dart';
+kkkk    sssssssssss
+
+
+/// A made-up widget.
+ccccccccccccccccccccc
+@immutable
+mmmmmmmmmm
+class ShopPage extends StatefulWidget with Mixin implements Shown {
+kkkkk yyyyyyyy kkkkkkk yyyyyyyyyyyyyy kkkk yyyyy kkkkkkkkkk yyyyy
+  const ShopPage({super.key, required this.title, this.size = 10});
+  kkkkk ffffffff  kkkkk ppp  kkkkkkkk kkkk ppppp  kkkk pppp   nn
+
+
+  final String title;
+  kkkkk yyyyyy
+  static const int maxSize = 0xFF;
+  kkkkkk kkkkk yyy           nnnn
+  late final Map<String, int> _items;
+  kkkk kkkkk yyy yyyyyy  yyy
+
+
+  factory ShopPage.fromJson(Map<String, dynamic> json) => ShopPage(title: json['title']);
+  kkkkkkk yyyyyyyy ffffffff yyy yyyyyy  yyyyyyy           yyyyyyyy             sssssss
+
+
+  int get total => _items.length;
+  yyy kkk                 pppppp
+  set total(int value) {}
+  kkk fffff yyy
+
+
+  @override
+  mmmmmmmmm
+  Widget build(BuildContext context) {
+  yyyyyy fffff yyyyyyyyyyyy
+    final names = items.map((item) => item.name).toList();
+    kkkkk               lll                pppp  llllll
+    return Text('Hi $title, ${names.join(", ")}\n', style: null);
+    kkkkkk yyyy ssssppppppsskk      llll ssss kkks         kkkk
+  }
+
+
+
+  Future<void> load() async {
+  yyyyyy kkkk  ffff   kkkkk
+    await for (final item in stream) {
+    kkkkk kkk  kkkkk      kk
+      yield item;
+      kkkkk
+    }
+
+    var raw = r'C:\new' "a\u{41}";
+    kkk       sssssssss sskkkkkks
+    var long = '''
+    kkk        sss
+      ${raw.length} $raw
+sssssskk    ppppppkspppp
+    ''';
+sssssss
+    items
+
+      ..add(1)
+        lll n
+      ..sort();
+        llll
+    if (x is! String && y != null) throw StateError('no');
+    kk    kk  yyyyyy         kkkk  kkkkk yyyyyyyyyy ssss
+  }
+
+}
+
+
+
+/* A block /* that nests. */ */
+ccccccccccccccccccccccccccccccc
+sealed class Shape {}
+kkkkkk kkkkk yyyyy
+enum Color { red, green }
+kkkk yyyyy
+typedef Handler = void Function(int);
+kkkkkkk yyyyyyy   kkkk yyyyyyyy yyy
+void main() => runApp(const ShopPage(title: 'a'));
+kkkk ffff      llllll kkkkk yyyyyyyy        sss

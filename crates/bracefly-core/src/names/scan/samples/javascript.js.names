@@ -1,0 +1,21 @@
+const LIMIT -> =3
+var old -> ={}
+fn draw(rows, { color = "navy" } = {}, ...rest)
+type Harbor -> Place
+static field Harbor.count -> =0
+field Harbor.rows -> =[]
+fn Harbor.constructor(name)
+fn Harbor.each()
+static fn Harbor.of(name)
+field Harbor.first
+fn Harbor.far(days)
+fn show(rows)
+fn other(a)
+var colors -> ={
+field colors.navy -> ="#001f3f"
+field colors.rows -> =rows
+fn colors.draw(row)
+field colors.mix -> =(one, other) => one
+field colors.deep -> ={
+fn find(name) -> =new Harbor(name)
+fn first(rows) -> =rows[0]

@@ -1,0 +1,103 @@
+language: csharp
+// A made-up file.
+cccccccccccccccccc
+#nullable enable
+mmmmmmmmm
+using System.Collections.Generic;
+kkkkk
+using static System.Math;
+kkkkk kkkkkk
+
+
+namespace Shop.App;
+kkkkkkkkk
+
+
+/// <summary>A point.</summary>
+ccccccccccccccccccccccccccccccc
+public record Point(int X, int Y);
+kkkkkk kkkkkk yyyyy yyy    yyy
+
+
+[Serializable, Obsolete("use \"Other\"")]
+mmmmmmmmmmmmmmmmmmmmmmmmssssskkssssskksmm
+public sealed partial class Store<T> : IStore where T : class, new()
+kkkkkk kkkkkk kkkkkkk kkkkk yyyyy y    yyyyyy kkkkk y   kkkkk  kkk
+{
+
+    private const int MaxSize = 1_000;
+    kkkkkkk kkkkk yyy           nnnnn
+    public string? Name { get; private set; } = "shop";
+    kkkkkk yyyyyy         kkk  kkkkkkk kkk      ssssss
+    public int Count => items.Count;
+    kkkkkk yyy                ppppp
+    private readonly Dictionary<string, T> items = [];
+    kkkkkkk kkkkkkkk yyyyyyyyyy yyyyyy  y
+
+
+    public Store(int size) => this.size = size;
+    kkkkkk fffff yyy          kkkk pppp
+
+
+    [HttpGet("items/{id}")]
+    mmmmmmmmmssssssssssssmm
+    public async Task<T?> FindAsync(string key, [FromBody] Item item)
+    kkkkkk kkkkk yyyy y   fffffffff yyyyyy                 yyyy
+    {
+
+        if (key is null) throw new ArgumentNullException(nameof(key));
+        kk      kk kkkk  kkkkk kkk yyyyyyyyyyyyyyyyyyyyy kkkkkk
+        await Task.Delay(100m);
+        kkkkk yyyy lllll nnnn
+        var path = @"C:\new\""folder""";
+        kkk        ssssssssssssssssssss
+        var text = $"{key,10}: {item.Price:N2} {{x}} {(a ? "b" : "c")}\n";
+        kkk        ssk    nnkssk     ppppp ppkskkskksk     sss   sss kkks
+        var both = $@"{path}\{key}";
+        kkk        sssk    ksk   ks
+        var raw = """
+        kkk       sss
+            { "a": "b" }
+ssssssssssssssssssssssss
+            """;
+sssssssssssssss
+        var json = $$"""{ "a": {{Name}} }""";
+        kkk        sssssssssssskk    kksssss
+        lock (items)
+        kkkk
+        {
+
+            items[key] = item?.Value ?? default;
+                               ppppp    kkkkkkk
+        }
+
+        var names = from x in items
+        kkk         kkkk   kk
+                    where x.Key.Length > 2
+                    kkkkk   ppp pppppp   n
+                    orderby x.Key descending
+                    kkkkkkk   ppp kkkkkkkkkk
+                    select x.Value;
+                    kkkkkk   ppppp
+        return names switch
+        kkkkkk       kkkkkk
+        {
+
+            { Length: > 1 } => 'x',
+                        n      sss
+            _ => MAX_VALUE,
+                 ppppppppp
+        };
+
+    }
+
+
+
+    #region Helpers
+    mmmmmmm
+    static int Add(int a, int b) => a + b;
+    kkkkkk yyy fff yyy    yyy
+    #endregion
+    mmmmmmmmmm
+}
+

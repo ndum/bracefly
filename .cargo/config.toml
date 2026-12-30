@@ -1,0 +1,11 @@
+# How the code for Windows is compiled. What only the finished program needs, the
+# linker gets from `crates/bracefly/build.rs`.
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    # The runtime of Visual C++ goes into the program, because VCRUNTIME140.dll is no
+    # part of Windows.
+    "-Ctarget-feature=+crt-static",
+    # Control Flow Guard: Windows ends the program when a call goes through a pointer
+    # that leads to no function.
+    "-Ccontrol-flow-guard",
+]

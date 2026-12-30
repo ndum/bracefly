@@ -1,0 +1,43 @@
+language: zig
+//! Tides of a harbor.
+cccccccccccccccccccccc
+const std = @import("std");
+kkkkk       lllllll sssss
+/// A harbor.
+ccccccccccccc
+pub const Harbor = struct {
+kkk kkkkk yyyyyy   kkkkkk
+    name: []const u8,
+            kkkkk yy
+    rows: std.ArrayList(Tide) = .empty,
+              yyyyyyyyy yyyy     ppppp
+    const Self = @This();
+    kkkkk yyyy   lllll
+    pub fn tides(self: *Self, comptime T: type, days: usize) !?[]T {
+    kkk kk fffff        yyyy  kkkkkkkk y  yyyy        yyyyy      y
+        const text =
+        kkkkk
+            \\A text "over"
+            sssssssssssssss
+            \\lines
+            sssssss
+        ;
+
+        var count: u32 = 0x1F; const letter: u8 = '\n';
+        kkk        yyy   nnnn  kkkkk         yy   skks
+        for (self.rows.items, 0..) |row, index| if (row.height > 3.5 and index != 0) continue;
+        kkk       pppp ppppp  n                 kk      pppppp   nnn kkk          n  kkkkkkkk
+        const kind = switch (days) { 0 => .low, 1...3 => .high, else => return error.TooLong };
+        kkkkk        kkkkkk          n     ppp  n   n     pppp  kkkk    kkkkkk kkkkk yyyyyyy
+        defer count += 1; errdefer unreachable;
+        kkkkk          n  kkkkkkkk kkkkkkkkkkk
+        return try self.find(T) orelse null catch |err| std.debug.print("no {s}\n", .{@errorName(err)});
+        kkkkkk kkk      llll y  kkkkkk kkkk kkkkk           ppppp lllll ssssssskks    llllllllll
+    }
+
+};
+
+const Water = enum(u8) { high, low = 2, _ };
+kkkkk yyyyy   kkkk yy                n
+test "tides" { try std.testing.expectEqual(@as(i32, 3), 3); }
+kkkk sssssss   kkk     ppppppp lllllllllll lll yyy  n   n

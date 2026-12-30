@@ -1,0 +1,67 @@
+<#
+.SYNOPSIS
+Builds Bracefly and makes its installer for Windows.
+
+.DESCRIPTION
+Needs what a build needs and the compiler of Inno Setup 7
+(https://jrsoftware.org/isdl.php). The installer goes to target\installer, and its
+checksum is shown at the end. Nothing is installed.
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File scripts\make-installer.ps1
+#>
+param(
+    # The compiler of Inno Setup, where it is not found by itself.
+    [string] $Compiler = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$target = Join-Path $root 'target'
+
+# Ends with a sentence and without the red lines of an error.
+function Exit-With([string] $Reason) {
+    Write-Host $Reason
+    exit 1
+}
+
+if (-not $Compiler) {
+    $places = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
+        (Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe')
+    )
+    $Compiler = $places | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
+if (-not $Compiler -or -not (Test-Path -LiteralPath $Compiler)) {
+    Exit-With 'Inno Setup 7 was not found. It is available at https://jrsoftware.org/isdl.php.'
+}
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    Exit-With 'cargo was not found. The README lists what is needed to build Bracefly.'
+}
+
+# In the folder of the repository rustup takes the version of Rust that
+# rust-toolchain.toml names, and cargo the options of .cargo\config.toml.
+Push-Location $root
+# cargo tells its progress on the stream for errors, which would stop the script
+# when somebody redirects that stream.
+$ErrorActionPreference = 'Continue'
+try {
+    cargo build --release --locked -p bracefly --target-dir $target
+    if ($LASTEXITCODE -ne 0) { Exit-With 'The build failed. No installer was made.' }
+}
+finally {
+    $ErrorActionPreference = 'Stop'
+    Pop-Location
+}
+
+$program = Join-Path $target 'release\bracefly.exe'
+$version = (Get-Item -LiteralPath $program).VersionInfo.ProductVersion
+$output = Join-Path $target 'installer'
+& $Compiler --quiet-progress "/DVersion=$version" "/DProgram=$program" "/DOutput=$output" `
+    (Join-Path $PSScriptRoot 'windows-installer.iss')
+if ($LASTEXITCODE -ne 0) { Exit-With 'Inno Setup reported an error. No installer was made.' }
+$setup = Join-Path $output "Bracefly-$version-x64-Setup.exe"
+$hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+Write-Host "Made $setup"
+Write-Host "SHA-256: $hash"

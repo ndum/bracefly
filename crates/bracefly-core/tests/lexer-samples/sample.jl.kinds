@@ -1,0 +1,53 @@
+language: julia
+# Tides of a harbor
+ccccccccccccccccccc
+module Tides
+kkkkkk yyyyy
+using LinearAlgebra: norm, dot as inner
+kkkkk yyyyyyyyyyyyy
+export Harbor, tides!
+kkkkkk yyyyyy
+"""A harbor `name`."""
+ssssssssssssssssssssss
+abstract type Place end
+kkkkkkkk kkkk yyyyy kkk
+mutable struct Harbor{T<:Real} <: Place
+kkkkkkk kkkkkk yyyyyy    yyyy     yyyyy
+    name::String
+          yyyyyy
+    rows::Vector{T}
+          yyyyyy
+end
+kkk
+#= A block #= nested =#
+ccccccccccccccccccccccc
+comment =#
+cccccccccc
+function tides!(h::Harbor, days::Int=3; deep=true, rest...)::Vector
+kkkkkkkk ffffff    yyyyyy        yyy n       kkkk            yyyyyy
+    text = "It's $(h.name) and $days \$no" * raw"\d $no" * 'a' * '\n'
+           sssssskk  ppppkssssspppppskksss   sssssssssss   sss   skks
+    for (i, row) in enumerate(h.rows)
+    kkk          kk lllllllll   pppp
+        row > 3.5e3 && i % 2 == 0 || continue
+              nnnnn        n    n    kkkkkkkk
+    end
+    kkk
+    A = h.rows' * B' .+ 0x1F; f(x) = x^2 + 1im
+          pppp          nnnn  f        n   nnn
+    if days == 1 return nothing elseif isa(days, Int) && days !== missing else error("no") end
+    kk         n kkkkkk kkkkkkk kkkkkk kkk       yyy              kkkkkkk kkkk lllll ssss  kkk
+    @time map(x -> x + 1, h.rows) |> sum
+    mmmmm lll          n    pppp
+    try run(`ls $days`) catch err; rethrow() finally end
+    kkk lll ssssppppps  kkkkk      lllllll   kkkkkkk kkk
+    [x for x in 1:n if x > 2], :symbol, 1:end
+       kkk   kk n   kk     n            n kkk
+end
+kkk
+square(x) = x * x
+ffffff
+macro tide(ex) quote $(esc(ex)) end end
+kkkkk ffff     kkkkk   lll      kkk kkk
+end
+kkk

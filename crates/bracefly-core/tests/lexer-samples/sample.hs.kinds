@@ -1,0 +1,41 @@
+language: haskell
+{-# LANGUAGE OverloadedStrings #-}
+cccccccccccccccccccccccccccccccccc
+-- | Tides of a harbor
+cccccccccccccccccccccc
+module Tides.Harbor (Harbor(..), tides, foldl') where
+kkkkkk yyyyy yyyyyy  yyyyyy                     kkkkk
+import qualified Data.Map.Strict as M
+kkkkkk kkkkkkkkk yyyy yyy yyyyyy kk y
+import Data.List (sortBy, (\\))
+kkkkkk yyyy yyyy
+{- A block {- nested -}
+ccccccccccccccccccccccc
+   comment -}
+ccccccccccccc
+data Harbor a = Harbor { name :: String, rows' :: [a] } | None deriving (Show, Eq)
+kkkk yyyyyy     yyyyyy           yyyyyy                   yyyy kkkkkkkk  yyyy  yy
+newtype Metres = Metres Double
+kkkkkkk yyyyyy   yyyyyy yyyyyy
+class Named t where nameOf :: t -> String
+kkkkk yyyyy   kkkkk                yyyyyy
+tides :: (Ord a, Num a) => Int -> Harbor a -> Maybe [a]
+fffff     yyy    yyy       yyy    yyyyyy      yyyyy
+tides days Harbor{..} | days > 3 = Just (take days rows') | otherwise = Nothing
+lllll      yyyyyy              n   yyyy  llll                           yyyyyyy
+tides _ None = error "It's \"no\"\n"
+lllll   yyyy   lllll sssssskksskkkks
+main :: IO ()
+ffff    yy
+main = do
+       kk
+  let xs = [x * 2 | x <- [1 .. 10], odd x]; letter = 'a'; quote' = '\''
+  kkk           n         n    nn   lll              sss           skks
+  mapM_ (\x -> putStrLn $ show x ++ "!") xs >>= \_ -> return ()
+  lllll        llllllll   llll      sss               llllll
+  case xs of { [] -> pure (); (y:_) | y >= 0x1F -> print 3.5e3 }
+  kkkk    kk         llll                  nnnn    lllll nnnnn
+  where go acc = if acc == 0 then id else flip const
+  kkkkk ll       kk        n kkkk    kkkk llll
+instance Functor Harbor where fmap f h = h { rows' = map f (rows' h) }
+kkkkkkkk yyyyyyy yyyyyy kkkkk llll                   lll

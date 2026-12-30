@@ -1,0 +1,49 @@
+# The workspace of Bracefly.
+#
+# Four crates: a core without system calls, one crate per system and the program that
+# joins them. Rust and every dependency have their newest stable release, pinned and moved
+# to each newer one. Outside code is limited to the bindings to the systems.
+
+[workspace]
+members = [
+    "crates/bracefly-core",
+    "crates/bracefly-windows",
+    "crates/bracefly-macos",
+    "crates/bracefly",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.9.0"
+edition = "2024"
+rust-version = "1.101.0"
+publish = false
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+# A number that can lose something on its way to another type says why it does not.
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_precision_loss = "warn"
+cast_sign_loss = "warn"
+# Copies that nobody needs, and those of a shared value that look like one of it.
+assigning_clones = "warn"
+clone_on_ref_ptr = "warn"
+dbg_macro = "warn"
+redundant_closure_for_method_calls = "warn"
+semicolon_if_nothing_returned = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unused_self = "warn"
+use_self = "warn"
+zero_sized_map_values = "warn"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+# Keeps the folders of the machine that built it out of the program.
+trim-paths = "object"

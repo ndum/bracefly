@@ -1,0 +1,7 @@
+type Harbor -> Place
+field Harbor.name -> String
+shut field Harbor.rows -> List<Tide>
+field Harbor.depth -> =3
+static fn Harbor.of(String name) -> Harbor
+fn Harbor.tides(int days = 3) -> List<Tide>
+fn draw(rows, color)

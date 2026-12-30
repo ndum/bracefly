@@ -1,0 +1,93 @@
+language: powershell
+<#
+cc
+.SYNOPSIS
+ccccccccc
+A made-up script.
+ccccccccccccccccc
+#>
+cc
+[CmdletBinding(SupportsShouldProcess = $true)]
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+param(
+kkkkk
+    [Parameter(Mandatory, Position = 0)]
+    mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+    [string]$Name = "shop",
+     yyyyyy ppppp   ssssss
+    [ValidateSet('a', "b")][int[]]$Sizes = @(1, 2.5)
+    mmmmmmmmmmmmmsssmmsssmm yyy   pppppp     n  nnn
+)
+
+
+
+$ErrorActionPreference = 'Stop'
+pppppppppppppppppppppp   ssssss
+$script:Count = 0x1F
+ppppppppppppp   nnnn
+$options = @{
+pppppppp
+    Path = "C:\new\$Name\${env:TEMP}`n"
+    pppp   sssssssspppppspppppppppppkks
+    'Key' = $null; Size = 10MB
+    sssss   kkkkk  pppp   nnnn
+}
+
+
+
+# Finds an item.
+cccccccccccccccc
+function Get-Item2 {
+kkkkkkkk fffffffff
+    Param($Key, [switch]$Force)
+    kkkkk pppp   yyyyyy pppppp
+    Begin { $total = 0 }
+    kkkkk   pppppp   n
+    Process {
+    kkkkkkk
+        foreach ($item in $items) {
+        kkkkkkk  ppppp kk pppppp
+            if ($item.Name -eq $Key -and -not $Force) {
+            kk  ppppp pppp kkk pppp kkkk kkkk pppppp
+                Write-Host "Hi $($item.Name.ToUpper()), it''s ""x"""
+                llllllllll sssskkppppp pppp lllllll  kssssssssssssss
+                return $item.Price
+                kkkkkk ppppp ppppp
+            } elseif ($_ -cmatch '^a''b$') { continue }
+              kkkkkk  pp kkkkkkk ssssssss    kkkkkkkk
+        }
+
+    }
+
+}
+
+
+
+Get-ChildItem -Path $PSHOME -Recurse -Filter *.ps1 |
+lllllllllllll       ppppppp
+    Where-Object { $_.Length -gt 1KB } |
+    llllllllllll   pp pppppp kkk nnn
+    ForEach-Object { [System.IO.Path]::GetFileName($_.FullName) } > out.txt
+    llllllllllllll    yyyyyyyyyyyyyy   lllllllllll pp pppppppp
+
+
+& .\build.ps1 @options -Verbose
+              pppppppp
+$text = @"
+ppppp   ss
+one $Name "two"
+sssspppppssssss
+"@
+ss
+$raw = @'
+pppp   ss
+no $code here
+sssssssssssss
+'@
+ss
+try { throw 'no' } catch [Exception] { $PSItem } finally { }
+kkk   kkkkk ssss   kkkkk  yyyyyyyyy    ppppppp   kkkkkkk
+switch ($x) { 1 { 'one' } default { $true } }
+kkkkkk  pp    n   sssss   kkkkkkk   kkkkk
+class Point { [int]$X = 0; hidden [string] Name() { return $this.X } }
+kkkkk yyyyy    yyy pp   n  kkkkkk  yyyyyy  llll     kkkkkk ppppp p

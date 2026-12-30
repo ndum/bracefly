@@ -1,0 +1,20 @@
+/* A made-up style sheet,
+   with a comment over two lines. */
+@import url("theme.css") screen;
+:root {
+  --accent: #3574f0;
+}
+body, h1 > .title, #main:hover::before {
+  margin: 0 auto;
+  font: 12px/1.5 "Helvetica Neue", sans-serif;
+  color: var(--accent) !important;
+  background: url(images/back.png) no-repeat;
+  transition:
+    opacity 0.5s,
+    transform -2.5e1ms;
+  &:focus { outline: none; }
+}
+@media (max-width: 600px) {
+  a[href^="https"] { width: 50%; }
+}
+@keyframes fade { 0% { opacity: 0 } 100% { opacity: 1 } }

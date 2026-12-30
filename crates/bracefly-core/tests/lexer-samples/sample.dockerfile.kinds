@@ -1,0 +1,51 @@
+language: dockerfile
+# syntax=docker/dockerfile:1
+cccccccccccccccccccccccccccc
+ARG VERSION=20
+kkk ppppppp
+FROM --platform=linux/amd64 node:${VERSION}-alpine AS build
+kkkk pppppppppp                  pppppppppp        kk
+
+
+ENV NODE_ENV=production \
+kkk pppppppp
+    PATH="/app/bin:$PATH" # no comment
+    pppp ssssssssssppppps
+ENV LEGACY some value
+kkk pppppp
+LABEL org.opencontainers.image.title="shop \"x\"" version='1.0'
+kkkkk pppppppppppppppppppppppppppppp sssssskkskks ppppppp sssss
+WORKDIR /app
+kkkkkkk
+COPY --from=base --chown=node:node package*.json ./
+kkkk pppppp      ppppppp
+RUN --mount=type=cache,target=/root/.npm \
+kkk ppppppp
+    npm ci && \
+    lll
+    # A comment inside.
+    ccccccccccccccccccc
+    if [ -f "$FILE" ]; then echo "yes"; fi
+            sppppps    kkkk llll sssss  kk
+RUN ["npm", "run", "build"]
+kkk  sssss  sssss  sssssss
+RUN <<EOT
+kkk kkkkk
+#!/bin/sh
+sssssssss
+echo "hi"
+sssssssss
+EOT
+kkk
+EXPOSE 8080/tcp 443
+kkkkkk nnnn     nnn
+HEALTHCHECK --interval=30s CMD curl -f http://localhost/ || exit 1
+kkkkkkkkkkk pppppppppp     kkk llll                         kkkk n
+onbuild run make
+kkkkkkk kkk llll
+USER $USER
+kkkk ppppp
+CMD ["node", "server.js"]
+kkk  ssssss  sssssssssss
+ENTRYPOINT exec node server.js
+kkkkkkkkkk llll

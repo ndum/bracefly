@@ -1,0 +1,20 @@
+[package]
+name = "bracefly"
+description = "Bracefly, a minimal code editor for macOS and Windows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The core, and the layer of the system that the program is built for.
+[dependencies]
+bracefly-core = { path = "../bracefly-core" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+bracefly-windows = { path = "../bracefly-windows" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+bracefly-macos = { path = "../bracefly-macos" }
+
+[lints]
+workspace = true

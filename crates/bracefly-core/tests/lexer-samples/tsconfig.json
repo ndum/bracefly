@@ -1,0 +1,10 @@
+{
+  // A comment
+  "compilerOptions": {
+    /* Another
+       one */
+    "target": "ES2024", "strict": true,
+    "paths": { "@/*": ["./src/*"], },
+  },
+  "include": ["src", "http://example.org"],
+}

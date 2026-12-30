@@ -1,0 +1,14 @@
+const LIMIT
+field Tide.height -> double
+field Tide.hours -> int
+type Tide
+type Kind
+const KindHigh -> Kind
+const KindLow -> Kind
+type Named -> NSObject
+field Named.name -> NSString *
+type Harbor -> Place, Named
+field Harbor.rows -> NSArray<Tide *> *
+field Harbor.days -> NSInteger
+shut field Harbor._count -> NSInteger
+fn find(const char *name, int from) -> int

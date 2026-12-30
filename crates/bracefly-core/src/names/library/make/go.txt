@@ -1,0 +1,28 @@
+# The packages whose names the list of Go has, and the types whose functions it has.
+fmt Stringer
+strings Builder Reader Replacer
+strconv
+os File
+errors
+time Time Duration Timer Ticker
+sort
+slices
+maps
+math
+math/rand
+bufio Scanner Reader Writer
+bytes Buffer
+io Reader Writer
+path/filepath
+regexp Regexp
+encoding/json Decoder Encoder
+net/http Client Request Response ResponseWriter Header Server ServeMux Cookie
+net/url URL Values
+sync Mutex RWMutex WaitGroup Once Map Pool
+sync/atomic Int64 Bool
+context Context
+log Logger
+flag
+unicode
+os/exec Cmd
+testing T B

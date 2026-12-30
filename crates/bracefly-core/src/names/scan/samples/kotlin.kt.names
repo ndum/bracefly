@@ -1,0 +1,19 @@
+const LIMIT -> =3
+type Rows -> List<Tide>
+field Tide.height -> Double
+field Tide.hour -> Int
+type Tide -> Water, Named
+type Named
+field Named.name -> String
+shut field Harbor.rows -> Map<String, T>
+type Harbor<T> -> Place
+field Harbor.log -> Logger
+field Harbor.first -> Tide?
+fn Harbor.tides(days: Int = 3, find: (K) -> Boolean) -> List<Tide>
+static fn Harbor.of(name: String) -> =Harbor<Int>(mapOf())
+fn String.shout(times: Int = 1) -> String
+type Water
+static const Water.HIGH -> Water
+static const Water.LOW -> Water
+type Home
+field Home.name -> ="a"

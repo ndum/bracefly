@@ -1,0 +1,59 @@
+language: sql
+-- A made-up file.
+cccccccccccccccccc
+CREATE TABLE IF NOT EXISTS shop.items (
+kkkkkk kkkkk kk kkk kkkkkk
+    id BIGINT PRIMARY KEY,
+       yyyyyy kkkkkkk kkk
+    "order" INT NOT NULL DEFAULT 0,
+            yyy kkk kkkk kkkkkkk n
+    `name` VARCHAR(100) UNIQUE,
+           yyyyyyy nnn  kkkkkk
+    price DECIMAL(10, 2) CHECK (price > 0.5),
+          yyyyyyy nn  n  kkkkk          nnn
+    created TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            yyyyyyyyy kkkkkkk kkkkkkkkkkkkkkkkk
+);
+
+
+
+/* A block
+cccccccccc
+   comment. */
+cccccccccccccc
+select i.name, count(*) as total, N'it''s'
+kkkkkk         lllll    kk        ssssssss
+from items i
+kkkk
+left join orders o on o.item_id = i.id
+kkkk kkkk          kk
+where i.price between 1 and 1e3
+kkkkk         kkkkkkk n kkk nnn
+  and i.name like '%a\b%' and i.id = @id or i.id = :id or i.id = $1
+  kkk        kkkk sssssss kkk        ppp kk        ppp kk        pp
+group by i.name
+kkkkk kk
+having count(*) > 10
+kkkkkk lllll      nn
+order by total desc
+kkkkk kk       kkkk
+limit 10;
+kkkkk nn
+
+
+INSERT INTO items (id, name) VALUES (1, 'one
+kkkkkk kkkk                  kkkkkk  n  ssss
+two');
+ssss
+
+
+CREATE OR REPLACE FUNCTION shop.total(item_id int) RETURNS numeric AS $$
+kkkkkk kk kkkkkkk kkkkkkkk      fffff         yyy  kkkkkkk yyyyyyy kk
+BEGIN
+kkkkk
+    RETURN (SELECT sum(price)::numeric FROM items WHERE id = item_id);
+    kkkkkk  kkkkkk lll         yyyyyyy kkkk       kkkkk
+END;
+kkk
+$$ LANGUAGE plpgsql;
+   kkkkkkkk

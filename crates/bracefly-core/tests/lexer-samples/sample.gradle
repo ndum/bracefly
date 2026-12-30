@@ -1,0 +1,40 @@
+// A made-up build.
+plugins {
+    id 'java'
+    id "org.springframework.boot" version "3.2.0"
+}
+
+ext.versions = [junit: '5.10', kotlin: "$kotlinVersion"]
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation project(':core')
+    implementation "com.example:lib:${versions.junit}"
+    testImplementation platform('org.junit:junit-bom:5.10')
+}
+
+@CompileStatic
+class Greeter {
+    private final String name = 'x'
+    static final int MAX_SIZE = 1_000
+
+    String greet(Map<String, Integer> map) {
+        def text = map.collect { key, value -> "${key}=${value + 1}" }.join('\n')
+        if (text ==~ /\d+\/a/ && text.length() / 2 > 1) {
+            return """one
+two $name"""
+        }
+        switch (text) {
+            case 'a': break
+            default: return null
+        }
+    }
+}
+
+def shout(value) { value.toUpperCase() }
+
+tasks.register('hello', Copy) {
+    from 'src'
+    doLast { println "Hello ${project.name}" }
+}

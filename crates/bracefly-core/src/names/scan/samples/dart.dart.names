@@ -1,0 +1,17 @@
+const limit -> =3
+type Rows -> List<Tide>
+type Harbor<T> -> Place, Named, Other
+field Harbor.name -> String
+static field Harbor.count -> int
+shut field Harbor._rows -> Map<String, List<T>>
+field Harbor.first -> Tide
+fn Harbor.Harbor(this.name, {required int days, String? pier}) -> Harbor
+static fn Harbor.of(String name) -> Harbor
+static fn Harbor.none() -> Harbor
+field Harbor.depth -> int
+fn Harbor.tides(int days, [bool deep = false]) -> Future<List<Tide>>
+type Water
+static const Water.high -> Water
+static const Water.low -> Water
+fn String.shout() -> String
+fn main(List<String> arguments)

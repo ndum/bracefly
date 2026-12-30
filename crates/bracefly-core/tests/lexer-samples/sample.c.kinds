@@ -1,0 +1,89 @@
+language: c
+/* A made-up file. */
+ccccccccccccccccccccc
+#include <stdio.h>
+mmmmmmmm sssssssss
+#include "shop.h"
+mmmmmmmm ssssssss
+#define MAX_SIZE 100
+mmmmmmm pppppppp nnn
+#define SQUARE(x) ((x) * (x)) \
+mmmmmmm ffffff
+    + 1
+      n
+#if defined(DEBUG) && MAX_SIZE > 10
+mmm         ppppp     pppppppp   nn
+#  pragma once
+mmmmmmmmm
+#endif
+mmmmmm
+
+
+typedef struct item {
+kkkkkkk kkkkkk yyyy
+    const char *name;
+    kkkkk yyyy
+    unsigned int count : 4;
+    yyyyyyyy yyy         n
+    struct item *next;
+    kkkkkk yyyy
+} item_t;
+  yyyyyy
+
+
+enum color { RED, GREEN = 2 };
+kkkk yyyyy   ppp  ppppp   n
+
+
+static int (*handler)(int) = NULL;
+kkkkkk yyy            yyy    pppp
+
+
+static inline struct item *item_new(const char *name)
+kkkkkk kkkkkk kkkkkk yyyy  ffffffff kkkkk yyyy
+{
+
+    struct item *item = malloc(sizeof(*item));
+    kkkkkk yyyy         llllll kkkkkk
+    item->name = name;
+          pppp
+    item->next->count = 0xFFu;
+          pppp  ppppp   nnnnn
+    return item;
+    kkkkkk
+}
+
+
+
+int
+yyy
+main(int argc, char **argv)
+ffff yyy       yyyy
+{
+
+    char c = '\n', quote = '\'';
+    yyyy     skks          skks
+    double d = 1.5e-3;
+    yyyyyy     nnnnnn
+    for (size_t i = 0; i < argc; i++) {
+    kkk  yyyyyy     n
+        printf("%s\t\"%d\"\x41\101\n", argv[i], SQUARE(2));
+        llllll ssskkkksskkkkkkkkkkkks           llllll n
+    }
+
+    if (handler != NULL)
+    kk             pppp
+        handler(1);
+        lllllll n
+    puts("one \
+    llll sssssk
+two");
+ssss
+    goto end; // done
+    kkkk      ccccccc
+end:
+
+    return 0;
+    kkkkkk n
+}
+

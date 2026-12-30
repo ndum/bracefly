@@ -1,0 +1,125 @@
+language: ruby
+#!/usr/bin/env ruby
+ccccccccccccccccccc
+# frozen_string_literal: true
+ccccccccccccccccccccccccccccc
+
+
+require "json"
+kkkkkkk ssssss
+
+
+=begin
+cccccc
+A block comment.
+cccccccccccccccc
+=end
+cccc
+module Shop
+kkkkkk yyyy
+  class Item < Base
+  kkkkk yyyy   yyyy
+    include Comparable
+    kkkkkkk yyyyyyyyyy
+    attr_reader :name, :price
+    kkkkkkkkkkk sssss  ssssss
+
+
+    MAX_SIZE = 1_000
+    pppppppp   nnnnn
+    @@count = 0
+    ppppppp   n
+
+
+    def initialize(name:, price: 0.5, **options)
+    kkk ffffffffff pppp   ppppp  nnn
+      @name = name
+      ppppp
+      @options = { "a" => 1, b: :two, "c": nil }
+      pppppppp     sss    n  p  ssss  sss  kkk
+    end
+    kkk
+
+
+    def self.find(key)
+    kkk kkkk ffff
+      items.find { |item| item.name == key } || raise(ArgumentError, "no #{key.inspect}\n")
+            llll               llll             kkkkk yyyyyyyyyyyyy  sssskk    lllllllkkks
+    end
+    kkk
+
+
+    def empty? = @items.empty?
+    kkk ffffff   pppppp llllll
+
+
+    def name=(value)
+    kkk fffff
+      @name = value.strip.gsub(/\s+\/#{x}/i, ' ') unless value =~ /^a$/
+      ppppp         lllll llll skkskkssssss  sss  kkkkkk          sssss
+    end
+    kkk
+
+
+    def <=>(other)
+    kkk
+      total = price / 2 / other.price
+                      n         lllll
+      $stdout.puts total if ENV["DEBUG"]
+      ppppppp llll       kk ppp sssssss
+    end
+    kkk
+  end
+  kkk
+end
+kkk
+
+
+words = %w[one two] + %i(a b)
+        sssssssssss   sssssss
+sql = <<~SQL.strip
+      kkkkkk lllll
+  SELECT * FROM items WHERE id = #{id}
+ssssssssssssssssssssssssssssssssskk  k
+SQL
+kkk
+raw = <<-'EOT'
+      kkkkkkkk
+  no #{code} here
+sssssssssssssssss
+  EOT
+  kkk
+puts 'it\'s \n', `ls #{dir}`, ?a
+llll ssskksssss  sssskk   ks
+list << item
+
+case value
+kkkk
+when 1..10 then puts "small"
+kkkk n  nn kkkk llll sssssss
+when String, :symbol
+kkkk yyyyyy  sssssss
+  yield value if block_given?
+  kkkkk       kk
+else
+kkkk
+  begin
+  kkkkk
+    retry
+    kkkkk
+  rescue Foo::Error => e
+  kkkkkk yyy  yyyyy
+    warn e.message
+    llll   lllllll
+  ensure
+  kkkkkk
+    done
+
+  end
+  kkk
+end
+kkk
+__END__
+kkkkkkk
+data def end
+cccccccccccc

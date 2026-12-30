@@ -1,0 +1,19 @@
+language: kotlin
+class Harbor {
+kkkkk yyyyyy
+    var depth: Int = 0
+    kkk        yyy   n
+        get() = field + 1
+        kkk             n
+        set(value) {
+        kkk
+            field = value
+
+        }
+
+    val isDeep get() = depth > 3
+    kkk        kkk             n
+    fun run() { get("a"); set(3) }
+    kkk fff     lll sss   lll n
+}
+

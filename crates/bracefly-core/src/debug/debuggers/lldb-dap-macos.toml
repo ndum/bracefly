@@ -1,0 +1,17 @@
+# C, C++, Rust and Swift: https://lldb.llvm.org/use/lldbdap.html
+# macOS has it among the tools for the command line; only that one may look
+# into other programs. It hands on itself what the program says: to run that in
+# a terminal it would have to look into itself, which macOS does not allow.
+name = "lldb-dap"
+languages = ["c", "cpp", "rust", "swift"]
+system = "macos"
+command = "xcrun lldb-dap"
+install = "xcode-select --install"
+
+[launch]
+# What a structure holds, in the place of where it lies.
+enableAutoVariableSummaries = true
+program = "{program}"
+args = "{arguments}"
+cwd = "{folder}"
+env = "{variables}"

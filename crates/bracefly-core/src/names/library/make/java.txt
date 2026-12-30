@@ -1,0 +1,90 @@
+# What the list of Java has. The compiler knows what each of them takes and gives.
+String length charAt substring indexOf lastIndexOf contains startsWith endsWith equals equalsIgnoreCase isEmpty isBlank trim strip split replace replaceAll toLowerCase toUpperCase toCharArray chars join format formatted valueOf compareTo repeat lines matches concat
+StringBuilder append insert delete deleteCharAt reverse toString length charAt setCharAt setLength indexOf replace
+Object equals hashCode toString getClass
+Integer parseInt valueOf toString compare intValue toBinaryString toHexString MAX_VALUE MIN_VALUE
+Long parseLong valueOf toString compare longValue MAX_VALUE MIN_VALUE
+Double parseDouble valueOf toString compare doubleValue isNaN MAX_VALUE
+Boolean parseBoolean valueOf toString
+Character isDigit isLetter isLetterOrDigit isWhitespace isUpperCase isLowerCase toUpperCase toLowerCase getNumericValue
+Math abs max min pow sqrt cbrt round floor ceil random sin cos tan atan2 hypot log log10 exp signum floorMod floorDiv clamp toRadians toDegrees PI E
+System out err in currentTimeMillis nanoTime exit getProperty getenv lineSeparator arraycopy
+java.io.PrintStream println print printf format flush
+Exception getMessage printStackTrace getCause getStackTrace addSuppressed
+Throwable getMessage printStackTrace getCause getStackTrace
+RuntimeException getMessage
+IllegalArgumentException getMessage
+IllegalStateException getMessage
+NullPointerException getMessage
+UnsupportedOperationException getMessage
+java.io.IOException getMessage
+Thread start run sleep join interrupt isInterrupted isAlive currentThread getName setName setDaemon ofVirtual startVirtualThread
+Runnable run
+Iterable iterator forEach
+java.util.Iterator hasNext next remove
+java.util.Collection add addAll remove removeIf contains containsAll size isEmpty clear stream toArray
+java.util.SequencedCollection getFirst getLast addFirst addLast removeFirst removeLast reversed
+java.util.SequencedMap firstEntry lastEntry reversed
+java.util.SequencedSet reversed
+java.util.List get set add addAll remove indexOf lastIndexOf sort subList replaceAll getFirst getLast removeFirst removeLast reversed of copyOf
+java.util.ArrayList ensureCapacity trimToSize
+java.util.LinkedList addFirst addLast peek poll push pop
+java.util.Set of copyOf
+java.util.HashSet
+java.util.LinkedHashSet
+java.util.TreeSet first last floor ceiling higher lower
+java.util.Map get put containsKey containsValue remove size isEmpty clear keySet values entrySet getOrDefault putIfAbsent computeIfAbsent computeIfPresent compute merge forEach putAll of entry copyOf
+java.util.HashMap
+java.util.LinkedHashMap
+java.util.TreeMap firstKey lastKey floorKey ceilingKey headMap tailMap
+java.util.Map$Entry getKey getValue setValue comparingByKey comparingByValue
+java.util.Queue offer poll peek
+java.util.Deque addFirst addLast pollFirst pollLast peekFirst peekLast push pop
+java.util.ArrayDeque
+java.util.PriorityQueue
+java.util.Optional of ofNullable empty isPresent isEmpty get orElse orElseGet orElseThrow ifPresent ifPresentOrElse map flatMap filter stream
+java.util.Arrays asList sort stream fill copyOf copyOfRange toString deepToString equals binarySearch
+java.util.Collections sort reverse shuffle max min unmodifiableList unmodifiableMap emptyList emptyMap singletonList nCopies frequency
+java.util.Objects equals hash hashCode requireNonNull requireNonNullElse isNull nonNull toString
+java.util.Comparator comparing comparingInt thenComparing reversed naturalOrder reverseOrder compare
+java.util.Scanner nextLine nextInt nextDouble next hasNext hasNextLine hasNextInt close
+java.util.Random nextInt nextDouble nextBoolean nextLong ints
+java.util.UUID randomUUID fromString toString
+java.util.stream.Stream filter map mapToInt mapToDouble flatMap collect toList forEach reduce count distinct sorted limit skip anyMatch allMatch noneMatch findFirst findAny min max peek of iterate generate concat takeWhile dropWhile
+java.util.stream.IntStream range rangeClosed of sum average min max map mapToObj boxed filter forEach toArray
+java.util.stream.DoubleStream sum average min max map filter boxed toArray
+java.util.stream.Collectors toList toSet toMap groupingBy partitioningBy joining counting mapping summingInt averagingDouble
+java.util.function.Function apply andThen compose identity
+java.util.function.Predicate test and or negate not
+java.util.function.Supplier get
+java.util.function.Consumer accept andThen
+java.util.function.BiFunction apply
+java.util.concurrent.ExecutorService submit execute invokeAll shutdown awaitTermination close
+java.util.concurrent.Executors newFixedThreadPool newCachedThreadPool newSingleThreadExecutor newScheduledThreadPool newVirtualThreadPerTaskExecutor
+java.util.concurrent.CompletableFuture supplyAsync runAsync thenApply thenAccept thenCompose thenCombine exceptionally join get complete allOf anyOf
+java.util.concurrent.Future get isDone cancel
+java.util.concurrent.TimeUnit SECONDS MILLISECONDS MINUTES HOURS DAYS sleep
+java.util.concurrent.ConcurrentHashMap
+java.util.concurrent.atomic.AtomicInteger get set incrementAndGet getAndIncrement decrementAndGet addAndGet compareAndSet
+java.util.regex.Pattern compile matcher matches quote split CASE_INSENSITIVE MULTILINE
+java.util.regex.Matcher find matches group groupCount start end replaceAll results
+java.nio.file.Files readString writeString readAllLines readAllBytes write lines exists isDirectory isRegularFile createDirectories createTempFile delete deleteIfExists copy move list walk size newBufferedReader newBufferedWriter
+java.nio.file.Path of resolve getFileName getParent toAbsolutePath normalize relativize startsWith endsWith toFile toString
+java.nio.file.Paths get
+java.io.File exists isFile isDirectory getName getPath getParentFile getAbsolutePath listFiles mkdirs delete length toPath
+java.io.BufferedReader readLine lines read close
+java.io.BufferedWriter write newLine flush close
+java.io.InputStream read readAllBytes close transferTo
+java.io.OutputStream write flush close
+java.time.LocalDate now of parse plusDays plusMonths plusYears minusDays getYear getMonth getMonthValue getDayOfMonth getDayOfWeek isBefore isAfter isEqual format atStartOfDay until
+java.time.LocalTime now of parse plusHours plusMinutes getHour getMinute getSecond isBefore isAfter format
+java.time.LocalDateTime now of parse plusDays plusHours plusMinutes minusDays toLocalDate toLocalTime getYear getHour getMinute isBefore isAfter format atZone
+java.time.Instant now ofEpochMilli toEpochMilli getEpochSecond plus minus isBefore isAfter
+java.time.Duration ofSeconds ofMillis ofMinutes ofHours ofDays between toMillis toSeconds toMinutes toHours plus minus
+java.time.format.DateTimeFormatter ofPattern format parse ISO_LOCAL_DATE ISO_DATE_TIME
+java.math.BigDecimal valueOf add subtract multiply divide setScale compareTo negate toString doubleValue ZERO ONE
+java.math.BigInteger valueOf add subtract multiply divide mod pow gcd compareTo isProbablePrime ZERO ONE
+java.net.URI create getHost getPath getScheme toURL
+java.net.http.HttpClient newHttpClient newBuilder send sendAsync
+java.net.http.HttpRequest newBuilder
+java.net.http.HttpResponse body statusCode headers

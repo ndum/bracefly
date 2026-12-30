@@ -1,0 +1,13 @@
+const LIMIT
+type metres -> unsigned int
+type tide
+field tide.height -> double
+field tide.depth -> double
+field tide.next -> struct tide *
+type Tide -> tide
+type water
+const HIGH -> water
+const LOW -> water
+var count -> int
+fn draw(const Tide *rows, size_t count) -> int
+fn find(const char *name) -> Tide *

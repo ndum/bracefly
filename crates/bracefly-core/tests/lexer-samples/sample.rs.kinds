@@ -1,0 +1,101 @@
+language: rust
+//! A made-up module.
+ccccccccccccccccccccc
+#![allow(dead_code)]
+mmmmmmmmmmmmmmmmmmmm
+
+
+use std::collections::HashMap;
+kkk                   yyyyyyy
+
+
+/// The largest size.
+ccccccccccccccccccccc
+pub const MAX_SIZE: usize = 1_024;
+kkk kkkkk pppppppp  yyyyy   nnnnn
+
+
+#[derive(Debug, Clone, PartialEq)]
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+pub struct Point<T: Copy> {
+kkk kkkkkk yyyyy y  yyyy
+    pub x: T,
+    kkk p  y
+    pub(crate) y: T,
+    kkkkkkkkkk p  y
+    label: &'static str,
+    ppppp           yyy
+}
+
+
+
+impl<T: Copy + Default, U> Point<T> {
+kkkk y  yyyy   yyyyyyy  y  yyyyy y
+    pub fn new(x: T, y: T) -> Self {
+    kkk kk fff    y     y     kkkk
+        Self { x, y: y, label: "a \"point\"\n" }
+        kkkk      p     ppppp  ssskkssssskkkks
+    }
+
+
+
+    fn scaled<F: Fn(T) -> T, G>(&self, f: F) -> Self
+    kk ffffff y  yy y     y  y   kkkk     y     kkkk
+    where
+    kkkkk
+        F: Copy,
+        y  yyyy
+        G: Default,
+        y  yyyyyyy
+    {
+
+        let c = 'x';
+        kkk     sss
+        let escaped = '\u{1F600}';
+        kkk           skkkkkkkkks
+        let byte = b'\n';
+        kkk        sskks
+        let raw = r#"no \n "escape" here"#;
+        kkk       ssssssssssssssssssssssss
+        'outer: loop {
+                kkkk
+            break 'outer;
+            kkkkk
+        }
+
+        /* a /* nested */ comment */
+        cccccccccccccccccccccccccccc
+        let total = 0xFF_u8 as f64 + 1.5e-3 + self.x.0;
+        kkk         nnnnnnn kk yyy   nnnnnn   kkkk p n
+        println!("{} {}", total, MAX_SIZE);
+        ffffffff sssssss         pppppppp
+        Self { x: f(self.x), ..*self }
+        kkkk   p  l kkkk p      kkkk
+    }
+
+}
+
+
+
+macro_rules! square {
+ffffffffffff ffffff
+    ($x:expr) => { $x * $x };
+
+}
+
+
+
+async fn fetch() -> Result<(), String> {
+kkkkk kk fffff      yyyyyy     yyyyyy
+    let text = "a string
+    kkk        sssssssss
+over two lines";
+sssssssssssssss
+    let map: HashMap<String, Vec<u8>> = HashMap::new();
+    kkk      yyyyyyy yyyyyy  yyy yy     yyyyyyy  lll
+    let value = map.len().await;
+    kkk             lll   kkkkk
+    Ok(())
+    yy
+}
+

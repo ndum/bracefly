@@ -1,0 +1,5 @@
+# Go, which brings it along: https://pkg.go.dev/cmd/gofmt
+name = "gofmt"
+languages = ["go"]
+command = "gofmt"
+page = "https://go.dev/dl/"

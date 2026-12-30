@@ -1,0 +1,23 @@
+field Harbor.name -> String
+shut field Harbor.days -> Int
+type Harbor -> Place, Named
+shut field Harbor.rows -> List[Tide]
+field Harbor.count -> =0
+fn Harbor.tides(days: Int) -> List[Tide]
+fn Harbor.highest -> Option[Tide]
+fn Harbor.toString() -> String
+type Harbor
+static field Harbor.Limit -> =3.5
+static fn Harbor.named(name: String) -> Harbor
+static fn Harbor.apply(values: Seq[T]) -> Harbor
+field Tide.height -> Double
+field Tide.at -> Instant
+type Tide
+type Kind
+type High -> Kind
+type Rows -> List[Tide]
+type Color
+static const Color.Red -> Color
+static const Color.Green -> Color
+fn Color.isWarm -> Boolean
+fn run(folder: String)

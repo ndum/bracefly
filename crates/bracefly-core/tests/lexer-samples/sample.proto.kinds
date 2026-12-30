@@ -1,0 +1,33 @@
+language: protobuf
+// Tides of a harbor
+cccccccccccccccccccc
+syntax = "proto3";
+kkkkkk   ssssssss
+package tide.harbor.v1;
+kkkkkkk
+import public "google/protobuf/timestamp.proto";
+kkkkkk kkkkkk sssssssssssssssssssssssssssssssss
+option java_package = "org.tide"; /* a block
+kkkkkk                ssssssssss  cccccccccc
+comment */
+cccccccccc
+message Harbor {
+kkkkkkk yyyyyy
+  string name = 1; repeated Tide tides = 2 [deprecated = true, json_name = "rows"];
+  yyyyyy        n  kkkkkkkk yyyy         n               kkkk              ssssss
+  map<string, int32> counts = 3; optional google.protobuf.Timestamp at = 4;
+  kkk yyyyyy  yyyyy           n  kkkkkkkk                 yyyyyyyyy      n
+  oneof kind { bool open = 5; double depth = 6; }
+  kkkkk        yyyy        n  yyyyyy         n
+  enum Water { WATER_UNSPECIFIED = 0; HIGH = 1; } reserved 7 to 9, 0x1F; reserved "old";
+  kkkk yyyyy   ppppppppppppppppp   n  pppp   n    kkkkkkkk n kk n  nnnn  kkkkkkkk sssss
+  message Inner { bytes data = 1; }
+  kkkkkkk yyyyy   yyyyy        n
+}
+
+service Tides {
+kkkkkkk yyyyy
+  rpc Find(FindRequest) returns (stream Harbor) { option (google.api.http) = { get: "/v1/{name=*}" }; }
+  kkk ffff yyyyyyyyyyy  kkkkkkk  kkkkkk yyyyyy    kkkkkk                            ssssssssssssss
+}
+

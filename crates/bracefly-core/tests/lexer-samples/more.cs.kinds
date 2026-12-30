@@ -1,0 +1,7 @@
+language: csharp
+using Rows = System.Collections.Generic.List<int>;
+kkkkk                                        yyy
+using System.Linq; using static System.Math;
+kkkkk              kkkkk kkkkkk
+class A { void B() { using var file = a.Stream; using (var other = a.Other) { x = a.Field; } } }
+kkkkk y   kkkk f     kkkkk kkk          pppppp  kkkkk  kkk           ppppp          ppppp

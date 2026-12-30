@@ -1,0 +1,33 @@
+language: sql
+-- The tides of a harbor
+cccccccccccccccccccccccc
+/* A block
+cccccccccc
+   comment */
+ccccccccccccc
+CREATE TABLE IF NOT EXISTS tides (
+kkkkkk kkkkk kk kkk kkkkkk
+    id BIGSERIAL PRIMARY KEY, harbor_id INT NOT NULL REFERENCES harbors(id) ON DELETE CASCADE,
+       yyyyyyyyy kkkkkkk kkk            yyy kkk kkkk kkkkkkkkkk             kk kkkkkk kkkkkkk
+    height NUMERIC(5, 2) DEFAULT 3.5 CHECK (height > 0), name VARCHAR(80) UNIQUE, "Quoted" TEXT, at TIMESTAMP WITH TIME ZONE
+           yyyyyyy n  n  kkkkkkk nnn kkkkk           n        yyyyyyy nn  kkkkkk           yyyy     yyyyyyyyy kkkk yyyy kkkk
+);
+
+WITH RECURSIVE high AS (SELECT t.*, ROW_NUMBER() OVER (PARTITION BY t.harbor_id ORDER BY t.height DESC) AS place FROM tides AS t)
+kkkk kkkkkkkkk      kk  kkkkkk      llllllllll   kkkk  kkkkkkkkk kk             kkkkk kk          kkkk  kk       kkkk       kk
+SELECT h.name, COUNT(DISTINCT t.id) AS "count", COALESCE(MAX(t.height), 0x1F) AS highest, 'it''s' || E'\n' AS text
+kkkkkk         lllll kkkkkkkk       kk          llllllll lll            nnnn  kk          sssssss    sssss kk yyyy
+FROM harbors h LEFT OUTER JOIN tides t ON t.harbor_id = h.id AND t.height BETWEEN 1 AND 1e3
+kkkk           kkkk kkkkk kkkk         kk                    kkk          kkkkkkk n kkk nnn
+WHERE h.name LIKE 'H%' AND h.id IN (1, 2) OR NOT EXISTS (SELECT 1 FROM high) AND h.x IS NOT NULL
+kkkkk        kkkk ssss kkk      kk  n  n  kk kkk kkkkkk  kkkkkk n kkkk       kkk     kk kkk kkkk
+GROUP BY h.name HAVING COUNT(*) > 3 ORDER BY 2 DESC NULLS LAST LIMIT 10 OFFSET :days;
+kkkkk kk        kkkkkk lllll      n kkkkk kk n kkkk kkkkk      kkkkk nn kkkkkk ppppp
+INSERT INTO `tides` (id, [name]) VALUES (1, NULL), (2, TRUE) ON CONFLICT DO NOTHING RETURNING id;
+kkkkkk kkkk                      kkkkkk  n  kkkk    n  kkkk  kk kkkkkkkk kk kkkkkkk kkkkkkkkk
+UPDATE tides SET height = height + 1, name = @name WHERE id = $1; BEGIN; COMMIT;
+kkkkkk       kkk                   n         ppppp kkkkk      pp  kkkkk  kkkkkk
+CREATE OR REPLACE FUNCTION rise(days INTEGER) RETURNS void AS $$ BEGIN RETURN; END; $$ LANGUAGE plpgsql;
+kkkkkk kk kkkkkkk kkkkkkkk ffff      yyyyyyy  kkkkkkk      kk    kkkkk kkkkkk  kkk     kkkkkkkk
+CASE WHEN a <> b THEN 1 ELSE 2 END; CREATE INDEX i ON tides USING btree (name); DROP VIEW v;
+kkkk kkkk        kkkk n kkkk n kkk  kkkkkk kkkkk   kk       kkkkk               kkkk kkkk

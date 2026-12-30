@@ -1,0 +1,53 @@
+language: java
+@Entity(name = "harbor") @SuppressWarnings({"unchecked"}) @Deprecated
+mmmmmmm        ssssssss  mmmmmmmmmmmmmmmmm  sssssssssss   mmmmmmmmmmm
+public @interface Mark { String value() default ""; }
+kkkkkk kkkkkkkkkk yyyy   yyyyyy fffff   kkkkkkk ss
+
+
+package ch.tide.harbor;
+kkkkkkk
+import static java.util.stream.Collectors.*;
+kkkkkk kkkkkk                  yyyyyyyyyy
+/** A harbor. @param <T> the type {@code of} it */
+cccccccccccccccccccccccccccccccccccccccccccccccccc
+@Entity(name = "harbor") @SuppressWarnings({"unchecked", "raw"})
+mmmmmmm        ssssssss  mmmmmmmmmmmmmmmmm  sssssssssss  sssss
+public sealed abstract class Harbor<T extends Comparable<? super T>> extends Place implements Named permits Pier {
+kkkkkk kkkkkk kkkkkkkk kkkkk yyyyyy y kkkkkkk yyyyyyyyyy   kkkkk y   kkkkkkk yyyyy kkkkkkkkkk yyyyy kkkkkkk yyyy
+    private static final long LIMIT = 0xFFL, OTHER = 1_000_000L; volatile char letter = '\u0041', quote = '\'';
+    kkkkkkk kkkkkk kkkkk yyyy ppppp   nnnnn  ppppp   nnnnnnnnnn  kkkkkkkk yyyy          skkkkkks          skks
+    protected final Map<String, List<T>> rows = new HashMap<>();
+    kkkkkkkkk kkkkk yyy yyyyyy  yyyy y          kkk yyyyyyy
+    public Harbor(String name, int... days) { super(name); this.name = name; }
+    kkkkkk ffffff yyyyyy       yyy            kkkkk        kkkk pppp
+    @Override
+    mmmmmmmmm
+    public <K> Optional<K> tides(final int days, Function<T, K> find) throws IOException, Error {
+    kkkkkk  y  yyyyyyyy y  fffff kkkkk yyy       yyyyyyyy y  y        kkkkkk yyyyyyyyyyy  yyyyy
+        var text = """
+        kkk        sss
+            A block "of" text \t
+sssssssssssssssssssssssssssssskk
+            ends.""";
+ssssssssssssssssssss
+        for (T row : rows.get("a")) if (row instanceof Tide tide && tide.height() > 3.5f) continue;
+        kkk  y            lll sss   kk      kkkkkkkkkk yyyy              llllll     nnnn  kkkkkkkk
+        int kind = switch (days) { case 1, 2 -> 3; case 7 -> { yield 4; } default -> throw new Error("no"); };
+        yyy        kkkkkk          kkkk n  n    n  kkkk n      kkkkk n    kkkkkkk    kkkkk kkk yyyyy ssss
+        do { days--; } while (days > 0 ? true : false);
+        kk             kkkkk         n   kkkk   kkkkk
+        synchronized (this) { rows.values().stream().map(String::valueOf).filter(own -> !own.isEmpty()).toList(); }
+        kkkkkkkkkkkk  kkkk         llllll   llllll   lll yyyyyy           llllll             lllllll    llllll
+        return null;
+        kkkkkk kkkk
+    }
+
+    enum Water { HIGH("a") { }, LOW; }
+    kkkk yyyyy   pppp sss       ppp
+    record Point(int x, int y) { Point { assert x > 0; } }
+    kkkkkk yyyyy yyy    yyy      yyyyy   kkkkkk     n
+    @interface Mark { String value() default ""; }
+    kkkkkkkkkk yyyy   yyyyyy fffff   kkkkkkk ss
+}
+

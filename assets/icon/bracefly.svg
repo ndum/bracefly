@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs><linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F4390"/><stop offset="1" stop-color="#161F49"/></linearGradient></defs>
+  <rect width="256" height="256" rx="58" fill="url(#night)"/>
+  <path fill="#FFC93D" d="M150.5 129C176 126 183 102 189 77C193 58 204 45 222 47C242 50 243 82 230 103C215 126 183 134 150.5 129ZM105.5 129C80 126 73 102 67 77C63 58 52 45 34 47C14 50 13 82 26 103C41 126 73 134 105.5 129Z"/>
+  <path fill="#FF7F50" d="M150.5 129C172 130 176 146 176 168C176 191 183 210 202 210C222 210 228 188 218 165C207 141 180 129 150.5 129ZM105.5 129C84 130 80 146 80 168C80 191 73 210 54 210C34 210 28 188 38 165C49 141 76 129 105.5 129Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="21" d="M217 56H212C197 56 191 64 188 79L183 103C179 120 168 129 150.5 129M39 56H44C59 56 65 64 68 79L73 103C77 120 88 129 105.5 129M150.5 129C166 129 176 138 176 154V174C176 191 183 201 198 201H203M105.5 129C90 129 80 138 80 154V174C80 191 73 201 58 201H53"/>
+  <path fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="8.5" d="M128 94C128 66 138 53 154 53M128 94C128 66 118 53 102 53"/>
+  <rect x="120" y="88" width="16" height="112" rx="8" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,41 @@
+language: css
+/* A made-up style sheet,
+ccccccccccccccccccccccccc
+   with a comment over two lines. */
+cccccccccccccccccccccccccccccccccccc
+@import url("theme.css") screen;
+kkkkkkk lll sssssssssss
+:root {
+mmmmm
+  --accent: #3574f0;
+  pppppppp  nnnnnnn
+}
+
+body, h1 > .title, #main:hover::before {
+mmmm  mm   mmmmmm  mmmmmmmmmmmmmmmmmmm
+  margin: 0 auto;
+  pppppp  n
+  font: 12px/1.5 "Helvetica Neue", sans-serif;
+  pppp  nnnn nnn ssssssssssssssss
+  color: var(--accent) !important;
+  ppppp  lll pppppppp  kkkkkkkkkk
+  background: url(images/back.png) no-repeat;
+  pppppppppp  lll sssssssssssssss
+  transition:
+  pppppppppp
+    opacity 0.5s,
+            nnnn
+    transform -2.5e1ms;
+              nnnnnnnn
+  &:focus { outline: none; }
+  mmmmmmm   ppppppp
+}
+
+@media (max-width: 600px) {
+kkkkkk  ppppppppp  nnnnn
+  a[href^="https"] { width: 50%; }
+  m mmmm  sssssss    ppppp  nnn
+}
+
+@keyframes fade { 0% { opacity: 0 } 100% { opacity: 1 } }
+kkkkkkkkkk        mm   ppppppp  n   mmmm   ppppppp  n

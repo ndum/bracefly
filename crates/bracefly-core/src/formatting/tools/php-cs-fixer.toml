@@ -1,0 +1,9 @@
+# PHP: https://cs.symfony.com
+# It ends with 8 where it changed something. Its configuration is a program.
+name = "PHP-CS-Fixer"
+languages = ["php"]
+command = "php-cs-fixer fix --format=raw -"
+files = [".php-cs-fixer.php", ".php-cs-fixer.dist.php"]
+programs = [".php-cs-fixer*"]
+codes = [8]
+install = ["brew install php-cs-fixer", "composer global require friendsofphp/php-cs-fixer"]

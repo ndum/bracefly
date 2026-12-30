@@ -1,0 +1,18 @@
+type Shout
+static fn string.Loud(int times = 1) -> string
+type Harbor -> Place, INamed
+static const Harbor.Limit -> int
+shut field Harbor._rows -> Dictionary<string, List<Tide>>
+field Harbor.Name -> string?
+field Harbor.Changed -> EventHandler?
+static fn Harbor.Of(T own) -> Harbor
+fn Harbor.LoadAsync(string name, CancellationToken token = default) -> Task<IReadOnlyList<Tide>>
+type Water
+static const Water.High -> Water
+static const Water.Low -> Water
+field Point.X -> int
+field Point.Y -> int
+type Point
+type INamed
+field INamed.Name -> string
+fn INamed.Show()

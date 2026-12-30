@@ -1,0 +1,24 @@
+# SQL: https://sqlfluff.com
+# It has to know the dialect. Its configuration can name a folder with programs, and
+# so can a comment in the text, which counts for nothing where nobody was asked:
+# https://github.com/sqlfluff/sqlfluff/security/advisories/GHSA-jqhc-m2j3-fjrx
+name = "SQLFluff"
+languages = ["sql"]
+command = "sqlfluff format --stdin-filename {file} -"
+files = [
+    ".sqlfluff",
+    "pyproject.toml: [tool.sqlfluff",
+    "setup.cfg: [sqlfluff",
+    "tox.ini: [sqlfluff",
+    "pep8.ini: [sqlfluff",
+]
+programs = [
+    ".sqlfluff",
+    "pyproject.toml: sqlfluff",
+    "setup.cfg: sqlfluff",
+    "tox.ini: sqlfluff",
+    "pep8.ini: sqlfluff",
+]
+spaces = "--dialect ansi --library-path none"
+tabs = "--dialect ansi --library-path none"
+install = ["pipx install sqlfluff", "{python} -m pip install sqlfluff"]

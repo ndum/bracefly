@@ -1,0 +1,7 @@
+# The cmdlets that the list of PowerShell has. PowerShell itself knows what each of them takes.
+Write-Host Write-Output Write-Error Write-Warning Write-Verbose Write-Progress Read-Host Out-File Out-Null Out-String
+Get-ChildItem Get-Item Get-Content Set-Content Add-Content Clear-Content Copy-Item Move-Item Remove-Item Rename-Item New-Item Test-Path Join-Path Split-Path Resolve-Path Set-Location Get-Location Push-Location Pop-Location Get-ItemProperty Set-ItemProperty Remove-ItemProperty Get-Acl Set-Acl Get-FileHash
+Where-Object ForEach-Object Select-Object Sort-Object Group-Object Measure-Object Compare-Object Tee-Object Get-Member Add-Member New-Object Select-String Get-Unique Get-Random Get-Date New-TimeSpan
+ConvertTo-Json ConvertFrom-Json ConvertTo-Csv ConvertFrom-Csv Import-Csv Export-Csv ConvertTo-Html Format-Table Format-List Format-Wide Import-Clixml Export-Clixml ConvertTo-SecureString ConvertFrom-StringData
+Get-Process Start-Process Stop-Process Wait-Process Get-Service Start-Service Stop-Service Restart-Service Start-Job Get-Job Receive-Job Wait-Job Remove-Job Start-Sleep Invoke-Command Invoke-Expression Invoke-WebRequest Invoke-RestMethod Measure-Command
+Get-Command Get-Help Get-Module Import-Module Get-Variable Set-Variable Remove-Variable Get-Alias Set-Alias Set-StrictMode Get-ExecutionPolicy Set-ExecutionPolicy Add-Type Get-Credential Get-Host Get-History Get-Culture Get-PSDrive New-PSDrive Get-CimInstance Get-WinEvent Test-Connection Expand-Archive Compress-Archive Register-ObjectEvent

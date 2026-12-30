@@ -1,0 +1,37 @@
+language: bat
+@echo off
+ llll
+rem A comment
+ccccccccccccc
+:: Another one
+cccccccccccccc
+setlocal EnableDelayedExpansion
+kkkkkkkk
+set "NAME=tide" & set /a COUNT=3+0x1F
+kkk sssssssssss   kkk          n nnnn
+if not exist "%~dp0out" mkdir "%~dp0out"
+kk kkk kkkkk spppppppps lllll spppppppps
+for /f "tokens=1,2 delims=," %%a in ('dir /b *.txt') do (
+kkk    sssssssssssssssssssss ppp kk   lll
+    echo %%a !COUNT! %NAME:~0,3% 100%% ^& more 2>nul
+    llll ppp ppppppp ppppppppppp nnn           n
+    if /i "%%a"=="x.txt" goto :end
+    kk    sppps  sssssss kkkk llll
+)
+
+call :draw %1 "%*"
+kkkk lllll pp spps
+exit /b 0
+kkkk    n
+
+
+:draw
+fffff
+echo It's %1 > "%TEMP%\out file.txt"
+llll      pp   sppppppssssssssssssss
+find.exe /c "a" file1.txt || echo none
+llllllll    sss              llll
+goto :eof
+kkkk llll
+:end
+ffff

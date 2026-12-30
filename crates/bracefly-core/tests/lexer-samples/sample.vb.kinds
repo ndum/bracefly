@@ -1,0 +1,45 @@
+language: vb
+' A comment
+ccccccccccc
+Option Strict On
+kkkkkk        kk
+Imports System.Linq
+kkkkkkk
+Namespace Tides
+kkkkkkkkk
+    <Serializable>
+
+    Public Class Harbor
+    kkkkkk kkkkk yyyyyy
+        Inherits Place
+        kkkkkkkk yyyyy
+        Private ReadOnly _rows As New List(Of Tide)
+        kkkkkkk kkkkkkkk       kk kkk yyyy kk yyyy
+        Public Property Name As String = "It's ""a"" text"
+        kkkkkk kkkkkkkk      kk yyyyyy   sssssssssssssssss
+        Public Sub New(name As String, Optional days As Integer = 3)
+        kkkkkk kkk kkk      kk yyyyyy  kkkkkkkk      kk yyyyyyy   n
+            MyBase.New() : Me.Name = name REM another
+            kkkkkk lll     kk pppp        ccccccccccc
+        End Sub
+        kkk kkk
+        Public Async Function Tides(ByVal days As Integer) As Task(Of Integer)
+        kkkkkk kkkkk kkkkkkkk fffff kkkkk      kk yyyyyyy  kk yyyy kk yyyyyyy
+            For Each row In _rows : If row.Height > 3.5 AndAlso Not row Is Nothing Then Continue For
+            kkk kkkk     kk         kk     pppppp   nnn kkkkkkk kkk     kk kkkkkkk kkkk kkkkkkkk kkk
+            Next
+            kkkk
+            Dim text = $"Tide {days}" & vbCrLf, hex = &H1F
+            kkk        ssssssssssssss                 nnnn
+            Select Case days : Case 1 To 3 : Return True : Case Else : Throw New Exception("no") : End Select
+            kkkkkk kkkk        kkkk n kk n   kkkkkk kkkk   kkkk kkkk   kkkkk kkk yyyyyyyyy ssss    kkk kkkkkk
+        End Function
+        kkk kkkkkkkk
+    End Class
+    kkk kkkkk
+End Namespace
+kkk kkkkkkkkk
+#If DEBUG Then
+mmm       kkkk
+#End If
+mmmm kk

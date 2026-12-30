@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The German texts for what Info.plist says: what a program in the editor
+     wants of the system, and the names of the types of files, for the Finder.
+     The other names are the same in both languages. -->
+<plist version="1.0">
+<dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Ein Programm, das du in Bracefly ausführst, will eine andere App steuern.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Ein Programm, das du in Bracefly ausführst, will Bluetooth benutzen.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Ein Programm, das du in Bracefly ausführst, will die Kamera benutzen.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Bracefly oder ein Programm, das du darin ausführst, will sich mit einem Server in deinem lokalen Netzwerk verbinden, zum Beispiel mit einem eigenen GitLab.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Ein Programm, das du in Bracefly ausführst, will das Mikrofon benutzen.</string>
+	<key>Folder</key>
+	<string>Ordner</string>
+	<key>Plain text</key>
+	<string>Reiner Text</string>
+	<key>JavaScript with JSX</key>
+	<string>JavaScript mit JSX</string>
+	<key>TypeScript with JSX</key>
+	<string>TypeScript mit JSX</string>
+	<key>JSON with comments</key>
+	<string>JSON mit Kommentaren</string>
+	<key>Shell script</key>
+	<string>Shell-Skript</string>
+	<key>Protocol Buffers</key>
+	<string>Protocol Buffers</string>
+	<key>Visual Basic</key>
+	<string>Visual Basic</string>
+</dict>
+</plist>

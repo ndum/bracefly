@@ -1,0 +1,111 @@
+language: java
+package com.example.app;
+kkkkkkk
+
+
+import static java.util.List.of;
+kkkkkk kkkkkk           yyyy
+import java.util.Map;
+kkkkkk           yyy
+
+
+/**
+ccc
+ * A made-up class.
+ccccccccccccccccccc
+ */
+ccc
+@Service("shop")
+mmmmmmmm ssssss
+public final class Shop<T extends Item> extends Base implements Closeable {
+kkkkkk kkkkk kkkkk yyyy y kkkkkkk yyyy  kkkkkkk yyyy kkkkkkkkkk yyyyyyyyy
+    private static final int MAX_SIZE = 1_000;
+    kkkkkkk kkkkkk kkkkk yyy pppppppp   nnnnn
+    private final Map<String, List<T>> items = new HashMap<>();
+    kkkkkkk kkkkk yyy yyyyyy  yyyy y           kkk yyyyyyy
+    protected double rate = 0.5f, other = 1e-3;
+    kkkkkkkkk yyyyyy        nnnn          nnnn
+
+
+    public Shop(int size) {
+    kkkkkk ffff yyy
+        super(size);
+        kkkkk
+        this.size = size;
+        kkkk pppp
+    }
+
+
+
+    @Override
+    mmmmmmmmm
+    public synchronized void close() throws IOException {
+    kkkkkk kkkkkkkkkkkk kkkk lllll   kkkkkk yyyyyyyyyyy
+        if (closed || items.isEmpty()) {
+        kk                  lllllll
+            return;
+            kkkkkk
+        }
+
+        for (var entry : items.entrySet()) {
+        kkk  kkk               llllllll
+            System.out.println("a\t" + entry.getKey() + 'x' + '\u0041');
+            yyyyyy ppp lllllll sskks         llllll     sss   skkkkkks
+        }
+
+        flush();
+        lllll
+    }
+
+
+
+    static <K, V> Map<K, V> copy(Map<K, V> map) {
+    kkkkkk  y  y  yyy y  y  ffff yyy y  y
+        return new HashMap<>(map);
+        kkkkkk kkk yyyyyyy
+    }
+
+
+
+    abstract int size();
+    kkkkkkkk yyy ffff
+
+
+    record Point(int x, int y) {
+    kkkkkk yyyyy yyy    yyy
+        Point {
+        yyyyy
+            assert x >= 0 : "negative";
+            kkkkkk      n   ssssssssss
+        }
+
+    }
+
+
+
+    sealed interface Shape permits Circle, Square {}
+    kkkkkk kkkkkkkkk yyyyy kkkkkkk yyyyyy  yyyyyy
+
+
+    String text(Object value) {
+    yyyyyy ffff yyyyyy
+        String block = """
+        yyyyyy         sss
+            {"key": "a\nb"}
+sssssssssssssssssssssskksss
+            """;
+sssssssssssssss
+        return switch (value) {
+        kkkkkk kkkkkk
+            case Integer i when i > MAX_SIZE -> "large";
+            kkkk yyyyyyy   kkkk     pppppppp    sssssss
+            case Color.RED -> Shop.NAME;
+            kkkk yyyyy ppp    yyyy pppp
+            default -> { yield value.toString(); }
+            kkkkkkk      kkkkk       llllllll
+        };
+
+    }
+
+}
+

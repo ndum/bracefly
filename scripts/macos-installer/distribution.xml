@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the Installer of macOS shows and does with the package. make-installer.sh
+     puts the version, the identifier and the oldest system in.
+
+     The home of the user is the only place that is offered. The Installer then asks for no
+     administrator, and the app belongs to the user, so that the editor can replace it with
+     an update. An app for all users would belong to the system. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Bracefly</title>
+    <product id="@IDENTIFIER@" version="@VERSION@"/>
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@SYSTEM@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <background file="light.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="dark.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <choices-outline>
+        <line choice="app"/>
+    </choices-outline>
+    <choice id="app" title="Bracefly">
+        <pkg-ref id="@IDENTIFIER@"/>
+    </choice>
+    <pkg-ref id="@IDENTIFIER@" version="@VERSION@">Bracefly.pkg</pkg-ref>
+    <!-- A running editor is asked to quit first, and saves its session then: that of a
+         release, and one that somebody built. -->
+    <pkg-ref id="@IDENTIFIER@">
+        <must-close>
+            <app id="@IDENTIFIER@"/>
+            <app id="local.bracefly"/>
+        </must-close>
+    </pkg-ref>
+</installer-gui-script>

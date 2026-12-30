@@ -1,0 +1,39 @@
+language: graphql
+# Tides of a harbor
+ccccccccccccccccccc
+"""A harbor"""
+ssssssssssssss
+type Harbor implements Node & Named @key(fields: "id") {
+kkkk yyyyyy kkkkkkkkkk yyyy   yyyyy mmmm pppppp  ssss
+  id: ID!
+  pp  yy
+  "The name"
+  ssssssssss
+  name(upper: Boolean = false): String @deprecated(reason: "no")
+  llll ppppp  yyyyyyy   kkkkk   yyyyyy mmmmmmmmmmm pppppp  ssss
+  tides(first: Int = 3, kind: Water!): [Tide!]!
+  lllll ppppp  yyy   n  pppp  yyyyy     yyyy
+}
+
+enum Water { HIGH LOW }
+kkkk yyyyy   pppp ppp
+input Filter { days: Int, names: [String!] }
+kkkkk yyyyyy   pppp  yyy  ppppp   yyyyyy
+union Any = Harbor | Tide
+kkkkk yyy   yyyyyy   yyyy
+extend schema @link(url: "https://example.org")
+kkkkkk kkkkkk mmmmm ppp  sssssssssssssssssssss
+directive @key(fields: String!) repeatable on OBJECT | INTERFACE
+kkkkkkkkk mmmm pppppp  yyyyyy   kkkkkkkkkk kk pppppp   ppppppppp
+query Tides($name: String!, $days: Int = 3) {
+kkkkk yyyyy ppppp  yyyyyy   ppppp  yyy   n
+  harbor(name: $name) { ...Part @include(if: true) high: tides(first: $days, kind: HIGH) { height } }
+  llllll pppp  ppppp       yyyy mmmmmmmm pp  kkkk  pppp  lllll ppppp  ppppp  pppp  pppp
+}
+
+fragment Part on Harbor { id name }
+kkkkkkkk yyyy kk yyyyyy
+mutation { add(tide: { height: 3.5, hour: 7 }) { id } }
+kkkkkkkk   lll pppp    pppppp  nnn  pppp  n
+subscription { tides { height } } scalar Date
+kkkkkkkkkkkk                      kkkkkk yyyy

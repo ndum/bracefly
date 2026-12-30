@@ -1,0 +1,51 @@
+language: html
+<!DOCTYPE html>
+kkkkkkkkkkkkkkk
+<!-- A made-up page,
+cccccccccccccccccccc
+     with a comment over two lines. -->
+ccccccccccccccccccccccccccccccccccccccc
+<html lang="en">
+kkkkk pppp ssssk
+<head>
+kkkkkk
+  <meta charset="utf-8">
+  kkkkk ppppppp sssssssk
+  <title>Example &amp; test</title>
+  kkkkkkk        kkkkk     kkkkkkkk
+  <style>
+  kkkkkkk
+    body { margin: 0; color: #222; }
+    mmmm   pppppp  n  ppppp  nnnn
+  </style>
+  kkkkkkkk
+  <script type="module">
+  kkkkkkk pppp ssssssssk
+    import { start } from "./app.js";
+    kkkkkk           kkkk ssssssssss
+    if (count < 3) start(/a+b/);
+    kk          n  lllll sssss
+  </script>
+  kkkkkkkkk
+  <script type="application/json">{"plain": true}</script>
+  kkkkkkk pppp ssssssssssssssssssk ppppppp  kkkk kkkkkkkkk
+</head>
+kkkkkkk
+<body class="page" style="padding: 4px; color: red">
+kkkkk ppppp ssssss ppppp sppppppp  nnn  ppppp     sk
+  <button
+  kkkkkkk
+    type="button"
+    pppp ssssssss
+    onclick="toggle(event); return false;"
+    ppppppp sllllll         kkkkkk kkkkk s
+    disabled>Click</button>
+    ppppppppk     kkkkkkkkk
+  <p>a &lt; b and <em>emphasis</em></p>
+  kkk  kkkk       kkkk        kkkkkkkkk
+  <img src="logo.png" alt='Logo'/>
+  kkkk ppp ssssssssss ppp sssssskk
+</body>
+kkkkkkk
+</html>
+kkkkkkk

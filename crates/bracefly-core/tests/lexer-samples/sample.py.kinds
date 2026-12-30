@@ -1,0 +1,103 @@
+language: python
+#!/usr/bin/env python3
+cccccccccccccccccccccc
+"""A made-up module.
+ssssssssssssssssssss
+
+
+It has {braces} that are no code, and a \t tab.
+sssssssssssssssssssssssssssssssssssssssskksssss
+"""
+sss
+from __future__ import annotations
+kkkk            kkkkkk
+
+
+import os.path as path
+kkkkkk         kk
+from collections.abc import (
+kkkk                 kkkkkk
+    Iterable,
+    yyyyyyyy
+)
+
+
+
+MAX_SIZE: int = 1_000
+pppppppp  yyy   nnnnn
+RATIO = .5e-3 + 0x1F + 3j
+ppppp   nnnnn   nnnn   nn
+
+
+
+
+@dataclass(frozen=True)
+mmmmmmmmmm        kkkk
+class Point(Base, metaclass=Meta):
+kkkkk yyyyy yyyy            yyyy
+    x: float = 0.0
+       yyyyy   nnn
+    name: str = 'it\'s'
+          yyy   ssskkss
+
+
+    @property
+    mmmmmmmmm
+    def length(self) -> float:
+    kkk ffffff kkkk     yyyyy
+        # The square root.
+        cccccccccccccccccc
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+        kkkkkk  kkkk p    n   kkkk p    n     nnn
+
+
+    async def fetch(self, url: str, *, timeout=None) -> bytes:
+    kkkkk kkk fffff kkkk       yyy             kkkk     yyyyy
+        async with self.session.get(url) as response:
+        kkkkk kkkk kkkk ppppppp lll      kk
+            return await response.read()
+            kkkkkk kkkkk          llll
+
+
+
+
+def show(items: Iterable[Point], sep=", ") -> None:
+kkk ffff        yyyyyyyy yyyyy       ssss     kkkk
+    for index, item in enumerate(items):
+    kkk             kk lllllllll
+        print(f"{index:>3}: {item.name!r} {{x}} {item.x + 1:.2f}", end="\n")
+        lllll ssk       nkssk     pppp  kskkskksk     p   n nnnks      skks
+        print(f'{", ".join(str(i) for i in items)}')
+        lllll sskssss llll yyy    kkk   kk       ks
+    raw = r"\d+\s*" + rb'\x00' + rf"{path}\n"
+          sssssssss   ssssssss   sssk    ksss
+    match raw:
+    kkkkk
+        case "a" | "b":
+        kkkk sss   sss
+            pass
+            kkkk
+        case [first, *_]:
+        kkkk
+            match = first
+
+        case _:
+        kkkk
+            raise ValueError(raw) from None
+            kkkkk yyyyyyyyyy      kkkk kkkk
+    return lambda x: x if not x else None
+    kkkkkk kkkkkk      kk kkk   kkkk kkkk
+
+
+
+
+text = f"""
+       ssss
+  {MAX_SIZE}
+sskppppppppk
+""" "\N{BULLET} \u00e9"
+sss skkkkkkkkkkskkkkkks
+long = "one \
+       sssssk
+two"
+ssss

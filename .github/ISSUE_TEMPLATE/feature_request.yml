@@ -1,0 +1,11 @@
+name: Feature request
+description: Something that Bracefly should be able to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe the task and how you solve it today. Mention other programs that do it well.
+    validations:
+      required: true

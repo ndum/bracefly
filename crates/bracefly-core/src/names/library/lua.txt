@@ -1,0 +1,106 @@
+// The library of Lua.
+print(...)
+type(value) string
+tostring(value) string
+tonumber(value, base) number
+pairs(table)
+ipairs(table)
+next(table, index)
+select(index, ...)
+require(name)
+assert(value, message)
+error(message, level)
+pcall(f, ...) boolean
+xpcall(f, handler, ...) boolean
+setmetatable(table, metatable) table
+getmetatable(object) table
+rawget(table, index)
+rawset(table, index, value) table
+rawequal(one, other) boolean
+rawlen(value) number
+load(chunk, name, mode, environment)
+dofile(filename)
+collectgarbage(option)
+type "": string
+module string
+  format(format, ...) string
+  len(s) number
+  sub(s, i, j) string
+  upper(s) string
+  lower(s) string
+  rep(s, n, separator) string
+  reverse(s) string
+  find(s, pattern, init, plain) number
+  match(s, pattern, init) string
+  gmatch(s, pattern)
+  gsub(s, pattern, replacement, n) string
+  byte(s, i, j) number
+  char(...) string
+module table
+  insert(list, position, value)
+  remove(list, position)
+  concat(list, separator, i, j) string
+  sort(list, compare)
+  unpack(list, i, j)
+  pack(...) table
+  move(from, f, e, t, to) table
+module math
+  abs(x) number
+  ceil(x) number
+  floor(x) number
+  max(x, ...) number
+  min(x, ...) number
+  sqrt(x) number
+  sin(x) number
+  cos(x) number
+  tan(x) number
+  atan(y, x) number
+  exp(x) number
+  log(x, base) number
+  fmod(x, y) number
+  modf(x) number
+  random(m, n) number
+  randomseed(x)
+  tointeger(x) number
+  type(x) string
+  pi number
+  huge number
+  maxinteger number
+  mininteger number
+module io
+  open(filename, mode) file
+  read(...) string
+  write(...) file
+  lines(filename, ...)
+  input(file)
+  output(file)
+  close(file)
+  stdin file
+  stdout file
+  stderr file
+type file
+  read(...) string
+  write(...) file
+  lines(...)
+  close()
+  seek(whence, offset) number
+  flush()
+module os
+  time(table) number
+  date(format, time) string
+  clock() number
+  getenv(name) string
+  execute(command)
+  remove(filename)
+  rename(from, to)
+  tmpname() string
+  exit(code, close)
+  difftime(t2, t1) number
+module coroutine
+  create(f) thread
+  resume(co, ...) boolean
+  yield(...)
+  status(co) string
+  wrap(f)
+  running() thread
+  isyieldable() boolean

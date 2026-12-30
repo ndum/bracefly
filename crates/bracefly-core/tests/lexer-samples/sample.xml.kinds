@@ -1,0 +1,33 @@
+language: xml
+<?xml version="1.0" encoding="UTF-8"?>
+kkkkk ppppppp sssss pppppppp ssssssskk
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+<?xml-stylesheet type="text/xsl"
+kkkkkkkkkkkkkkkk pppp ssssssssss
+  href='style.xsl'?>
+  pppp ssssssssssskk
+<!-- A made-up
+cccccccccccccc
+     file. -->
+cccccccccccccc
+<shop:items xmlns:shop="urn:shop" größe="1">
+kkkkkkkkkkk pppppppppp ssssssssss ppppp sssk
+  <item id="1" style="color: red" onclick="go(1)">
+  kkkkk pp sss ppppp ssssssssssss ppppppp sssssssk
+    Tom &amp; Jerry &#169; 1 < 2
+        kkkkk       kkkkkk
+  </item>
+  kkkkkkk
+  <straße name="a"
+  kkkkkkk pppp sss
+          number = '2'/>
+          pppppp   ssskk
+  <script>if (a &lt; b) { var x = 1; }</script>
+  kkkkkkkk      kkkk                  kkkkkkkkk
+  <![CDATA[ <b>no tag</b> &amp;
+  kkkkkkkkk
+     more ]]><empty/>
+          kkkkkkkkkkk
+</shop:items>
+kkkkkkkkkkkkk

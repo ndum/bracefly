@@ -1,0 +1,57 @@
+language: r
+# A made-up file.
+ccccccccccccccccc
+library(dplyr)
+lllllll
+
+
+max.size <- 1000L
+            nnnnn
+.hidden <- function(x) invisible(x)
+fffffff    kkkkkkkk    lllllllll
+
+
+#' Adds two numbers.
+cccccccccccccccccccc
+add <- function(a, b = 2.5e3, ...) {
+fff    kkkkkkkk        nnnnn
+  if (is.null(a) || !is.na(b)) {
+  kk  lllllll        lllll
+    return(NULL)
+    kkkkkk kkkk
+  }
+
+  for (i in seq_len(10)) {
+  kkk    kk lllllll nn
+    next
+    kkkk
+  }
+
+  a + b
+
+}
+
+
+
+square = \(x) x^2
+ffffff          n
+items$price[items$name == "a\tb"] <- NA_integer_
+      ppppp       pppp    sskkss     kkkkkkkkkkk
+items %>%
+
+  filter(price > 0.5, name %in% c('x', "y")) |>
+  llllll         nnn        kk  l sss  sss
+  mutate(total = price * 2, `a name` = TRUE)
+  llllll                 n             kkkk
+model <- lm(y ~ x, data = items)
+         ll
+model@slots
+      ppppp
+path <- r"(C:\new)"
+        sssssssssss
+text <- "one
+        ssss
+two"
+ssss
+while (TRUE) break
+kkkkk  kkkk  kkkkk

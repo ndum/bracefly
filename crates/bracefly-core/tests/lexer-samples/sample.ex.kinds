@@ -1,0 +1,43 @@
+language: elixir
+# Tides of a harbor
+ccccccccccccccccccc
+defmodule Tides.Harbor do
+kkkkkkkkk yyyyy yyyyyy kk
+  @moduledoc """
+  mmmmmmmmmm sss
+  A harbor with #{name}.
+sssssssssssssssskk    ks
+  """
+sssss
+  use GenServer, restart: :transient
+  kkk yyyyyyyyy  ppppppp  ssssssssss
+  alias Tides.{Tide, Place, as: P}
+  kkkkk yyyyy  yyyy  yyyyy  pp  y
+  @limit 3.5e3
+  mmmmmm nnnnn
+  defstruct name: "a", rows: [], open?: true
+  kkkkkkkkk pppp  sss  pppp             kkkk
+  @spec tides(%__MODULE__{}, integer) :: {:ok, list} | {:error, atom}
+  mmmmm lllll                             sss           ssssss
+  def tides(%Harbor{name: name} = harbor, days \\ 3) when is_integer(days) and days > 0 do
+  kkk fffff  yyyyyy pppp                          n  kkkk llllllllll       kkk        n kk
+    text = "It's #{name} and #{length(harbor.rows)} \n" <> 'chars' <> ~s(a "text") <> ~w[a b]a
+           sssssskk    kssssskkllllll        pppp kskks    sssssss    ssssssssssss    ssssssss
+    case harbor.rows do
+    kkkk        pppp kk
+      [] -> {:error, :empty}
+             ssssss  ssssss
+      [head | _tail] when head != nil -> Enum.map(harbor.rows, &(&1.height * 2)) |> Enum.sum()
+                     kkkk         kkk    yyyy lll        pppp     n pppppp   n      yyyy lll
+      _ -> raise ArgumentError, message: "no"
+           kkkkk yyyyyyyyyyyyy  ppppppp  ssss
+    end
+    kkk
+  end
+  kkk
+  defp empty?(rows), do: rows == [] or not Enum.any?(rows, fn row -> row =~ ~r/^\d+$/i end)
+  kkkk ffffff        pp             kk kkk yyyy llll       kk               ssssssssss kkk
+  if true, do: 0x1F, else: nil
+  kk kkkk  pp  nnnn  pppp  kkk
+end
+kkk

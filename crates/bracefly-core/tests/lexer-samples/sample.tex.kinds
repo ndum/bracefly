@@ -1,0 +1,41 @@
+language: latex
+\documentclass[11pt,a4paper]{article}
+kkkkkkkkkkkkkk               ppppppp
+\usepackage[utf8]{inputenc} % a comment
+kkkkkkkkkkk       pppppppp  ccccccccccc
+\newcommand{\tide}[1]{\textbf{#1}}
+kkkkkkkkkkk kkkkk     kkkkkkk
+\begin{document}
+kkkkkk ffffffff
+\section*{Tides of a harbor}\label{sec:tides}
+kkkkkkkkk                   kkkkkk ppppppppp
+Some text with 100\% and \emph{more}, see~\ref{sec:tides} and \cite{knuth}.
+                  kk     kkkkk            kkkk ppppppppp      kkkkk ppppp
+The height is $h = \frac{a}{2} + \alpha_i$ and \(x^2\) costs \$5.
+              ssssskkkkkssssssssskkkkkksss     sssssss       kk
+\begin{equation}
+kkkkkk ffffffff
+  E = mc^2 \\
+           kk
+\end{equation}
+kkkk ffffffff
+$$ \sum_{i=1}^{n} i $$
+ssskkkksssssssssssssss
+\[ \int_0^1 x \, dx
+ssskkkkssssssskksss
+   = \frac{1}{2} \]
+ssssskkkkksssssssss
+A sign that nobody closed: $x + y
+                           ssssss
+
+
+The next paragraph is text again.
+
+\begin{itemize}
+kkkkkk fffffff
+  \item one \item[a] two
+  kkkkk     kkkkk
+\end{itemize}
+kkkk fffffff
+\end{document}
+kkkk ffffffff

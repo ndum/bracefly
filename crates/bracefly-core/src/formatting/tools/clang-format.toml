@@ -1,0 +1,12 @@
+# C and C++, and Java in projects that chose it: https://clang.llvm.org/docs/ClangFormat.html
+name = "clang-format"
+languages = ["c", "cpp", "java"]
+command = "clang-format --assume-filename={file}"
+files = [".clang-format", "_clang-format"]
+spaces = "'--style={BasedOnStyle: LLVM, IndentWidth: {width}}'"
+tabs = "'--style={BasedOnStyle: LLVM, IndentWidth: {width}, TabWidth: {width}, UseTab: ForIndentation}'"
+install = [
+    "brew install clang-format",
+    "pipx install clang-format",
+    "{python} -m pip install clang-format",
+]

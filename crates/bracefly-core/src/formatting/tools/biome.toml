@@ -1,0 +1,7 @@
+# The languages of the web, in projects that chose it: https://biomejs.dev
+name = "Biome"
+languages = ["javascript", "typescript", "tsx", "css", "json", "jsonc"]
+command = "biome format --stdin-file-path={file}"
+files = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"]
+only_with_files = true
+install = "npm install --global @biomejs/biome"

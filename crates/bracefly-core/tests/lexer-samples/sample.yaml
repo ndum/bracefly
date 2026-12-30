@@ -1,0 +1,32 @@
+%YAML 1.2
+---
+# A made-up workflow.
+name: Build and test
+on:
+  push:
+    branches: [main, "release/*"]
+env:
+  COUNT: 3
+  RATIO: -1.5
+  EMPTY: ~
+  ENABLED: true
+  URL: http://example.com/#top
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run
+        run: |
+          cargo test # not a comment
+          echo "done"
+      - name: Quoted 'single' and "double \t escape"
+        with: { key: value, other: 2 }
+defaults: &defaults
+  adapter: postgres
+dev:
+  <<: *defaults
+  tag: !!str 123
+text: "a string
+  that goes on"
+...

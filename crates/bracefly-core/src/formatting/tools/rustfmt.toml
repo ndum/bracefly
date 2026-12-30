@@ -1,0 +1,14 @@
+# Rust: https://github.com/rust-lang/rustfmt
+# It takes the edition of 2015 where nobody names one. The file that chooses the
+# version of Rust can name a folder with programs; the older kind has nothing but
+# that path in it.
+name = "rustfmt"
+languages = ["rust"]
+command = "rustfmt --edition {edition}"
+programs = [
+    "rust-toolchain.toml: path",
+    "rust-toolchain: path",
+    "rust-toolchain: /",
+    "rust-toolchain: \\",
+]
+install = "rustup component add rustfmt"

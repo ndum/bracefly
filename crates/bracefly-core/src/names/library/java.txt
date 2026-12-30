@@ -1,0 +1,946 @@
+// The library of Java, made by make/make.py.
+type "": String
+type 0: int
+type 0.5: double
+type []<T>
+  length int
+type String: Comparable<String>
+  length() int
+  charAt(int) char
+  substring(int) String
+  substring(int, int) String
+  indexOf(String) int
+  indexOf(String, int) int
+  indexOf(String, int, int) int
+  lastIndexOf(String) int
+  lastIndexOf(String, int) int
+  lastIndexOf(int) int
+  contains(CharSequence) boolean
+  startsWith(String) boolean
+  startsWith(String, int) boolean
+  endsWith(String) boolean
+  equals(Object) boolean
+  equalsIgnoreCase(String) boolean
+  isEmpty() boolean
+  isBlank() boolean
+  trim() String
+  strip() String
+  split(String) String[]
+  split(String, int) String[]
+  replace(CharSequence, CharSequence) String
+  replace(char, char) String
+  replaceAll(String, String) String
+  toLowerCase() String
+  toLowerCase(Locale) String
+  toUpperCase() String
+  toUpperCase(Locale) String
+  toCharArray() char[]
+  chars() IntStream
+  static join(CharSequence, CharSequence�) String
+  static join(CharSequence, Iterable<CharSequence>) String
+  static format(String, Object�) String
+  static format(Locale, String, Object�) String
+  formatted(Object�) String
+  static valueOf(Object) String
+  static valueOf(boolean) String
+  static valueOf(char) String
+  compareTo(String) int
+  repeat(int) String
+  lines() Stream<String>
+  matches(String) boolean
+  concat(String) String
+type StringBuilder: AbstractStringBuilder, Appendable, Comparable<StringBuilder>
+  append(CharSequence) StringBuilder
+  append(Object) StringBuilder
+  append(String) StringBuilder
+  insert(int, CharSequence) StringBuilder
+  insert(int, Object) StringBuilder
+  insert(int, String) StringBuilder
+  delete(int, int) StringBuilder
+  deleteCharAt(int) StringBuilder
+  reverse() StringBuilder
+  toString() String
+  length() int
+  charAt(int) char
+  setCharAt(int, char)
+  setLength(int)
+  indexOf(String) int
+  indexOf(String, int) int
+  replace(int, int, String) StringBuilder
+type Object
+  equals(Object) boolean
+  hashCode() int
+  toString() String
+  getClass() Class
+type Integer: Number, Comparable<Integer>
+  static parseInt(String) int
+  static parseInt(String, int) int
+  static parseInt(CharSequence, int, int, int) int
+  static valueOf(String) Integer
+  static valueOf(String, int) Integer
+  static valueOf(int) Integer
+  toString() String
+  static toString(int) String
+  static toString(int, int) String
+  static compare(int, int) int
+  intValue() int
+  static toBinaryString(int) String
+  static toHexString(int) String
+  static MAX_VALUE int
+  static MIN_VALUE int
+type Long: Number, Comparable<Long>
+  static parseLong(String) long
+  static parseLong(String, int) long
+  static parseLong(CharSequence, int, int, int) long
+  static valueOf(String) Long
+  static valueOf(String, int) Long
+  static valueOf(long) Long
+  toString() String
+  static toString(long) String
+  static toString(long, int) String
+  static compare(long, long) int
+  longValue() long
+  static MAX_VALUE long
+  static MIN_VALUE long
+type Double: Number, Comparable<Double>
+  static parseDouble(String) double
+  static valueOf(String) Double
+  static valueOf(double) Double
+  toString() String
+  static toString(double) String
+  static compare(double, double) int
+  doubleValue() double
+  isNaN() boolean
+  static isNaN(double) boolean
+  static MAX_VALUE double
+type Boolean: Comparable<Boolean>
+  static parseBoolean(String) boolean
+  static valueOf(String) Boolean
+  static valueOf(boolean) Boolean
+  toString() String
+  static toString(boolean) String
+type Character: Comparable<Character>
+  static isDigit(char) boolean
+  static isDigit(int) boolean
+  static isLetter(char) boolean
+  static isLetter(int) boolean
+  static isLetterOrDigit(char) boolean
+  static isLetterOrDigit(int) boolean
+  static isWhitespace(char) boolean
+  static isWhitespace(int) boolean
+  static isUpperCase(char) boolean
+  static isUpperCase(int) boolean
+  static isLowerCase(char) boolean
+  static isLowerCase(int) boolean
+  static toUpperCase(char) char
+  static toUpperCase(int) int
+  static toLowerCase(char) char
+  static toLowerCase(int) int
+  static getNumericValue(char) int
+  static getNumericValue(int) int
+type Math
+  static abs(double) double
+  static abs(float) float
+  static abs(int) int
+  static max(double, double) double
+  static max(float, float) float
+  static max(int, int) int
+  static min(double, double) double
+  static min(float, float) float
+  static min(int, int) int
+  static pow(double, double) double
+  static sqrt(double) double
+  static cbrt(double) double
+  static round(double) long
+  static round(float) int
+  static floor(double) double
+  static ceil(double) double
+  static random() double
+  static sin(double) double
+  static cos(double) double
+  static tan(double) double
+  static atan2(double, double) double
+  static hypot(double, double) double
+  static log(double) double
+  static log10(double) double
+  static exp(double) double
+  static signum(double) double
+  static signum(float) float
+  static floorMod(int, int) int
+  static floorMod(long, int) int
+  static floorMod(long, long) long
+  static floorDiv(int, int) int
+  static floorDiv(long, int) long
+  static floorDiv(long, long) long
+  static clamp(double, double, double) double
+  static clamp(float, float, float) float
+  static clamp(long, int, int) int
+  static toRadians(double) double
+  static toDegrees(double) double
+  static PI double
+  static E double
+type System
+  static out PrintStream
+  static err PrintStream
+  static in InputStream
+  static currentTimeMillis() long
+  static nanoTime() long
+  static exit(int)
+  static getProperty(String) String
+  static getProperty(String, String) String
+  static getenv() Map<String, String>
+  static getenv(String) String
+  static lineSeparator() String
+  static arraycopy(Object, int, Object, int, int)
+type PrintStream: FilterOutputStream, Appendable, Closeable
+  println(Object)
+  println(String)
+  println(boolean)
+  print(Object)
+  print(String)
+  print(boolean)
+  printf(String, Object�) PrintStream
+  printf(Locale, String, Object�) PrintStream
+  format(String, Object�) PrintStream
+  format(Locale, String, Object�) PrintStream
+  flush()
+type Exception: Throwable
+  getMessage() String
+  printStackTrace(PrintStream)
+  printStackTrace(PrintWriter)
+  printStackTrace()
+  getCause() Throwable
+  getStackTrace() StackTraceElement[]
+  addSuppressed(Throwable)
+type Throwable
+  getMessage() String
+  printStackTrace(PrintStream)
+  printStackTrace(PrintWriter)
+  printStackTrace()
+  getCause() Throwable
+  getStackTrace() StackTraceElement[]
+type RuntimeException: Exception
+  getMessage() String
+type IllegalArgumentException: RuntimeException
+  getMessage() String
+type IllegalStateException: RuntimeException
+  getMessage() String
+type NullPointerException: RuntimeException
+  getMessage() String
+type UnsupportedOperationException: RuntimeException
+  getMessage() String
+type IOException: Exception
+  getMessage() String
+type Thread: Runnable
+  start()
+  run()
+  static sleep(Duration)
+  static sleep(long)
+  static sleep(long, int)
+  join(Duration) boolean
+  join(long)
+  join(long, int)
+  interrupt()
+  isInterrupted() boolean
+  isAlive() boolean
+  static currentThread() Thread
+  getName() String
+  setName(String)
+  setDaemon(boolean)
+  static ofVirtual() Thread.Builder.OfVirtual
+  static startVirtualThread(Runnable) Thread
+type Runnable
+  run()
+type Iterable<T>
+  iterator() Iterator<T>
+  forEach(Consumer<T>)
+type Iterator<E>
+  hasNext() boolean
+  next() E
+  remove()
+type Collection<E>: Iterable<E>
+  add(E) boolean
+  addAll(Collection<E>) boolean
+  remove(Object) boolean
+  removeIf(Predicate<E>) boolean
+  contains(Object) boolean
+  containsAll(Collection) boolean
+  size() int
+  isEmpty() boolean
+  clear()
+  stream() Stream<E>
+  toArray() Object[]
+  toArray(IntFunction<T[]>) T[]
+  toArray(T[]) T[]
+type SequencedCollection<E>: Collection<E>
+  getFirst() E
+  getLast() E
+  addFirst(E)
+  addLast(E)
+  removeFirst() E
+  removeLast() E
+  reversed() SequencedCollection<E>
+type SequencedMap<K, V>: Map<K, V>
+  firstEntry() Entry<K, V>
+  lastEntry() Entry<K, V>
+  reversed() SequencedMap<K, V>
+type SequencedSet<E>: SequencedCollection<E>, Set<E>
+  reversed() SequencedSet<E>
+type List<E>: SequencedCollection<E>
+  get(int) E
+  set(int, E) E
+  add(E) boolean
+  add(int, E)
+  addAll(Collection<E>) boolean
+  addAll(int, Collection<E>) boolean
+  remove(Object) boolean
+  remove(int) E
+  indexOf(Object) int
+  lastIndexOf(Object) int
+  sort(Comparator<E>)
+  subList(int, int) List<E>
+  replaceAll(UnaryOperator<E>)
+  getFirst() E
+  getLast() E
+  removeFirst() E
+  removeLast() E
+  reversed() List<E>
+  static of() List<E>
+  static of(E) List<E>
+  static of(E, E) List<E>
+  static copyOf(Collection<E>) List<E>
+type ArrayList<E>: AbstractList<E>, List<E>
+  ensureCapacity(int)
+  trimToSize()
+type LinkedList<E>: AbstractSequentialList<E>, List<E>, Deque<E>
+  addFirst(E)
+  addLast(E)
+  peek() E
+  poll() E
+  push(E)
+  pop() E
+type Set<E>: Collection<E>
+  static of() Set<E>
+  static of(E) Set<E>
+  static of(E, E) Set<E>
+  static copyOf(Collection<E>) Set<E>
+type HashSet<E>: AbstractSet<E>, Set<E>
+type LinkedHashSet<E>: HashSet<E>, SequencedSet<E>
+type TreeSet<E>: AbstractSet<E>, NavigableSet<E>
+  first() E
+  last() E
+  floor(E) E
+  ceiling(E) E
+  higher(E) E
+  lower(E) E
+type Map<K, V>
+  get(Object) V
+  put(K, V) V
+  containsKey(Object) boolean
+  containsValue(Object) boolean
+  remove(Object) V
+  remove(Object, Object) boolean
+  size() int
+  isEmpty() boolean
+  clear()
+  keySet() Set<K>
+  values() Collection<V>
+  entrySet() Set<Entry<K, V>>
+  getOrDefault(Object, V) V
+  putIfAbsent(K, V) V
+  computeIfAbsent(K, Function<K, V>) V
+  computeIfPresent(K, BiFunction<K, V, V>) V
+  compute(K, BiFunction<K, V, V>) V
+  merge(K, V, BiFunction<V, V, V>) V
+  forEach(BiConsumer<K, V>)
+  putAll(Map<K, V>)
+  static of() Map<K, V>
+  static of(K, V) Map<K, V>
+  static of(K, V, K, V) Map<K, V>
+  static entry(K, V) Entry<K, V>
+  static copyOf(Map<K, V>) Map<K, V>
+type HashMap<K, V>: AbstractMap<K, V>, Map<K, V>
+type LinkedHashMap<K, V>: HashMap<K, V>, SequencedMap<K, V>
+type TreeMap<K, V>: AbstractMap<K, V>, NavigableMap<K, V>
+  firstKey() K
+  lastKey() K
+  floorKey(K) K
+  ceilingKey(K) K
+  headMap(K) SortedMap<K, V>
+  headMap(K, boolean) NavigableMap<K, V>
+  tailMap(K) SortedMap<K, V>
+  tailMap(K, boolean) NavigableMap<K, V>
+type Entry<K, V>
+  getKey() K
+  getValue() V
+  setValue(V) V
+  static comparingByKey() Comparator<Entry<K, V>>
+  static comparingByKey(Comparator<K>) Comparator<Entry<K, V>>
+  static comparingByValue() Comparator<Entry<K, V>>
+  static comparingByValue(Comparator<V>) Comparator<Entry<K, V>>
+type Queue<E>: Collection<E>
+  offer(E) boolean
+  poll() E
+  peek() E
+type Deque<E>: Queue<E>, SequencedCollection<E>
+  addFirst(E)
+  addLast(E)
+  pollFirst() E
+  pollLast() E
+  peekFirst() E
+  peekLast() E
+  push(E)
+  pop() E
+type ArrayDeque<E>: AbstractCollection<E>, Deque<E>
+type PriorityQueue<E>: AbstractQueue<E>
+type Optional<T>
+  static of(T) Optional<T>
+  static ofNullable(T) Optional<T>
+  static empty() Optional<T>
+  isPresent() boolean
+  isEmpty() boolean
+  get() T
+  orElse(T) T
+  orElseGet(Supplier<T>) T
+  orElseThrow() T
+  orElseThrow(Supplier<X>) T
+  ifPresent(Consumer<T>)
+  ifPresentOrElse(Consumer<T>, Runnable)
+  map(Function<T, U>) Optional<U>
+  flatMap(Function<T, Optional<U>>) Optional<U>
+  filter(Predicate<T>) Optional<T>
+  stream() Stream<T>
+type Arrays
+  static asList(T�) List<T>
+  static sort(Object[])
+  static sort(byte[])
+  static sort(char[])
+  static stream(T[]) Stream<T>
+  static stream(double[]) DoubleStream
+  static stream(int[]) IntStream
+  static fill(Object[], Object)
+  static fill(Object[], int, int, Object)
+  static fill(boolean[], boolean)
+  static copyOf(T[], int) T[]
+  static copyOf(boolean[], int) boolean[]
+  static copyOf(byte[], int) byte[]
+  static copyOfRange(T[], int, int) T[]
+  static copyOfRange(boolean[], int, int) boolean[]
+  static copyOfRange(byte[], int, int) byte[]
+  toString() String
+  static toString(Object[]) String
+  static toString(boolean[]) String
+  static deepToString(Object[]) String
+  equals(Object) boolean
+  static equals(Object[], Object[]) boolean
+  static equals(boolean[], boolean[]) boolean
+  static binarySearch(Object[], Object) int
+  static binarySearch(T[], T, Comparator<T>) int
+  static binarySearch(Object[], int, int, Object) int
+type Collections
+  static sort(List<T>)
+  static sort(List<T>, Comparator<T>)
+  static reverse(List)
+  static shuffle(List)
+  static shuffle(List, Random)
+  static shuffle(List, RandomGenerator)
+  static max(Collection<T>) T
+  static max(Collection<T>, Comparator<T>) T
+  static min(Collection<T>) T
+  static min(Collection<T>, Comparator<T>) T
+  static unmodifiableList(List<T>) List<T>
+  static unmodifiableMap(Map<K, V>) Map<K, V>
+  static emptyList() List<T>
+  static emptyMap() Map<K, V>
+  static singletonList(T) List<T>
+  static nCopies(int, T) List<T>
+  static frequency(Collection, Object) int
+type Objects
+  equals(Object) boolean
+  static equals(Object, Object) boolean
+  static hash(Object�) int
+  hashCode() int
+  static hashCode(Object) int
+  static requireNonNull(T) T
+  static requireNonNull(T, String) T
+  static requireNonNull(T, Supplier<String>) T
+  static requireNonNullElse(T, T) T
+  static isNull(Object) boolean
+  static nonNull(Object) boolean
+  toString() String
+  static toString(Object) String
+  static toString(Object, String) String
+type Comparator<T>
+  static comparing(Function<T, U>) Comparator<T>
+  static comparing(Function<T, U>, Comparator<U>) Comparator<T>
+  static comparingInt(ToIntFunction<T>) Comparator<T>
+  thenComparing(Comparator<T>) Comparator<T>
+  thenComparing(Function<T, U>) Comparator<T>
+  thenComparing(Function<T, U>, Comparator<U>) Comparator<T>
+  reversed() Comparator<T>
+  static naturalOrder() Comparator<T>
+  static reverseOrder() Comparator<T>
+  compare(T, T) int
+type Scanner: Iterator<String>, Closeable
+  nextLine() String
+  nextInt() int
+  nextInt(int) int
+  nextDouble() double
+  next() String
+  next(String) String
+  next(Pattern) String
+  hasNext() boolean
+  hasNext(String) boolean
+  hasNext(Pattern) boolean
+  hasNextLine() boolean
+  hasNextInt() boolean
+  hasNextInt(int) boolean
+  close()
+type Random: RandomGenerator
+  nextInt() int
+  nextInt(int) int
+  nextInt(int, int) int
+  nextDouble() double
+  nextDouble(double) double
+  nextDouble(double, double) double
+  nextBoolean() boolean
+  nextLong() long
+  nextLong(long) long
+  nextLong(long, long) long
+  ints() IntStream
+  ints(long) IntStream
+  ints(int, int) IntStream
+type UUID: Comparable<UUID>
+  static randomUUID() UUID
+  static fromString(String) UUID
+  toString() String
+type Stream<T>: BaseStream<T, Stream<T>>
+  filter(Predicate<T>) Stream<T>
+  map(Function<T, R>) Stream<R>
+  mapToInt(ToIntFunction<T>) IntStream
+  mapToDouble(ToDoubleFunction<T>) DoubleStream
+  flatMap(Function<T, Stream<R>>) Stream<R>
+  collect(Collector<T, A, R>) R
+  collect(Supplier<R>, BiConsumer<R, T>, BiConsumer<R, R>) R
+  toList() List<T>
+  forEach(Consumer<T>)
+  reduce(T, BinaryOperator<T>) T
+  reduce(U, BiFunction<U, T, U>, BinaryOperator<U>) U
+  reduce(BinaryOperator<T>) Optional<T>
+  count() long
+  distinct() Stream<T>
+  sorted() Stream<T>
+  sorted(Comparator<T>) Stream<T>
+  limit(long) Stream<T>
+  skip(long) Stream<T>
+  anyMatch(Predicate<T>) boolean
+  allMatch(Predicate<T>) boolean
+  noneMatch(Predicate<T>) boolean
+  findFirst() Optional<T>
+  findAny() Optional<T>
+  min(Comparator<T>) Optional<T>
+  max(Comparator<T>) Optional<T>
+  peek(Consumer<T>) Stream<T>
+  static of(T) Stream<T>
+  static of(T�) Stream<T>
+  static iterate(T, UnaryOperator<T>) Stream<T>
+  static iterate(T, Predicate<T>, UnaryOperator<T>) Stream<T>
+  static generate(Supplier<T>) Stream<T>
+  static concat(Stream<T>, Stream<T>) Stream<T>
+  takeWhile(Predicate<T>) Stream<T>
+  dropWhile(Predicate<T>) Stream<T>
+type IntStream: BaseStream<Integer, IntStream>
+  static range(int, int) IntStream
+  static rangeClosed(int, int) IntStream
+  static of(int) IntStream
+  static of(int�) IntStream
+  sum() int
+  average() OptionalDouble
+  min() OptionalInt
+  max() OptionalInt
+  map(IntUnaryOperator) IntStream
+  mapToObj(IntFunction<U>) Stream<U>
+  boxed() Stream<Integer>
+  filter(IntPredicate) IntStream
+  forEach(IntConsumer)
+  toArray() int[]
+type DoubleStream: BaseStream<Double, DoubleStream>
+  sum() double
+  average() OptionalDouble
+  min() OptionalDouble
+  max() OptionalDouble
+  map(DoubleUnaryOperator) DoubleStream
+  filter(DoublePredicate) DoubleStream
+  boxed() Stream<Double>
+  toArray() double[]
+type Collectors
+  static toList() Collector<T, ?, List<T>>
+  static toSet() Collector<T, ?, Set<T>>
+  static toMap(Function<T, K>, Function<T, U>) Collector<T, ?, Map<K, U>>
+  static toMap(Function<T, K>, Function<T, U>, BinaryOperator<U>) Collector<T, ?, Map<K, U>>
+  static toMap(Function<T, K>, Function<T, U>, BinaryOperator<U>, Supplier<M>) Collector<T, ?, M>
+  static groupingBy(Function<T, K>) Collector<T, ?, Map<K, List<T>>>
+  static groupingBy(Function<T, K>, Collector<T, A, D>) Collector<T, ?, Map<K, D>>
+  static groupingBy(Function<T, K>, Supplier<M>, Collector<T, A, D>) Collector<T, ?, M>
+  static partitioningBy(Predicate<T>) Collector<T, ?, Map<Boolean, List<T>>>
+  static partitioningBy(Predicate<T>, Collector<T, A, D>) Collector<T, ?, Map<Boolean, D>>
+  static joining() Collector<CharSequence, ?, String>
+  static joining(CharSequence) Collector<CharSequence, ?, String>
+  static joining(CharSequence, CharSequence, CharSequence) Collector<CharSequence, ?, String>
+  static counting() Collector<T, ?, Long>
+  static mapping(Function<T, U>, Collector<U, A, R>) Collector<T, ?, R>
+  static summingInt(ToIntFunction<T>) Collector<T, ?, Integer>
+  static averagingDouble(ToDoubleFunction<T>) Collector<T, ?, Double>
+type Function<T, R>
+  apply(T) R
+  andThen(Function<R, V>) Function<T, V>
+  compose(Function<V, T>) Function<V, R>
+  static identity() Function<T, T>
+type Predicate<T>
+  test(T) boolean
+  and(Predicate<T>) Predicate<T>
+  or(Predicate<T>) Predicate<T>
+  negate() Predicate<T>
+  static not(Predicate<T>) Predicate<T>
+type Supplier<T>
+  get() T
+type Consumer<T>
+  accept(T)
+  andThen(Consumer<T>) Consumer<T>
+type BiFunction<T, U, R>
+  apply(T, U) R
+type ExecutorService: Executor, AutoCloseable
+  submit(Runnable, T) Future<T>
+  submit(Callable<T>) Future<T>
+  submit(Runnable) Future
+  execute(Runnable)
+  invokeAll(Collection<Callable<T>>) List<Future<T>>
+  invokeAll(Collection<Callable<T>>, long, TimeUnit) List<Future<T>>
+  shutdown()
+  awaitTermination(long, TimeUnit) boolean
+  close()
+type Executors
+  static newFixedThreadPool(int) ExecutorService
+  static newFixedThreadPool(int, ThreadFactory) ExecutorService
+  static newCachedThreadPool() ExecutorService
+  static newCachedThreadPool(ThreadFactory) ExecutorService
+  static newSingleThreadExecutor() ExecutorService
+  static newSingleThreadExecutor(ThreadFactory) ExecutorService
+  static newScheduledThreadPool(int) ScheduledExecutorService
+  static newScheduledThreadPool(int, ThreadFactory) ScheduledExecutorService
+  static newVirtualThreadPerTaskExecutor() ExecutorService
+type CompletableFuture<T>: Future<T>, CompletionStage<T>
+  static supplyAsync(Supplier<U>) CompletableFuture<U>
+  static supplyAsync(Supplier<U>, Executor) CompletableFuture<U>
+  static runAsync(Runnable) CompletableFuture<Void>
+  static runAsync(Runnable, Executor) CompletableFuture<Void>
+  thenApply(Function<T, U>) CompletableFuture<U>
+  thenAccept(Consumer<T>) CompletableFuture<Void>
+  thenCompose(Function<T, CompletionStage<U>>) CompletableFuture<U>
+  thenCombine(CompletionStage<U>, BiFunction<T, U, V>) CompletableFuture<V>
+  exceptionally(Function<Throwable, T>) CompletableFuture<T>
+  join() T
+  get() T
+  get(long, TimeUnit) T
+  complete(T) boolean
+  static allOf(CompletableFuture�) CompletableFuture<Void>
+  static anyOf(CompletableFuture�) CompletableFuture<Object>
+type Future<V>
+  get() V
+  get(long, TimeUnit) V
+  isDone() boolean
+  cancel(boolean) boolean
+type TimeUnit: Enum<TimeUnit>
+  static SECONDS TimeUnit
+  static MILLISECONDS TimeUnit
+  static MINUTES TimeUnit
+  static HOURS TimeUnit
+  static DAYS TimeUnit
+  sleep(long)
+type ConcurrentHashMap<K, V>: AbstractMap<K, V>, ConcurrentMap<K, V>
+type AtomicInteger: Number
+  get() int
+  set(int)
+  incrementAndGet() int
+  getAndIncrement() int
+  decrementAndGet() int
+  addAndGet(int) int
+  compareAndSet(int, int) boolean
+type Pattern
+  static compile(String) Pattern
+  static compile(String, int) Pattern
+  matcher(CharSequence) Matcher
+  static matches(String, CharSequence) boolean
+  static quote(String) String
+  split(CharSequence) String[]
+  split(CharSequence, int) String[]
+  static CASE_INSENSITIVE int
+  static MULTILINE int
+type Matcher: MatchResult
+  find() boolean
+  find(int) boolean
+  matches() boolean
+  group() String
+  group(String) String
+  group(int) String
+  groupCount() int
+  start() int
+  start(String) int
+  start(int) int
+  end() int
+  end(String) int
+  end(int) int
+  replaceAll(String) String
+  replaceAll(Function<MatchResult, String>) String
+  results() Stream<MatchResult>
+type Files
+  static readString(Path) String
+  static readString(Path, Charset) String
+  static writeString(Path, CharSequence, OpenOption�) Path
+  static writeString(Path, CharSequence, Charset, OpenOption�) Path
+  static readAllLines(Path) List<String>
+  static readAllLines(Path, Charset) List<String>
+  static readAllBytes(Path) byte[]
+  static write(Path, Iterable<CharSequence>, OpenOption�) Path
+  static write(Path, byte[], OpenOption�) Path
+  static write(Path, Iterable<CharSequence>, Charset, OpenOption�) Path
+  static lines(Path) Stream<String>
+  static lines(Path, Charset) Stream<String>
+  static exists(Path, LinkOption�) boolean
+  static isDirectory(Path, LinkOption�) boolean
+  static isRegularFile(Path, LinkOption�) boolean
+  static createDirectories(Path, FileAttribute�) Path
+  static createTempFile(String, String, FileAttribute�) Path
+  static createTempFile(Path, String, String, FileAttribute�) Path
+  static delete(Path)
+  static deleteIfExists(Path) boolean
+  static copy(Path, OutputStream) long
+  static copy(InputStream, Path, CopyOption�) long
+  static copy(Path, Path, CopyOption�) Path
+  static move(Path, Path, CopyOption�) Path
+  static list(Path) Stream<Path>
+  static walk(Path, FileVisitOption�) Stream<Path>
+  static walk(Path, int, FileVisitOption�) Stream<Path>
+  static size(Path) long
+  static newBufferedReader(Path) BufferedReader
+  static newBufferedReader(Path, Charset) BufferedReader
+  static newBufferedWriter(Path, OpenOption�) BufferedWriter
+  static newBufferedWriter(Path, Charset, OpenOption�) BufferedWriter
+type Path: Comparable<Path>, Iterable<Path>, Watchable
+  static of(String, String�) Path
+  static of(URI) Path
+  resolve(String) Path
+  resolve(String, String�) Path
+  resolve(Path) Path
+  getFileName() Path
+  getParent() Path
+  toAbsolutePath() Path
+  normalize() Path
+  relativize(Path) Path
+  startsWith(String) boolean
+  startsWith(Path) boolean
+  endsWith(String) boolean
+  endsWith(Path) boolean
+  toFile() File
+  toString() String
+type Paths
+  static get(String, String�) Path
+  static get(URI) Path
+type File: Comparable<File>
+  exists() boolean
+  isFile() boolean
+  isDirectory() boolean
+  getName() String
+  getPath() String
+  getParentFile() File
+  getAbsolutePath() String
+  listFiles() File[]
+  listFiles(FileFilter) File[]
+  listFiles(FilenameFilter) File[]
+  mkdirs() boolean
+  delete() boolean
+  length() long
+  toPath() Path
+type BufferedReader: Reader
+  readLine() String
+  lines() Stream<String>
+  read() int
+  read(CharBuffer) int
+  read(char[]) int
+  close()
+type BufferedWriter: Writer
+  write(String)
+  write(String, int, int)
+  write(char[])
+  newLine()
+  flush()
+  close()
+type InputStream: Closeable
+  read() int
+  read(byte[]) int
+  read(byte[], int, int) int
+  readAllBytes() byte[]
+  close()
+  transferTo(OutputStream) long
+type OutputStream: Closeable, Flushable
+  write(byte[])
+  write(int)
+  write(byte[], int, int)
+  flush()
+  close()
+type LocalDate: Temporal, ChronoLocalDate
+  static now() LocalDate
+  static now(Clock) LocalDate
+  static now(ZoneId) LocalDate
+  static of(int, Month, int) LocalDate
+  static of(int, int, int) LocalDate
+  static parse(CharSequence) LocalDate
+  static parse(CharSequence, DateTimeFormatter) LocalDate
+  plusDays(long) LocalDate
+  plusMonths(long) LocalDate
+  plusYears(long) LocalDate
+  minusDays(long) LocalDate
+  getYear() int
+  getMonth() Month
+  getMonthValue() int
+  getDayOfMonth() int
+  getDayOfWeek() DayOfWeek
+  isBefore(ChronoLocalDate) boolean
+  isAfter(ChronoLocalDate) boolean
+  isEqual(ChronoLocalDate) boolean
+  format(DateTimeFormatter) String
+  atStartOfDay() LocalDateTime
+  atStartOfDay(ZoneId) ZonedDateTime
+  until(ChronoLocalDate) Period
+  until(Temporal, TemporalUnit) long
+type LocalTime: Temporal, Comparable<LocalTime>
+  static now() LocalTime
+  static now(Clock) LocalTime
+  static now(ZoneId) LocalTime
+  static of(int, int) LocalTime
+  static of(int, int, int) LocalTime
+  static of(int, int, int, int) LocalTime
+  static parse(CharSequence) LocalTime
+  static parse(CharSequence, DateTimeFormatter) LocalTime
+  plusHours(long) LocalTime
+  plusMinutes(long) LocalTime
+  getHour() int
+  getMinute() int
+  getSecond() int
+  isBefore(LocalTime) boolean
+  isAfter(LocalTime) boolean
+  format(DateTimeFormatter) String
+type LocalDateTime: Temporal, ChronoLocalDateTime<LocalDate>
+  static now() LocalDateTime
+  static now(Clock) LocalDateTime
+  static now(ZoneId) LocalDateTime
+  static of(LocalDate, LocalTime) LocalDateTime
+  static of(int, Month, int, int, int) LocalDateTime
+  static of(int, int, int, int, int) LocalDateTime
+  static parse(CharSequence) LocalDateTime
+  static parse(CharSequence, DateTimeFormatter) LocalDateTime
+  plusDays(long) LocalDateTime
+  plusHours(long) LocalDateTime
+  plusMinutes(long) LocalDateTime
+  minusDays(long) LocalDateTime
+  toLocalDate() LocalDate
+  toLocalTime() LocalTime
+  getYear() int
+  getHour() int
+  getMinute() int
+  isBefore(ChronoLocalDateTime) boolean
+  isAfter(ChronoLocalDateTime) boolean
+  format(DateTimeFormatter) String
+  atZone(ZoneId) ZonedDateTime
+type Instant: Temporal, Comparable<Instant>
+  static now() Instant
+  static now(Clock) Instant
+  static ofEpochMilli(long) Instant
+  toEpochMilli() long
+  getEpochSecond() long
+  plus(TemporalAmount) Instant
+  plus(long, TemporalUnit) Instant
+  minus(TemporalAmount) Instant
+  minus(long, TemporalUnit) Instant
+  isBefore(Instant) boolean
+  isAfter(Instant) boolean
+type Duration: TemporalAmount, Comparable<Duration>
+  static ofSeconds(long) Duration
+  static ofSeconds(long, long) Duration
+  static ofMillis(long) Duration
+  static ofMinutes(long) Duration
+  static ofHours(long) Duration
+  static ofDays(long) Duration
+  static between(Temporal, Temporal) Duration
+  toMillis() long
+  toSeconds() long
+  toMinutes() long
+  toHours() long
+  plus(Duration) Duration
+  plus(long, TemporalUnit) Duration
+  minus(Duration) Duration
+  minus(long, TemporalUnit) Duration
+type DateTimeFormatter
+  static ofPattern(String) DateTimeFormatter
+  static ofPattern(String, Locale) DateTimeFormatter
+  format(TemporalAccessor) String
+  parse(CharSequence) TemporalAccessor
+  parse(CharSequence, ParsePosition) TemporalAccessor
+  parse(CharSequence, TemporalQuery<T>) T
+  static ISO_LOCAL_DATE DateTimeFormatter
+  static ISO_DATE_TIME DateTimeFormatter
+type BigDecimal: Number, Comparable<BigDecimal>
+  static valueOf(double) BigDecimal
+  static valueOf(long) BigDecimal
+  static valueOf(long, int) BigDecimal
+  add(BigDecimal) BigDecimal
+  add(BigDecimal, MathContext) BigDecimal
+  subtract(BigDecimal) BigDecimal
+  subtract(BigDecimal, MathContext) BigDecimal
+  multiply(BigDecimal) BigDecimal
+  multiply(BigDecimal, MathContext) BigDecimal
+  divide(BigDecimal) BigDecimal
+  divide(BigDecimal, MathContext) BigDecimal
+  divide(BigDecimal, RoundingMode) BigDecimal
+  setScale(int) BigDecimal
+  setScale(int, RoundingMode) BigDecimal
+  compareTo(BigDecimal) int
+  negate() BigDecimal
+  negate(MathContext) BigDecimal
+  toString() String
+  doubleValue() double
+  static ZERO BigDecimal
+  static ONE BigDecimal
+type BigInteger: Number, Comparable<BigInteger>
+  static valueOf(long) BigInteger
+  add(BigInteger) BigInteger
+  subtract(BigInteger) BigInteger
+  multiply(BigInteger) BigInteger
+  divide(BigInteger) BigInteger
+  mod(BigInteger) BigInteger
+  pow(int) BigInteger
+  gcd(BigInteger) BigInteger
+  compareTo(BigInteger) int
+  isProbablePrime(int) boolean
+  static ZERO BigInteger
+  static ONE BigInteger
+type URI: Comparable<URI>
+  static create(String) URI
+  getHost() String
+  getPath() String
+  getScheme() String
+  toURL() URL
+type HttpClient: AutoCloseable
+  static newHttpClient() HttpClient
+  static newBuilder() HttpClient.Builder
+  send(HttpRequest, HttpResponse.BodyHandler<T>) HttpResponse<T>
+  sendAsync(HttpRequest, HttpResponse.BodyHandler<T>) CompletableFuture<HttpResponse<T>>
+  sendAsync(HttpRequest, HttpResponse.BodyHandler<T>, HttpResponse.PushPromiseHandler<T>) CompletableFuture<HttpResponse<T>>
+type HttpRequest
+  static newBuilder() HttpRequest.Builder
+  static newBuilder(URI) HttpRequest.Builder
+  static newBuilder(HttpRequest, BiPredicate<String, String>) HttpRequest.Builder
+type HttpResponse<T>
+  body() T
+  statusCode() int
+  headers() HttpHeaders

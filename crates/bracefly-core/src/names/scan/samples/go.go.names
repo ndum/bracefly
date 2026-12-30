@@ -1,0 +1,16 @@
+const Limit -> =3
+const High -> Water
+const Low
+var ErrGone -> =errors.New("gone")
+var other
+type Water -> int
+type Tide
+field Tide.Height -> float64
+field Tide.Depth -> float64
+more Tide -> Base
+field Tide.at -> func(hour int) error
+type Named
+fn Named.Name() -> string
+fn Named.Show(w io.Writer, deep bool) -> (int, error)
+fn Find(name string, days ...int) -> (own *Harbor, err error)
+fn Harbor.Tides(days int) -> []Tide

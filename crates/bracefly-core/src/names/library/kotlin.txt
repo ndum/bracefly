@@ -1,0 +1,255 @@
+// The library of Kotlin, besides that of Java.
+println(message)
+print(message)
+readln() String
+readlnOrNull() String?
+listOf(vararg elements) List<T>
+mutableListOf(vararg elements) MutableList<T>
+arrayListOf(vararg elements) ArrayList<T>
+emptyList() List<T>
+listOfNotNull(vararg elements) List<T>
+mapOf(vararg pairs) Map<K, V>
+mutableMapOf(vararg pairs) MutableMap<K, V>
+emptyMap() Map<K, V>
+setOf(vararg elements) Set<T>
+mutableSetOf(vararg elements) MutableSet<T>
+arrayOf(vararg elements) Array<T>
+intArrayOf(vararg elements) IntArray
+sequenceOf(vararg elements) Sequence<T>
+generateSequence(next) Sequence<T>
+buildString(build) String
+buildList(build) List<T>
+repeat(times, action)
+require(value, lazyMessage)
+requireNotNull(value, lazyMessage)
+check(value, lazyMessage)
+checkNotNull(value, lazyMessage)
+error(message)
+TODO(reason)
+lazy(initializer) Lazy<T>
+run(block)
+with(receiver, block)
+runCatching(block) Result<T>
+maxOf(a, b)
+minOf(a, b)
+type "": String
+type 0: Int
+type 0.5: Double
+type Any
+  let(block)
+  run(block)
+  apply(block)
+  also(block)
+  takeIf(predicate)
+  takeUnless(predicate)
+  toString() String
+  equals(other) Boolean
+  hashCode() Int
+type String: Any
+  length Int
+  indices IntRange
+  lastIndex Int
+  isEmpty() Boolean
+  isNotEmpty() Boolean
+  isBlank() Boolean
+  isNotBlank() Boolean
+  isNullOrBlank() Boolean
+  contains(other, ignoreCase) Boolean
+  startsWith(prefix, ignoreCase) Boolean
+  endsWith(suffix, ignoreCase) Boolean
+  indexOf(string, startIndex) Int
+  substring(startIndex, endIndex) String
+  substringBefore(delimiter) String
+  substringAfter(delimiter) String
+  substringBeforeLast(delimiter) String
+  substringAfterLast(delimiter) String
+  replace(oldValue, newValue) String
+  split(vararg delimiters) List<String>
+  lines() List<String>
+  trim() String
+  trimIndent() String
+  trimMargin(marginPrefix) String
+  removePrefix(prefix) String
+  removeSuffix(suffix) String
+  uppercase() String
+  lowercase() String
+  padStart(length, padChar) String
+  padEnd(length, padChar) String
+  repeat(n) String
+  reversed() String
+  toInt() Int
+  toIntOrNull() Int?
+  toLong() Long
+  toDouble() Double
+  toDoubleOrNull() Double?
+  toRegex() Regex
+  format(vararg args) String
+  first() Char
+  last() Char
+type Iterable<T>: Any
+  size Int
+  map(transform) List<R>
+  mapNotNull(transform) List<R>
+  mapIndexed(transform) List<R>
+  flatMap(transform) List<R>
+  filter(predicate) List<T>
+  filterNot(predicate) List<T>
+  filterNotNull() List<T>
+  filterIsInstance() List<R>
+  forEach(action)
+  forEachIndexed(action)
+  first() T
+  firstOrNull(predicate) T?
+  last() T
+  lastOrNull(predicate) T?
+  single() T
+  find(predicate) T?
+  any(predicate) Boolean
+  all(predicate) Boolean
+  none(predicate) Boolean
+  count(predicate) Int
+  contains(element) Boolean
+  indexOf(element) Int
+  isEmpty() Boolean
+  isNotEmpty() Boolean
+  sortedBy(selector) List<T>
+  sortedByDescending(selector) List<T>
+  sorted() List<T>
+  sortedWith(comparator) List<T>
+  reversed() List<T>
+  distinct() List<T>
+  distinctBy(selector) List<T>
+  take(n) List<T>
+  takeLast(n) List<T>
+  takeWhile(predicate) List<T>
+  drop(n) List<T>
+  dropLast(n) List<T>
+  chunked(size) List<List<T>>
+  windowed(size, step) List<List<T>>
+  zip(other) List<Pair<T, R>>
+  zipWithNext() List<Pair<T, T>>
+  groupBy(keySelector) Map<K, List<T>>
+  associate(transform) Map<K, V>
+  associateBy(keySelector) Map<K, T>
+  associateWith(valueSelector) Map<T, V>
+  partition(predicate) Pair<List<T>, List<T>>
+  fold(initial, operation)
+  reduce(operation) T
+  sum() T
+  sumOf(selector)
+  average() Double
+  maxOrNull() T?
+  minOrNull() T?
+  maxByOrNull(selector) T?
+  minByOrNull(selector) T?
+  joinToString(separator, prefix, postfix, limit, truncated, transform) String
+  toList() List<T>
+  toMutableList() MutableList<T>
+  toSet() Set<T>
+  toTypedArray() Array<T>
+  asSequence() Sequence<T>
+  withIndex() Iterable<IndexedValue<T>>
+type List<T>: Iterable<T>
+  get(index) T
+  getOrNull(index) T?
+  getOrElse(index, defaultValue) T
+  indices IntRange
+  lastIndex Int
+  subList(fromIndex, toIndex) List<T>
+type MutableList<T>: List<T>
+  add(element) Boolean
+  addAll(elements) Boolean
+  remove(element) Boolean
+  removeAt(index) T
+  removeAll(predicate) Boolean
+  removeFirst() T
+  removeLast() T
+  clear()
+  sort()
+  sortBy(selector)
+  shuffle()
+type Array<T>: List<T>
+type Set<T>: Iterable<T>
+  union(other) Set<T>
+  intersect(other) Set<T>
+  subtract(other) Set<T>
+type MutableSet<T>: Set<T>
+  add(element) Boolean
+  remove(element) Boolean
+  clear()
+type Sequence<T>: Iterable<T>
+type Map<K, V>: Any
+  size Int
+  keys Set<K>
+  values Iterable<V>
+  entries Set<Entry<K, V>>
+  get(key) V?
+  getValue(key) V
+  getOrDefault(key, defaultValue) V
+  getOrElse(key, defaultValue) V
+  containsKey(key) Boolean
+  containsValue(value) Boolean
+  isEmpty() Boolean
+  isNotEmpty() Boolean
+  forEach(action)
+  map(transform) List<R>
+  filter(predicate) Map<K, V>
+  mapValues(transform) Map<K, R>
+  mapKeys(transform) Map<R, V>
+  toList() List<Pair<K, V>>
+  toMutableMap() MutableMap<K, V>
+type MutableMap<K, V>: Map<K, V>
+  put(key, value) V?
+  putAll(from)
+  remove(key) V?
+  getOrPut(key, defaultValue) V
+  clear()
+type Entry<K, V>
+  key K
+  value V
+type Pair<A, B>
+  first A
+  second B
+  toList() List<A>
+type Int: Any
+  toLong() Long
+  toDouble() Double
+  toFloat() Float
+  toChar() Char
+  coerceAtLeast(minimumValue) Int
+  coerceAtMost(maximumValue) Int
+  coerceIn(minimumValue, maximumValue) Int
+  static MAX_VALUE Int
+  static MIN_VALUE Int
+type Long: Int
+type Double: Int
+  isNaN() Boolean
+type Result<T>
+  isSuccess Boolean
+  isFailure Boolean
+  getOrNull() T?
+  getOrElse(onFailure) T
+  getOrThrow() T
+  onSuccess(action) Result<T>
+  onFailure(action) Result<T>
+  exceptionOrNull() Throwable?
+type Regex
+  matches(input) Boolean
+  containsMatchIn(input) Boolean
+  find(input, startIndex) MatchResult?
+  findAll(input, startIndex) Sequence<MatchResult>
+  replace(input, replacement) String
+  split(input, limit) List<String>
+type MatchResult
+  value String
+  groupValues List<String>
+  range IntRange
+type File: Any
+  readText() String
+  writeText(text)
+  appendText(text)
+  readLines() List<String>
+  forEachLine(action)
+  exists() Boolean
+  extension String
+  nameWithoutExtension String

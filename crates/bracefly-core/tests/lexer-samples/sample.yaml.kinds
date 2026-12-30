@@ -1,0 +1,65 @@
+language: yaml
+%YAML 1.2
+mmmmmmmmm
+---
+kkk
+# A made-up workflow.
+ccccccccccccccccccccc
+name: Build and test
+pppp
+on:
+pp
+  push:
+  pppp
+    branches: [main, "release/*"]
+    pppppppp         sssssssssss
+env:
+ppp
+  COUNT: 3
+  ppppp  n
+  RATIO: -1.5
+  ppppp  nnnn
+  EMPTY: ~
+  ppppp  k
+  ENABLED: true
+  ppppppp  kkkk
+  URL: http://example.com/#top
+  ppp
+jobs:
+pppp
+  test:
+  pppp
+    runs-on: ubuntu-latest
+    ppppppp
+    steps:
+    ppppp
+      - uses: actions/checkout@v4
+        pppp
+      - name: Run
+        pppp
+        run: |
+        ppp
+          cargo test # not a comment
+          ssssssssssssssssssssssssss
+          echo "done"
+          sssssssssss
+      - name: Quoted 'single' and "double \t escape"
+        pppp
+        with: { key: value, other: 2 }
+        pppp    ppp         ppppp  n
+defaults: &defaults
+pppppppp  mmmmmmmmm
+  adapter: postgres
+  ppppppp
+dev:
+ppp
+  <<: *defaults
+  pp  mmmmmmmmm
+  tag: !!str 123
+  ppp  mmmmm nnn
+text: "a string
+pppp  sssssssss
+  that goes on"
+sssssssssssssss
+...
+kkk

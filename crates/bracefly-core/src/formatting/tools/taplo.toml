@@ -1,0 +1,10 @@
+# TOML: https://taplo.tamasfe.dev
+name = "Taplo"
+languages = ["toml"]
+command = "taplo fmt -"
+files = ["taplo.toml", ".taplo.toml"]
+install = [
+    "winget install --id tamasfe.taplo",
+    "brew install taplo",
+    "npm install --global @taplo/cli",
+]

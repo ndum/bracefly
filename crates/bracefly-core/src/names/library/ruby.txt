@@ -1,0 +1,263 @@
+// The library of Ruby.
+puts(*objects)
+print(*objects)
+p(*objects)
+pp(*objects)
+gets() String
+require(name) bool
+require_relative(name) bool
+raise(error, message)
+format(format, *values) String
+sprintf(format, *values) String
+printf(format, *values)
+rand(max) Integer
+sleep(seconds) Integer
+loop()
+lambda() Proc
+proc() Proc
+attr_accessor(*names)
+attr_reader(*names)
+attr_writer(*names)
+private(*names)
+freeze()
+type "": String
+type []: Array
+type {}: Hash
+type 0: Integer
+type 0.5: Float
+type Object
+  to_s String
+  inspect String
+  class Class
+  nil? bool
+  is_a?(type) bool
+  respond_to?(name) bool
+  send(name, *values)
+  dup
+  clone
+  freeze
+  frozen? bool
+  tap
+  then
+  instance_variables Array
+  methods Array
+  object_id Integer
+type String: Object
+  length Integer
+  size Integer
+  empty? bool
+  upcase String
+  downcase String
+  capitalize String
+  swapcase String
+  reverse String
+  strip String
+  lstrip String
+  rstrip String
+  chomp String
+  chars Array
+  lines Array
+  bytes Array
+  split(separator) Array
+  sub(pattern, replacement) String
+  gsub(pattern, replacement) String
+  tr(from, to) String
+  include?(other) bool
+  start_with?(*prefixes) bool
+  end_with?(*suffixes) bool
+  index(other) Integer
+  slice(start, length) String
+  center(width) String
+  ljust(width) String
+  rjust(width) String
+  to_i Integer
+  to_f Float
+  to_sym Symbol
+  match(pattern) MatchData
+  match?(pattern) bool
+  scan(pattern) Array
+  each_char
+  each_line
+  concat(*others) String
+  encoding Encoding
+  force_encoding(encoding) String
+type Symbol: Object
+  to_proc Proc
+type Enumerable: Object
+  map Array
+  each_with_index
+  each_with_object(object)
+  each_slice(count)
+  each_cons(count)
+  select Array
+  filter Array
+  reject Array
+  find
+  detect
+  find_index Integer
+  reduce(start)
+  inject(start)
+  sum
+  count Integer
+  min
+  max
+  min_by
+  max_by
+  minmax Array
+  sort Array
+  sort_by Array
+  group_by Hash
+  partition Array
+  zip(*others) Array
+  include?(object) bool
+  any? bool
+  all? bool
+  none? bool
+  first(count)
+  take(count) Array
+  take_while Array
+  drop(count) Array
+  drop_while Array
+  flat_map Array
+  filter_map Array
+  tally Hash
+  uniq Array
+  to_a Array
+  to_h Hash
+  to_set Set
+  lazy
+type Array: Enumerable
+  each
+  length Integer
+  size Integer
+  empty? bool
+  push(*objects) Array
+  append(*objects) Array
+  pop
+  shift
+  unshift(*objects) Array
+  prepend(*objects) Array
+  insert(index, *objects) Array
+  concat(*others) Array
+  last(count)
+  index(object) Integer
+  delete(object)
+  delete_at(index)
+  delete_if Array
+  compact Array
+  flatten Array
+  reverse Array
+  rotate(count) Array
+  shuffle Array
+  sample
+  join(separator) String
+  slice(start, length) Array
+  combination(count)
+  permutation(count)
+  product(*others) Array
+  transpose Array
+  clear Array
+type Hash: Enumerable
+  each
+  each_pair
+  each_key
+  each_value
+  keys Array
+  values Array
+  length Integer
+  size Integer
+  empty? bool
+  key?(key) bool
+  value?(value) bool
+  fetch(key, default)
+  dig(*keys)
+  store(key, value)
+  delete(key)
+  merge(*others) Hash
+  merge!(*others) Hash
+  transform_values Hash
+  transform_keys Hash
+  invert Hash
+  slice(*keys) Hash
+  except(*keys) Hash
+  compact Hash
+  clear Hash
+type Integer: Object
+  times
+  upto(limit)
+  downto(limit)
+  step(limit, step)
+  even? bool
+  odd? bool
+  zero? bool
+  positive? bool
+  negative? bool
+  abs Integer
+  pred Integer
+  succ Integer
+  chr String
+  digits Array
+  gcd(other) Integer
+  to_f Float
+  clamp(least, most) Integer
+type Float: Object
+  round(digits) Float
+  floor Integer
+  ceil Integer
+  abs Float
+  nan? bool
+  to_i Integer
+type File
+  static read(path) String
+  static write(path, text) Integer
+  static open(path, mode) File
+  static exist?(path) bool
+  static file?(path) bool
+  static directory?(path) bool
+  static basename(path, suffix) String
+  static dirname(path) String
+  static extname(path) String
+  static join(*parts) String
+  static expand_path(path, folder) String
+  static readlines(path) Array
+  static foreach(path)
+  static delete(*paths) Integer
+type Dir
+  static glob(pattern) Array
+  static pwd String
+  static mkdir(path)
+  static children(path) Array
+type Time
+  static now Time
+  static at(seconds) Time
+  strftime(format) String
+  year Integer
+  month Integer
+  day Integer
+  hour Integer
+  min Integer
+  sec Integer
+  to_i Integer
+type Math
+  sqrt(x) Float
+  sin(x) Float
+  cos(x) Float
+  log(x) Float
+  hypot(x, y) Float
+  PI Float
+type StandardError
+  message String
+  backtrace Array
+  full_message String
+type ArgumentError: StandardError
+type RuntimeError: StandardError
+type Set: Enumerable
+  add(object) Set
+  delete(object) Set
+  each
+  size Integer
+type Struct
+type Proc
+  call(*values)
+type Kernel
+type Comparable

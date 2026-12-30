@@ -1,0 +1,3 @@
+# Text files are stored and checked out with LF on macOS and on Windows,
+# whatever core.autocrlf says on a machine.
+* text=auto eol=lf

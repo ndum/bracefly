@@ -1,0 +1,42 @@
+// A made-up sheet.
+@use "sass:math" as m;
+@import 'reset', "theme";
+
+$primary: #3366ff !default;
+$sizes: (
+  small: 10px,
+  "large": math.div(20px, 2),
+);
+
+/* A block
+   comment. */
+@mixin button($color, $pad: 1rem) {
+  padding: $pad math.div($pad, 2);
+  &:hover:not(.disabled) { color: darken($color, 10%); }
+  &-icon > svg { fill: currentColor }
+}
+
+@function double($n) {
+  @return $n * 2;
+}
+
+%placeholder { margin: 0 auto; }
+
+.nav {
+  @include button($primary, $pad: 2em);
+  @extend %placeholder;
+  width: calc(100% - #{$gap});
+  margin-#{$side}: -1.5px;
+  #{$prop}: url("img/#{$name}.png") no-repeat;
+  --var: #{$primary};
+  .item-#{$index} & { color: red !important; }
+  a:hover, b { top: 0 }
+  @if $a == b and not $c {
+    display: none;
+  } @else if $on { display: block }
+  @each $name, $size in $sizes {
+    .w-#{$name} { width: $size; }
+  }
+  @for $i from 1 through 3 { .m-#{$i} { margin: $i * 4px } }
+  @media screen and (min-width: 40em) { float: left; }
+}

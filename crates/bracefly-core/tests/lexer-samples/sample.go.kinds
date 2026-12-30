@@ -1,0 +1,121 @@
+language: go
+// Package shop is made up.
+ccccccccccccccccccccccccccc
+package shop
+kkkkkkk
+
+
+import (
+kkkkkk
+	"context"
+ sssssssss
+	log "log/slog"
+     ssssssssss
+)
+
+
+
+const MaxSize = 1 << 10
+kkkkk           n    nn
+
+
+type Item struct {
+kkkk yyyy kkkkkk
+	Name  string `json:"name,omitempty"`
+       yyyyyy sssssssssssssssssssssss
+	Price float64
+       yyyyyyy
+	next  *Item
+        yyyy
+}
+
+
+
+type Store interface {
+kkkk yyyyy kkkkkkkkk
+	Find(ctx context.Context, key string) (*Item, error)
+ llll             yyyyyyy      yyyyyy    yyyy  yyyyy
+}
+
+
+
+type Handler func(w http.ResponseWriter, r *http.Request)
+kkkk yyyyyyy kkkk        yyyyyyyyyyyyyy          yyyyyyy
+
+
+var items = map[string]Item{
+kkk         kkk yyyyyy yyyy
+	"a": {Name: "b", Price: 1.5e3},
+ sss   pppp  sss  ppppp  nnnnn
+}
+
+
+
+func New(size int) *Shop {
+kkkk fff      yyy   yyyy
+	return &Shop{size: size, done: make(chan struct{})}
+ kkkkkk  yyyy pppp        pppp  llll kkkk kkkkkk
+}
+
+
+
+func (s *Shop) Run(ctx context.Context) error {
+kkkk     yyyy  fff             yyyyyyy  yyyyy
+	defer s.mu.Unlock()
+ kkkkk   pp llllll
+	go func() {
+ kk kkkk
+		s.done <- struct{}{}
+    pppp    kkkkkk
+	}()
+
+	for i, item := range s.items {
+ kkk            kkkkk   ppppp
+		if item.next == nil && i > 0x1F {
+  kk      pppp    kkk        nnnn
+			continue
+   kkkkkkkk
+		}
+
+		log.Info("item\t%s\n", item.Name, 'x', '\'')
+      llll ssssskksskks       pppp  sss  skks
+	}
+
+	switch x := s.size; x {
+ kkkkkk        pppp
+	case 1, limit:
+ kkkk n
+		fallthrough
+  kkkkkkkkkkk
+	default:
+ kkkkkkk
+		return errors.New(`raw \n
+  kkkkkk        lll sssssss
+text`)
+sssss
+	}
+
+	select {
+ kkkkkk
+	case <-ctx.Done():
+ kkkk       llll
+		return ctx.Err()
+  kkkkkk     lll
+	}
+
+}
+
+
+
+func Map[T, U any](list []T, f func(T) U) []U {
+kkkk fff y  y yyy         y    kkkk y  y    y
+	/* A block
+ cccccccccc
+	   comment. */
+ccccccccccccccc
+	var result []U
+ kkk          y
+	return append(result, f(list[0]))
+ kkkkkk llllll         l      n
+}
+

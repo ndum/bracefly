@@ -1,0 +1,5 @@
+# C#: https://csharpier.com
+name = "CSharpier"
+languages = ["csharp"]
+command = "csharpier format --stdin-path {file}"
+install = "dotnet tool install --global csharpier"

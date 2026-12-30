@@ -1,0 +1,5 @@
+# Swift, which brings it along: https://github.com/swiftlang/swift-format
+name = "swift-format"
+languages = ["swift"]
+command = ["swift format --assume-filename {file}", "swift-format --assume-filename {file}"]
+page = "https://www.swift.org/install/"

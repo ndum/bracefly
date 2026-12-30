@@ -1,0 +1,12 @@
+const LIMIT -> =3
+type Harbor -> Place, Named
+static const Harbor.SIGN -> ='a'
+shut field Harbor.rows -> ?array
+shut static field Harbor.count -> int
+fn Harbor.__construct(private readonly string $name, int $days = 3)
+shut field Harbor.name -> string
+static fn Harbor.of(string $name) -> ?static
+shut fn Harbor.tides(int $days, array ...$more) -> array
+type Water
+static const Water.High -> Water
+fn draw(array &$rows, $color = 'navy')

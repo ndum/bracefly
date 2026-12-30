@@ -1,0 +1,10 @@
+[package]
+name = "bracefly-core"
+description = "The core of Bracefly without system calls: text buffer, editing, search, encodings, settings and lexers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

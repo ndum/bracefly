@@ -1,0 +1,10 @@
+# Ruby: https://rubocop.org
+# It ends with 1 where something is left that it does not change. Its
+# configuration can name programs, and so can the options in `.rubocop`.
+name = "RuboCop"
+languages = ["ruby"]
+command = "rubocop --fix-layout --stderr --stdin {file}"
+files = [".rubocop.yml", ".rubocop", ".config/.rubocop.yml", ".config/rubocop/config.yml"]
+programs = [".rubocop.yml", ".rubocop", ".config/.rubocop.yml", ".config/rubocop/config.yml"]
+codes = [1]
+install = "gem install rubocop"

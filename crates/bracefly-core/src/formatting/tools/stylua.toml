@@ -1,0 +1,8 @@
+# Lua: https://github.com/JohnnyMorganz/StyLua
+name = "StyLua"
+languages = ["lua"]
+command = "stylua --stdin-filepath {file} -"
+files = ["stylua.toml", ".stylua.toml", ".editorconfig"]
+spaces = "--indent-type Spaces --indent-width {width}"
+install = ["winget install --id JohnnyMorganz.StyLua", "brew install stylua"]
+page = "https://github.com/JohnnyMorganz/StyLua/releases"

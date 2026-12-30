@@ -1,0 +1,175 @@
+// The library of Dart.
+print(Object? object)
+identical(Object? a, Object? b) bool
+type "": String
+type 0: int
+type 0.5: double
+type []<E>: List<E>
+type {}<K, V>: Map<K, V>
+type Object
+  toString() String
+  hashCode int
+  runtimeType Type
+type String: Object
+  length int
+  isEmpty bool
+  isNotEmpty bool
+  contains(Pattern other, [int startIndex]) bool
+  startsWith(Pattern pattern, [int index]) bool
+  endsWith(String other) bool
+  indexOf(Pattern pattern, [int start]) int
+  lastIndexOf(Pattern pattern, [int start]) int
+  substring(int start, [int end]) String
+  split(Pattern pattern) List<String>
+  replaceAll(Pattern from, String replace) String
+  replaceFirst(Pattern from, String to) String
+  toLowerCase() String
+  toUpperCase() String
+  trim() String
+  trimLeft() String
+  trimRight() String
+  padLeft(int width, [String padding]) String
+  padRight(int width, [String padding]) String
+  codeUnitAt(int index) int
+  compareTo(String other) int
+type num: Object
+  abs() num
+  ceil() int
+  floor() int
+  round() int
+  truncate() int
+  toInt() int
+  toDouble() double
+  toStringAsFixed(int fractionDigits) String
+  clamp(num lowerLimit, num upperLimit) num
+  isNaN bool
+  isNegative bool
+  sign num
+type int: num
+  isEven bool
+  isOdd bool
+  toRadixString(int radix) String
+  static parse(String source) int
+  static tryParse(String source) int?
+type double: num
+  static parse(String source) double
+  static tryParse(String source) double?
+  static infinity double
+type Iterable<E>: Object
+  length int
+  isEmpty bool
+  isNotEmpty bool
+  first E
+  last E
+  single E
+  map(T Function(E e) toElement) Iterable<T>
+  where(bool Function(E element) test) Iterable<E>
+  whereType() Iterable<T>
+  expand(Iterable<T> Function(E element) toElements) Iterable<T>
+  forEach(void Function(E element) action)
+  fold(T initialValue, T Function(T previous, E element) combine) T
+  reduce(E Function(E value, E element) combine) E
+  any(bool Function(E element) test) bool
+  every(bool Function(E element) test) bool
+  contains(Object? element) bool
+  firstWhere(bool Function(E element) test, {E Function() orElse}) E
+  lastWhere(bool Function(E element) test, {E Function() orElse}) E
+  take(int count) Iterable<E>
+  skip(int count) Iterable<E>
+  join([String separator]) String
+  elementAt(int index) E
+  toList({bool growable}) List<E>
+  toSet() Set<E>
+type List<E>: Iterable<E>
+  add(E value)
+  addAll(Iterable<E> iterable)
+  insert(int index, E element)
+  remove(Object? value) bool
+  removeAt(int index) E
+  removeLast() E
+  removeWhere(bool Function(E element) test)
+  clear()
+  sort([int Function(E a, E b) compare])
+  shuffle([Random random])
+  indexOf(E element, [int start]) int
+  indexWhere(bool Function(E element) test, [int start]) int
+  sublist(int start, [int end]) List<E>
+  reversed Iterable<E>
+  asMap() Map<int, E>
+  static filled(int length, E fill) List<E>
+  static generate(int length, E Function(int index) generator) List<E>
+  static from(Iterable elements) List<E>
+type Set<E>: Iterable<E>
+  add(E value) bool
+  addAll(Iterable<E> elements)
+  remove(Object? value) bool
+  union(Set<E> other) Set<E>
+  intersection(Set<Object?> other) Set<E>
+  difference(Set<Object?> other) Set<E>
+  clear()
+type Map<K, V>: Object
+  length int
+  isEmpty bool
+  isNotEmpty bool
+  keys Iterable<K>
+  values Iterable<V>
+  entries Iterable<MapEntry<K, V>>
+  containsKey(Object? key) bool
+  containsValue(Object? value) bool
+  putIfAbsent(K key, V Function() ifAbsent) V
+  update(K key, V Function(V value) update, {V Function() ifAbsent}) V
+  addAll(Map<K, V> other)
+  remove(Object? key) V?
+  removeWhere(bool Function(K key, V value) test)
+  forEach(void Function(K key, V value) action)
+  map(MapEntry<R, S> Function(K key, V value) convert) Map<R, S>
+  clear()
+type MapEntry<K, V>
+  key K
+  value V
+type Future<T>
+  then(R Function(T value) onValue, {Function onError}) Future<R>
+  catchError(Function onError) Future<T>
+  whenComplete(void Function() action) Future<T>
+  timeout(Duration timeLimit) Future<T>
+  static delayed(Duration duration, [T Function() computation]) Future<T>
+  static value([T value]) Future<T>
+  static wait(Iterable<Future<T>> futures) Future<List<T>>
+type Stream<T>
+  listen(void Function(T event) onData, {Function onError, void Function() onDone}) StreamSubscription<T>
+  map(S Function(T event) convert) Stream<S>
+  where(bool Function(T event) test) Stream<T>
+  toList() Future<List<T>>
+type Duration
+  inDays int
+  inHours int
+  inMinutes int
+  inSeconds int
+  inMilliseconds int
+type DateTime
+  static now() DateTime
+  static parse(String formattedString) DateTime
+  add(Duration duration) DateTime
+  subtract(Duration duration) DateTime
+  difference(DateTime other) Duration
+  isBefore(DateTime other) bool
+  isAfter(DateTime other) bool
+  toIso8601String() String
+  year int
+  month int
+  day int
+  hour int
+  minute int
+  second int
+  weekday int
+  millisecondsSinceEpoch int
+type Exception
+type RegExp
+  hasMatch(String input) bool
+  firstMatch(String input) RegExpMatch?
+  allMatches(String input) Iterable<RegExpMatch>
+type StringBuffer
+  write(Object? object)
+  writeln([Object? object])
+  toString() String
+  length int

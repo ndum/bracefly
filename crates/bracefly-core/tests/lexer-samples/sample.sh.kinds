@@ -1,0 +1,65 @@
+language: shell
+#!/bin/sh
+ccccccccc
+# A made-up install script.
+ccccccccccccccccccccccccccc
+set -eu
+lll
+PREFIX="${HOME}/apps"
+pppppp spppppppssssss
+count=0
+ppppp n
+readonly NAME=bracefly VERSION=1
+kkkkkkkk pppp          ppppppp n
+log() {
+fff   k
+  echo "[$NAME] $*" >&2
+  llll sspppppsspps   n
+}
+k
+function cleanup {
+kkkkkkkk fffffff k
+  rm -f "$tmp"
+  ll    spppps
+}
+k
+if [ -d "$PREFIX" ] && [ "$count" -eq 0 ]; then
+kk      sppppppps        spppppps     n    kkkk
+  log "folder exists: $(basename "$PREFIX")"
+  lll ssssssssssssssss  llllllll sppppppps s
+elif test -n "$1"; then
+kkkk llll    spps  kkkk
+  count=$((count + 1))
+  ppppp    ppppp   n
+fi
+kk
+for file in *.txt; do
+kkk      kk        kk
+  case "$file" in
+  kkkk sppppps kk
+    a*|b*) echo 'starts with a or b';;
+           llll ssssssssssssssssssss
+    *) echo "other: \"$file\"";;
+       llll sssssssskkpppppkks
+  esac
+  kkkk
+done
+kkkk
+cat <<-EOF > "$PREFIX/readme.txt"
+lll kkkkkk   spppppppssssssssssss
+	Installed $NAME in $PREFIX
+ssssssssssspppppssssppppppp
+	EOF
+kkkk
+cat <<'END'
+lll kkkkkkk
+No $expansion here
+ssssssssssssssssss
+END
+kkk
+echo 'a string
+llll sssssssss
+over two lines' 2>&1
+sssssssssssssss n  n
+x=`date` # backquotes
+p  llll  cccccccccccc

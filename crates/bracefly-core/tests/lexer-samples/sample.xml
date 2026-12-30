@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<?xml-stylesheet type="text/xsl"
+  href='style.xsl'?>
+<!-- A made-up
+     file. -->
+<shop:items xmlns:shop="urn:shop" größe="1">
+  <item id="1" style="color: red" onclick="go(1)">
+    Tom &amp; Jerry &#169; 1 < 2
+  </item>
+  <straße name="a"
+          number = '2'/>
+  <script>if (a &lt; b) { var x = 1; }</script>
+  <![CDATA[ <b>no tag</b> &amp;
+     more ]]><empty/>
+</shop:items>

@@ -1,0 +1,95 @@
+language: cpp
+// A made-up file.
+cccccccccccccccccc
+#include <vector>
+mmmmmmmm ssssssss
+#include "shop.hpp"
+mmmmmmmm ssssssssss
+
+
+namespace shop::detail {
+kkkkkkkkk
+
+
+template <typename T, int N = 4>
+kkkkkkkk  kkkkkkkk y  yyy     n
+class Buffer final : public Base<T> {
+kkkkk yyyyyy kkkkk   kkkkkk yyyy y
+public:
+kkkkkk
+    explicit Buffer(std::size_t size) : size_(size), data_{new T[size]} {}
+    kkkkkkkk ffffff      yyyyyy                            kkk y
+    ~Buffer() override = default;
+     ffffff   kkkkkkkk   kkkkkkk
+    Buffer(const Buffer &) = delete;
+    llllll kkkkk yyyyyy      kkkkkk
+
+
+    [[nodiscard]] constexpr auto size() const noexcept -> std::size_t { return size_; }
+    mmmmmmmmmmmmm kkkkkkkkk kkkk ffff   kkkkk kkkkkkkk         yyyyyy   kkkkkk
+    T &operator[](std::size_t index);
+    y  kkkkkkkk        yyyyyy
+    virtual void draw(const Canvas &canvas) = 0;
+    kkkkkkk kkkk ffff kkkkk yyyyyy            n
+
+
+private:
+kkkkkkk
+    static constexpr int kMax = 1'000'000;
+    kkkkkk kkkkkkkkk yyy        nnnnnnnnn
+    std::unique_ptr<T[]> data_;
+         yyyyyyyyyy y
+};
+
+
+
+} // namespace
+  cccccccccccc
+
+
+std::vector<int> Shop::numbers(int count) const {
+     yyyyyy yyy  yyyy  fffffff yyy        kkkkk
+    std::lock_guard<std::mutex> lock(mutex_);
+         yyyyyyyyyy      yyyyy
+    std::string name("shop"), path = R"(C:\new\"folder")";
+         yyyyyy      ssssss          ssssssssssssssssssss
+    std::vector<int> result(count, 0);
+         yyyyyy yyy                n
+    auto raw = R"json(
+    kkkk       sssssss
+      {"a": ")"}
+ssssssssssssssss
+    )json";
+ssssssssss
+    for (auto &&value : result) {
+    kkk  kkkk
+        value = static_cast<int>(value * 0b1010u) + this->offset_;
+                kkkkkkkkkkk yyy          nnnnnnn    kkkk  ppppppp
+    }
+
+    std::sort(result.begin(), result.end(), [](int a, int b) { return a < b; });
+         llll        lllll           lll       yyy    yyy      kkkkkk
+    if (const auto it = map.find(name); it != map.end()) {
+    kk  kkkkk kkkk          llll                  lll
+        std::cout << it->second.size() << u8"é" << '\\' << std::endl;
+                         pppppp llll      sssss    skks
+    }
+
+    return result;
+    kkkkkk
+}
+
+
+
+Shop::Shop(int size) : size_(size) {}
+yyyy  ffff yyy
+
+
+int main() {
+yyy ffff
+    co_await run();
+    kkkkkkkk lll
+    throw std::runtime_error("no");
+    kkkkk      yyyyyyyyyyyyy ssss
+}
+

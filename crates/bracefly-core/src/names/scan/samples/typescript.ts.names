@@ -1,0 +1,19 @@
+type Name -> string | number
+type Water
+static const Water.High -> Water
+static const Water.Low -> Water
+type Tide -> Base, Other<Name>
+field Tide.height -> number
+field Tide.time -> Date
+fn Tide.at(hour: number) -> Tide
+type Harbor<T> -> Place, Named
+static field Harbor.count -> =0
+shut field Harbor.#rows -> Tide[]
+shut field Harbor.map -> =new Map<string, Tide>()
+field Harbor.first -> Tide
+fn Harbor.load(name: K, { deep = true }: Options = {}) -> Promise<Tide[]>
+field Harbor.loaded -> =true
+fn Harbor.onClose(event: Event)
+const LIMIT -> =3
+fn draw(rows: Tide[]) -> Promise<void>
+fn main()
