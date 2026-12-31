@@ -556,7 +556,12 @@ impl Program for RealProgram {
                 order.args([signal, "--", &group]);
                 done(order)
             };
-            assert!(tell("-TERM"));
+            if !tell("-TERM") {
+                // macOS refuses it when all of the group have ended by themselves meanwhile.
+                let has_ended = child.try_wait().is_ok_and(|ended| ended.is_some());
+                assert!(has_ended, "nobody could end it");
+                return;
+            }
             // A program that this one was just starting heard nothing of it.
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(1));
