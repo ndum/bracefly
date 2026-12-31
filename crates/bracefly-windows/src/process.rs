@@ -17,14 +17,15 @@ use crate::size;
 use crate::win32::{
     CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateJobObjectW, CreatePipe, CreateProcessW,
     DeleteProcThreadAttributeList, E_INVALIDARG, EXTENDED_STARTUPINFO_PRESENT,
-    ExpandEnvironmentStringsW, GetExitCodeProcess, HANDLE, HANDLE_FLAG_INHERIT, HKEY,
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, InitializeProcThreadAttributeList, JOB_OBJECT_LIMIT,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectExtendedLimitInformation, LPPROC_THREAD_ATTRIBUTE_LIST, PCWSTR,
-    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, PWSTR,
-    REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-    SetHandleInformation, SetInformationJobObject, TerminateJobObject, UpdateProcThreadAttribute,
-    WAIT_OBJECT_0, WaitForSingleObject,
+    ExpandEnvironmentStringsW, FILETIME, GetExitCodeProcess, GetProcessTimes, HANDLE,
+    HANDLE_FLAG_INHERIT, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
+    InitializeProcThreadAttributeList, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    LPPROC_THREAD_ATTRIBUTE_LIST, PCWSTR, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, PWSTR, REG_EXPAND_SZ, REG_SZ,
+    REG_VALUE_TYPE, STARTF_USESTDHANDLES, STARTUPINFOEXW, SetHandleInformation,
+    SetInformationJobObject, TerminateJobObject, UpdateProcThreadAttribute, WAIT_OBJECT_0,
+    WaitForSingleObject,
 };
 use crate::{console, handle_of, register, wide};
 
@@ -92,6 +93,22 @@ pub(crate) fn code_of(process: &OwnedHandle) -> Option<i32> {
         GetExitCodeProcess(handle_of(process), &raw mut code).ok()?;
         has_ended.then_some(code.cast_signed())
     }
+}
+
+/// A time of the system as the number of steps of 100 nanoseconds.
+pub(crate) fn steps(time: FILETIME) -> u64 {
+    u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)
+}
+
+/// When `process` began, in [`steps`]; `None` for a handle that may not ask.
+pub(crate) fn began(process: HANDLE) -> Option<u64> {
+    let [mut began, mut ended, mut system, mut own] = [FILETIME::default(); 4];
+    // SAFETY: the results outlive the call, which refuses what names no process.
+    let told = unsafe {
+        let (began, ended) = (&raw mut began, &raw mut ended);
+        GetProcessTimes(process, began, ended, &raw mut system, &raw mut own)
+    };
+    told.ok().map(|()| steps(began))
 }
 
 /// A job for a program and all that it starts, with these `limits`.

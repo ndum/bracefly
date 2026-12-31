@@ -60,7 +60,19 @@ fn start_as(order: &Order, is_shell: bool) -> Result<Running> {
 
 /// What `output` says until it has said `end`, or all of it.
 fn said(output: &mut Box<dyn Read + Send>, end: Option<&'static str>) -> String {
+    said_until(output, move |text| {
+        end.is_some_and(|end| text.contains(end))
+    })
+}
+
+/// What `output` says until that `is_enough`, or all of it.
+fn said_until(
+    output: &mut Box<dyn Read + Send>,
+    is_enough: impl Fn(&str) -> bool + Send + 'static,
+) -> String {
     let (news, wait) = mpsc::channel();
+    let so_far = Arc::new(Mutex::new(String::new()));
+    let known = Arc::clone(&so_far);
     // The thread has it meanwhile, so that a program that says nothing holds up
     // no test for ever.
     let mut own = std::mem::replace(output, Box::new(std::io::empty()));
@@ -70,16 +82,26 @@ fn said(output: &mut Box<dyn Read + Send>, end: Option<&'static str>) -> String 
             let count = own.read(&mut bytes).unwrap_or(0);
             all.extend(&bytes[..count]);
             let text = String::from_utf8_lossy(&all).into_owned();
-            if count == 0 || end.is_some_and(|end| text.contains(end)) {
+            known.lock().expect("no panic").clone_from(&text);
+            if count == 0 || is_enough(&text) {
                 let _ = news.send((text, own));
                 return;
             }
         }
     });
     let said = wait.recv_timeout(PATIENCE);
-    let (text, own) = said.unwrap_or_else(|_| panic!("it does not say {end:?}"));
+    let (text, own) = said.unwrap_or_else(|_| panic!("it says only {so_far:?}"));
     *output = own;
     text
+}
+
+/// Whether a text has `answer` and the prompt after it, so that the shell waits for a line.
+/// Before that a program that still runs could take it.
+fn is_back(answer: &'static str) -> impl Fn(&str) -> bool {
+    move |text| {
+        let rest = text.split_once(answer);
+        rest.is_some_and(|(_, rest)| rest.contains('>'))
+    }
 }
 
 #[test]
@@ -104,21 +126,23 @@ fn a_program_gets_its_keys_and_its_size() {
         (None, None)
     );
     running.input.write_all(b"set /a 6*7\r").expect("input");
-    said(&mut running.output, Some("42"));
+    said_until(&mut running.output, is_back("42"));
     running.program.resize(Size {
         columns: 77,
         rows: 12,
     });
     running.input.write_all(b"mode con\r").expect("input");
-    said(&mut running.output, Some("77"));
-    // A program in the shell has a name, and ends with it.
+    said_until(&mut running.output, is_back("77"));
+    // A program in the shell has a name, and ends with it. One that is only just starting
+    // can miss the end of its console, so this one has said something before.
     let wait = b"ping -n 60 127.0.0.1\r";
     running.input.write_all(wait).expect("input");
+    said(&mut running.output, Some("TTL"));
     wait_for(&running, "ping", true);
     running.program.end();
     said(&mut running.output, None);
-    // Its number can belong to another one by now.
-    assert_ne!(running.program.runs().as_deref(), Some("PING"));
+    // It can stand in the list for a moment longer than its console is open.
+    wait_for(&running, "ping", false);
 }
 
 /// Waits until the program `name` runs in `running`, or none of that name.
@@ -226,11 +250,22 @@ fn a_shell_in_the_shell_is_none_of_the_users_programs() {
         process(8, 7, "BASH"),
         process(9, 1, "cargo"),
     ];
-    assert_eq!(running_in(&all, 3, "bash"), None);
+    // They have their numbers in the order in which they began.
+    let began = |id: u32| Some(u64::from(id));
+    let found = |all: &[Process], id| running_in(all, id, "bash", began);
+    assert_eq!(found(&all, 3), None);
+    // One that is older than the shell was started by another one, whose number the shell
+    // has now.
+    all.push(process(2, 3, "vctip"));
+    assert_eq!(found(&all, 3), None);
     all.push(process(10, 8, "vim"));
-    assert_eq!(running_in(&all, 3, "bash").as_deref(), Some("vim"));
-    assert_eq!(running_in(&all, 1, "bash").as_deref(), Some("cargo"));
+    assert_eq!(found(&all, 3).as_deref(), Some("vim"));
+    assert_eq!(found(&all, 1).as_deref(), Some("cargo"));
+    // Nobody may ask about some.
+    let hidden = running_in(&all[..6], 3, "bash", |_| None);
+    assert_eq!(hidden.as_deref(), Some("vctip"));
     // Two that name each other are no reason to look for ever.
     let ring = [process(1, 2, "bash"), process(2, 1, "bash")];
-    assert_eq!(running_in(&ring, 1, "bash"), None);
+    assert_eq!(found(&ring, 1), None);
+    assert_eq!(running_in(&ring, 1, "bash", |_| None), None);
 }

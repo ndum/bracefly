@@ -20,10 +20,10 @@ use crate::process::{self, Attributes};
 use crate::size;
 use crate::win32::{
     COORD, ClosePseudoConsole, CreatePseudoConsole, CreateToolhelp32Snapshot, HANDLE, HPCON,
-    INFINITE, JOB_OBJECT_LIMIT_BREAKAWAY_OK, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-    ResizePseudoConsole, SetConsoleCtrlHandler, TH32CS_SNAPPROCESS, TerminateJobObject,
-    TerminateProcess, WaitForSingleObject,
+    INFINITE, JOB_OBJECT_LIMIT_BREAKAWAY_OK, OpenProcess, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESSENTRY32W,
+    Process32FirstW, Process32NextW, ResizePseudoConsole, SetConsoleCtrlHandler,
+    TH32CS_SNAPPROCESS, TerminateJobObject, TerminateProcess, WaitForSingleObject,
 };
 use crate::{build_number, handle_of};
 
@@ -183,7 +183,7 @@ impl Program for Console {
     }
 
     fn runs(&self) -> Option<String> {
-        running_in(&processes(), self.id, &self.name)
+        running_in(&processes(), self.id, &self.name, began)
     }
 
     fn code(&self) -> Option<i32> {
@@ -237,10 +237,25 @@ fn processes() -> Vec<Process> {
     all
 }
 
+/// When the process with the number `id` began, as [`process::began`] has it.
+fn began(id: u32) -> Option<u64> {
+    // SAFETY: a handle for queries only, which belongs to the value.
+    let process = unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
+        OwnedHandle::from_raw_handle(process.0)
+    };
+    process::began(handle_of(&process))
+}
+
 /// The program among `processes` that the shell `id` named `shell` started and
 /// that still runs; the one started last among several. The bash of Git starts
-/// itself once more, so a shell in the shell is looked into.
-fn running_in(processes: &[Process], id: u32, shell: &str) -> Option<String> {
+/// itself once more, so a shell in the shell is looked into. `began` says when one began.
+fn running_in(
+    processes: &[Process],
+    id: u32,
+    shell: &str,
+    began: impl Fn(u32) -> Option<u64>,
+) -> Option<String> {
     let mut seen = vec![id];
     let mut found = None;
     let mut next = 0;
@@ -250,9 +265,13 @@ fn running_in(processes: &[Process], id: u32, shell: &str) -> Option<String> {
             let is_servant = SERVANTS
                 .iter()
                 .any(|known| name.eq_ignore_ascii_case(known));
+            if *by != parent || is_servant || seen.contains(own) {
+                continue;
+            }
             // The numbers of ended processes come again, so that one can seem
             // to have started another that is older.
-            if *by != parent || is_servant || seen.contains(own) {
+            let both = began(*own).zip(began(parent));
+            if both.is_some_and(|(own, parent)| own < parent) {
                 continue;
             }
             if name.eq_ignore_ascii_case(shell) {

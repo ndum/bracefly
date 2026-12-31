@@ -682,18 +682,28 @@ mod tests {
         shared.stop();
         let waited = begun.elapsed();
         assert!((MOMENT..20 * MOMENT).contains(&waited), "{waited:?}");
-        // A thread that has the folder open by then is waited for to the end.
-        let begun = Instant::now();
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                std::thread::sleep(MOMENT / 4);
-                shared.set(Hold::Open);
-                std::thread::sleep(2 * MOMENT);
-                drop(Closing(&shared));
-            });
-            shared.stop();
-            assert!(begun.elapsed() >= 2 * MOMENT);
-        });
+        // A thread that has the folder open by then is waited for to the end. A try in which a
+        // busy machine held that thread up says nothing.
+        let waits_for_it = || {
+            shared.set(Hold::Opening);
+            let begun = Instant::now();
+            std::thread::scope(|scope| {
+                let opens = scope.spawn(|| {
+                    std::thread::sleep(MOMENT / 4);
+                    shared.set(Hold::Open);
+                    let opened = begun.elapsed();
+                    std::thread::sleep(2 * MOMENT);
+                    drop(Closing(&shared));
+                    opened
+                });
+                shared.stop();
+                let waited = begun.elapsed();
+                let opened = opens.join().expect("no panic");
+                (opened < MOMENT / 2).then_some(waited)
+            })
+        };
+        let waited = (0..50).find_map(|_| waits_for_it());
+        assert!(waited.is_some_and(|waited| waited >= 2 * MOMENT));
     }
 
     /// How often `window` is told of `expected`, and of nothing else, until `is_enough`, at

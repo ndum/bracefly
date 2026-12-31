@@ -8,16 +8,16 @@ use std::time::Duration;
 use bracefly_core::system_error::SystemError;
 use bracefly_core::ui::Facts;
 
-use crate::size;
 use crate::wide;
 use crate::win32::{
     DXGI_ADAPTER_DESC1, ERROR_FILE_NOT_FOUND, FILETIME, GetCurrentProcess, GetMonitorInfoW,
-    GetProcessTimes, GetSystemTimePreciseAsFileTime, HWND, ILCreateFromPathW, ILFree, ITEMIDLIST,
+    GetSystemTimePreciseAsFileTime, HWND, ILCreateFromPathW, ILFree, ITEMIDLIST,
     K32GetProcessMemoryInfo, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, PCWSTR,
     PROCESS_MEMORY_COUNTERS, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SHELLEXECUTEINFOW,
     SW_SHOWNORMAL, ShellExecuteExW, ShellExecuteW, w,
 };
 use crate::window::quiet;
+use crate::{process, size};
 
 /// How long it took from the start of this process to its first frame.
 static FIRST_FRAME: OnceLock<Option<Duration>> = OnceLock::new();
@@ -45,23 +45,13 @@ pub(crate) fn draws_with(card: &DXGI_ADAPTER_DESC1, is_software: bool) {
 
 /// How long ago this process began.
 fn since_start() -> Option<Duration> {
-    let [mut begun, mut ended, mut system, mut own, mut now] = [FILETIME::default(); 5];
-    // SAFETY: the handle names this process, and the results outlive the calls.
-    unsafe {
-        GetProcessTimes(
-            GetCurrentProcess(),
-            &raw mut begun,
-            &raw mut ended,
-            &raw mut system,
-            &raw mut own,
-        )
-        .ok()?;
+    let mut now = FILETIME::default();
+    // SAFETY: the handle names this process, and the result outlives the call.
+    let began = unsafe {
         GetSystemTimePreciseAsFileTime(&raw mut now);
-    }
-    let steps =
-        |time: FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
-    // Both count in steps of 100 nanoseconds.
-    let passed = steps(now).checked_sub(steps(begun))?;
+        process::began(GetCurrentProcess())?
+    };
+    let passed = process::steps(now).checked_sub(began)?;
     Some(Duration::from_nanos(passed.saturating_mul(100)))
 }
 

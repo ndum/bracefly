@@ -378,11 +378,15 @@ mod tests {
 
     #[test]
     fn a_server_that_is_not_there_does_not_answer() {
-        // Nobody has the port any more once it is given back.
-        let own = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = own.local_addr().expect("an address").port();
-        drop(own);
-        assert_eq!(ask(&request(port, None)), Err(SystemError::Unreachable));
+        // Nobody has the port any more once it is given back, unless another server gets the
+        // same one at once.
+        let ask_nobody = || {
+            let own = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+            let port = own.local_addr().expect("an address").port();
+            drop(own);
+            ask(&request(port, None))
+        };
+        assert!((0..5).any(|_| ask_nobody() == Err(SystemError::Unreachable)));
         // One without encryption is none for a request that needs it.
         let (port, _) = server(vec![answer("200 OK", "")]);
         let mut request = request(port, None);
