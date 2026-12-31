@@ -401,7 +401,8 @@ pub fn show_last_message(message: &str) {
 #[cfg(test)]
 mod tests {
     use super::{COMDLG_FILTERSPEC, item_path, save_dialog, w, with_breaks};
-    use crate::win32::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+    use crate::hidden::Com;
+    use crate::win32::CoTaskMemFree;
 
     #[test]
     fn a_long_word_goes_on_in_the_next_line() {
@@ -432,41 +433,36 @@ mod tests {
     /// The dialog is made and asked, and never shown.
     #[test]
     fn saving_starts_with_the_name_the_folder_and_a_type_for_every_file() {
-        // SAFETY: COM of this thread, for the objects made below, which are
-        // gone before it ends.
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.expect("COM");
+        // The objects made below are gone before it ends.
+        let _com = Com::begin();
         let folder = std::env::temp_dir()
             .canonicalize()
             .expect("the folder for temporary files");
         // The shell writes paths without the prefix of the final one.
         let folder = folder.to_string_lossy().replace("\\\\?\\", "");
         let folder = std::path::Path::new(&folder);
-        {
-            let suggested = folder.join("Gr\u{FC}sse.txt");
-            let dialog = save_dialog(&suggested, "All Files").expect("a dialog");
-            // SAFETY: calls of a live object; the name is freed after it was
-            // read.
-            let (item, name) = unsafe {
-                let name = dialog.GetFileName().expect("the name");
-                let text = name.to_string().expect("UTF-16");
-                CoTaskMemFree(Some(name.0.cast_const().cast()));
-                (dialog.GetFolder().expect("the folder"), text)
-            };
-            assert_eq!(name, "Gr\u{FC}sse.txt");
-            // A dialog takes its types once, so it has some.
-            let types = [COMDLG_FILTERSPEC {
-                pszName: w!("Others"),
-                pszSpec: w!("*.*"),
-            }];
-            // SAFETY: as above.
-            assert!(unsafe { dialog.SetFileTypes(&types) }.is_err());
-            let shown = item_path(&item).expect("a path");
-            assert_eq!(shown.canonicalize().ok(), folder.canonicalize().ok());
-            // A folder that is not there does not keep the dialog away.
-            let nowhere = folder.join("bracefly-none").join("a.txt");
-            assert!(save_dialog(&nowhere, "All Files").is_some());
-        }
-        // SAFETY: as begun above.
-        unsafe { CoUninitialize() };
+        let suggested = folder.join("Gr\u{FC}sse.txt");
+        let dialog = save_dialog(&suggested, "All Files").expect("a dialog");
+        // SAFETY: calls of a live object; the name is freed after it was
+        // read.
+        let (item, name) = unsafe {
+            let name = dialog.GetFileName().expect("the name");
+            let text = name.to_string().expect("UTF-16");
+            CoTaskMemFree(Some(name.0.cast_const().cast()));
+            (dialog.GetFolder().expect("the folder"), text)
+        };
+        assert_eq!(name, "Gr\u{FC}sse.txt");
+        // A dialog takes its types once, so it has some.
+        let types = [COMDLG_FILTERSPEC {
+            pszName: w!("Others"),
+            pszSpec: w!("*.*"),
+        }];
+        // SAFETY: as above.
+        assert!(unsafe { dialog.SetFileTypes(&types) }.is_err());
+        let shown = item_path(&item).expect("a path");
+        assert_eq!(shown.canonicalize().ok(), folder.canonicalize().ok());
+        // A folder that is not there does not keep the dialog away.
+        let nowhere = folder.join("bracefly-none").join("a.txt");
+        assert!(save_dialog(&nowhere, "All Files").is_some());
     }
 }

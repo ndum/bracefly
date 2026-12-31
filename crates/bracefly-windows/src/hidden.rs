@@ -1,8 +1,29 @@
-//! A window that never shows, for tests.
+//! A window that never shows, and COM, for tests.
 
 use crate::win32::{
-    CreateWindowExW, DestroyWindow, HWND, PCWSTR, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, w,
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, CreateWindowExW, DestroyWindow, HWND,
+    PCWSTR, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, w,
 };
+
+/// COM on this thread, as the one of the windows has it as long as the editor runs. A test
+/// that asks the shell needs it: once no thread has it any more, Windows takes libraries away,
+/// also those in which another thread just is.
+pub(crate) struct Com;
+
+impl Com {
+    pub(crate) fn begin() -> Self {
+        // SAFETY: the call has no requirements, and dropping what it gives ends it.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.expect("COM");
+        Self
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        // SAFETY: it stands for a beginning on this thread.
+        unsafe { CoUninitialize() };
+    }
+}
 
 /// A window of a class of the system's, which closes when it is dropped.
 pub(crate) struct HiddenWindow(pub(crate) HWND);

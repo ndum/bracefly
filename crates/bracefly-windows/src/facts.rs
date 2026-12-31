@@ -181,12 +181,14 @@ pub(crate) fn open_address(window: HWND, address: &str) -> Result<(), SystemErro
 #[cfg(test)]
 mod tests {
     use super::{Duration, Item, frame_shows, memory, of, since_start};
+    use crate::hidden::Com;
     use crate::win32::{HWND, SHGetPathFromIDListW};
     use std::path::PathBuf;
 
     /// The programs beside a folder that Windows tries for its name are not meant.
     #[test]
     fn a_folder_is_meant_and_no_program_beside_it() {
+        let _com = Com::begin();
         let name = format!("bracefly-item-{}", std::process::id());
         let place = std::env::temp_dir().join(name);
         std::fs::create_dir_all(place.join("docs")).expect("a folder");

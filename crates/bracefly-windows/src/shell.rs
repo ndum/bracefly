@@ -75,11 +75,13 @@ fn reason_of(code: i32) -> SystemError {
 #[cfg(test)]
 mod tests {
     use super::{move_to_trash, reason_of};
+    use crate::hidden::Com;
     use crate::win32::HWND;
     use bracefly_core::system_error::SystemError;
 
     #[test]
     fn the_shell_says_why_it_takes_nothing() {
+        let _com = Com::begin();
         // Nothing lies there, so nothing goes into the bin of the user.
         let nowhere = std::env::temp_dir().join("bracefly-none").join("a.txt");
         assert_eq!(
