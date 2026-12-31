@@ -1,8 +1,8 @@
 //! The clock of the user, for the times in the local history.
 
-use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows::Win32::System::Time::{
-    FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTimeEx,
+use crate::win32::{
+    FILETIME, FileTimeToSystemTime, SYSTEMTIME, SystemTimeToFileTime,
+    SystemTimeToTzSpecificLocalTimeEx,
 };
 
 /// The seconds from the start of 1601, from which Windows counts, to that of 1970.

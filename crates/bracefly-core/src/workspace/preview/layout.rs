@@ -752,7 +752,7 @@ impl Writer<'_> {
                 start: 0,
                 kind: TokenKind::Text,
             });
-            if language.has_lexer() {
+            if language.has_lexer() && lex::Limits::default().have_room_for(&line) {
                 lex::lex_line(language, &line, &mut state, &mut tokens);
             }
             let ends = tokens.iter().skip(1).map(|token| token.start);
@@ -966,7 +966,7 @@ impl Writer<'_> {
 
     /// How wide `parts` are in one row, and the widest word of them, where nothing is
     /// wider than `most`.
-    fn widths_of(&mut self, parts: &[Part], style: Style, most: f32) -> (f32, f32) {
+    fn widths_of(&self, parts: &[Part], style: Style, most: f32) -> (f32, f32) {
         let (mut row, mut widest_row, mut widest) = (0.0_f32, 0.0_f32, 0.0_f32);
         // What of the last word stands before a change of the look.
         let mut open = 0.0;

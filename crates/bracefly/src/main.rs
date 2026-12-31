@@ -88,6 +88,8 @@ fn parse(arguments: impl IntoIterator<Item = OsString>) -> Request {
                 // An older macOS passes the process serial number to a
                 // program that Finder starts.
                 _ if text.starts_with("-psn_") => continue,
+                #[cfg(target_os = "windows")]
+                system::APART => continue,
                 _ if text.starts_with('-') && text.len() > 1 => {
                     return Request::Unknown(text.to_owned());
                 }
@@ -107,6 +109,8 @@ fn main() -> ExitCode {
     unsafe {
         system::stand_apart();
     }
+    // First of all, since messages go there.
+    let has_terminal = system::started_from_terminal();
     match parse(std::env::args_os().skip(1)) {
         Request::Version => {
             println!("bracefly {}", bracefly_core::VERSION);
@@ -128,7 +132,7 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Request::Register(on) => register(on),
-        Request::Open { paths, wait } => open(&paths, wait),
+        Request::Open { paths, wait } => open(&paths, wait, has_terminal),
     }
 }
 
@@ -155,7 +159,7 @@ fn register(on: bool) -> ExitCode {
 }
 
 /// The help of the command line in `language`.
-fn help(language: Language) -> &'static str {
+const fn help(language: Language) -> &'static str {
     match language {
         Language::English => {
             "Usage: bracefly [--wait] [folder or file]...\n\
@@ -185,15 +189,16 @@ fn help(language: Language) -> &'static str {
 }
 
 /// Opens `paths`: in the editor that runs, in an editor started apart from
-/// the terminal, or in this process as the editor.
-fn open(paths: &[PathBuf], wait: bool) -> ExitCode {
+/// the terminal, if this program was started in one, or in this process as the
+/// editor.
+fn open(paths: &[PathBuf], wait: bool, has_terminal: bool) -> ExitCode {
     let instance = instance(std::env::var_os("BRACEFLY_SESSION").as_deref());
     let answer = system::hand_over(&instance, paths, wait);
     if answer == HandOver::Done {
         return ExitCode::SUCCESS;
     }
     let is_refused = matches!(answer, HandOver::Refused | HandOver::Foreign);
-    if wait || system::started_from_terminal() {
+    if wait || has_terminal {
         if is_refused {
             return tell_of_refusal(answer);
         }
@@ -379,16 +384,16 @@ mod system {
     use bracefly_core::ui::{App, Placement};
 
     pub(crate) use bracefly_windows::{
-        Channel, claim, end_at_once, free_memory, hand_over, install, local_data_folder, register,
-        settings_folder, show_last_message, stand_apart, start_editor, started_from_terminal,
-        system_language,
+        APART, Channel, claim, end_at_once, free_memory, hand_over, install, local_data_folder,
+        register, settings_folder, show_last_message, stand_apart, start_editor,
+        started_from_terminal, system_language,
     };
 
     pub(crate) fn open_windows(
         windows: Vec<(Box<dyn App>, Option<Placement>)>,
         _new_window: Box<dyn Fn() -> Box<dyn App>>,
         channel: Option<Channel>,
-        at_end: Box<dyn Fn()>,
+        at_end: impl Fn(),
     ) -> ExitCode {
         match bracefly_windows::run(windows, channel) {
             Ok(()) => {
@@ -467,6 +472,15 @@ mod tests {
         };
         assert!(!wait);
         assert_eq!(paths.len(), 1);
+        // What a start in a terminal says to the editor that it starts names nothing to open.
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            parse(arguments(&[super::system::APART])),
+            Request::Open {
+                paths: Vec::new(),
+                wait: false
+            }
+        );
     }
 
     #[test]

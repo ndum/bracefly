@@ -306,7 +306,7 @@ fn some_texts_and_some_files_are_not_kept() {
     assert_eq!(chronicle.states(&path).len(), 1);
     // Files that hold secrets, and those that Git ignores, also by a folder above
     // them.
-    place.write("app/.git/HEAD", "ref: refs/heads/main\n");
+    place.repository("app/.git");
     place.write("app/.gitignore", "/build/\n*.log\n");
     place.write("app/sub/.gitignore", "made.txt\n!kept.log\n");
     for (name, expected) in [

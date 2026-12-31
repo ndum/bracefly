@@ -136,6 +136,7 @@ impl<T: Send + 'static> Work<T> {
             // of it.
             #[cfg(test)]
             {
+                crate::testing::let_all_end();
                 let limit = Instant::now() + crate::testing::LONGEST;
                 let has_ended = self.wait(Some(limit));
                 assert!(has_ended && Instant::now() < limit, "it never ends");
@@ -188,10 +189,21 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Runs `task` on a thread of its own; in a box, so that the program holds the
-/// start of a thread once and not for every kind of work.
-fn on_thread(task: Box<dyn FnOnce() + Send>) {
-    thread::spawn(task);
+/// Runs `task` on a thread of its own, or here where the system has none left: then somebody
+/// waits, and nothing is lost. In a box, so that the program holds the start of a thread once
+/// and not for every kind of work.
+pub fn on_thread(task: Box<dyn FnOnce() + Send>) {
+    let task = Arc::new(Mutex::new(Some(task)));
+    let run = |task: &Mutex<Option<Box<dyn FnOnce() + Send>>>| {
+        let task = lock(task).take();
+        if let Some(task) = task {
+            task();
+        }
+    };
+    let own = Arc::clone(&task);
+    if thread::Builder::new().spawn(move || run(&own)).is_err() {
+        run(&task);
+    }
 }
 
 /// Frees `value` on a thread of its own, because giving back the memory of a

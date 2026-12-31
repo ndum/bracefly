@@ -44,15 +44,15 @@ impl Language {
         }
     }
 
-    /// `english` or `german`, whichever this language reads; the Swiss spelling
-    /// replaces ß by ss.
+    /// `english` or `german`, whichever this language reads. The Swiss spelling
+    /// replaces ß by ss, but not in the name of a file and the like, which
+    /// stands in both texts.
     #[must_use]
     pub fn pick<'a>(self, english: &'a str, german: &'a str) -> Cow<'a, str> {
         match self {
             Self::English => Cow::Borrowed(english),
-            Self::German => Cow::Borrowed(german),
-            Self::SwissGerman if german.contains('ß') => Cow::Owned(german.replace('ß', "ss")),
-            Self::SwissGerman => Cow::Borrowed(german),
+            Self::SwissGerman if german.contains('ß') => Cow::Owned(swiss(english, german)),
+            Self::German | Self::SwissGerman => Cow::Borrowed(german),
         }
     }
 
@@ -88,4 +88,19 @@ impl Language {
             Self::SwissGerman => format!("\u{AB}{text}\u{BB}"),
         }
     }
+}
+
+/// `german` with ss in place of ß. No English text of the editor has an ß, so a word with one
+/// that stands in `english` as well belongs to a name, and that stays as it is.
+fn swiss(english: &str, german: &str) -> String {
+    let parts = german.split_inclusive(|sign: char| !sign.is_alphanumeric());
+    let respelled = |part: &str| {
+        let word = part.trim_end_matches(|sign: char| !sign.is_alphanumeric());
+        if word.contains('ß') && !english.contains(word) {
+            part.replace('ß', "ss")
+        } else {
+            part.to_owned()
+        }
+    };
+    parts.map(respelled).collect()
 }

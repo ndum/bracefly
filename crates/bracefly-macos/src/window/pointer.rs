@@ -1,11 +1,9 @@
 //! The mouse over a window, and how the pointer looks.
 
 use super::{BUSY, EditorView};
+use crate::apple::{NSCursor, NSEvent, NSEventModifierFlags, NSPoint, Own};
 use crate::input::wheel;
 use bracefly_core::ui::{Event, Modifiers, MouseAction, PointerShape};
-use objc2::DefinedClass;
-use objc2_app_kit::{NSCursor, NSEvent, NSEventModifierFlags};
-use objc2_foundation::NSPoint;
 
 impl EditorView {
     /// The pointer moved to `at` without a button: the app learns it, unless

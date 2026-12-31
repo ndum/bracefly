@@ -18,6 +18,16 @@
 
 #[cfg(target_os = "macos")]
 mod access;
+#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        unused_imports,
+        reason = "elsewhere only the tests of the messages use it"
+    )
+)]
+mod apple;
 #[cfg(target_os = "macos")]
 mod facts;
 #[cfg(target_os = "macos")]
@@ -84,23 +94,16 @@ pub use update::install;
 #[cfg(target_os = "macos")]
 pub use window::run;
 
-/// The text of `string`. One from another program can hold half of a sign that takes two
-/// units, for which there is no UTF-8: it becomes the sign for what is unknown.
-#[cfg(target_os = "macos")]
-fn plain(string: &objc2_foundation::NSString) -> String {
-    use objc2_core_foundation::CFString;
-    let string = std::ptr::from_ref(string).cast::<CFString>();
-    // SAFETY: both are the same object to macOS, and this one lives as long as the call.
-    unsafe { &*string }.to_string()
-}
-
 /// `name` with its letters and their accents in one piece, for the names of files that
 /// other programs wrote with the accents apart ([`bracefly_core::spelling`]).
 #[cfg(target_os = "macos")]
 #[must_use]
 pub fn composed(name: &str) -> String {
-    let name = objc2_foundation::NSString::from_str(name);
-    plain(&name.precomposedStringWithCanonicalMapping())
+    // Whoever walks through a folder asks this for each name in it.
+    apple::autoreleasepool(|| {
+        let name = apple::NSString::from_str(name);
+        name.precomposedStringWithCanonicalMapping().to_string()
+    })
 }
 
 /// Puts the command into the folder for commands, or with `on` false takes it
@@ -120,15 +123,18 @@ pub fn register(on: bool) -> Result<bool, bracefly_core::system_error::SystemErr
 #[cfg(target_os = "macos")]
 #[must_use]
 pub fn local_data_folder() -> Option<std::path::PathBuf> {
-    use objc2_foundation::{NSFileManager, NSSearchPathDirectory, NSSearchPathDomainMask};
-    let url = NSFileManager::defaultManager()
-        .URLsForDirectory_inDomains(
-            NSSearchPathDirectory::ApplicationSupportDirectory,
-            NSSearchPathDomainMask::UserDomainMask,
-        )
-        .firstObject()?;
-    url.path()
-        .map(|path| std::path::PathBuf::from(path.to_string()))
+    use apple::{NSFileManager, NSSearchPathDirectory, NSSearchPathDomainMask};
+    // A start asks for it before the event loop runs, which has a pool for each event.
+    apple::autoreleasepool(|| {
+        let url = NSFileManager::defaultManager()
+            .URLsForDirectory_inDomains(
+                NSSearchPathDirectory::ApplicationSupportDirectory,
+                NSSearchPathDomainMask::UserDomainMask,
+            )
+            .firstObject()?;
+        url.path()
+            .map(|path| std::path::PathBuf::from(path.to_string()))
+    })
 }
 
 /// The folder of macOS for the settings, which is Application Support as well:

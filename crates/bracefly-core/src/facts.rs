@@ -48,10 +48,10 @@ pub(crate) fn processor(language: Language) -> String {
         "aarch64" => "ARM64",
         other => other,
     };
-    let count = std::thread::available_parallelism();
-    count.map_or(kind.to_owned(), |count| {
-        format!("{kind}, {count} {}", language.pick("threads", "Threads"))
-    })
+    match std::thread::available_parallelism() {
+        Ok(count) => format!("{kind}, {count} {}", language.pick("threads", "Threads")),
+        Err(_) => kind.to_owned(),
+    }
 }
 
 /// `bytes` with a unit that leaves few digits, by steps of 1024 as both systems
@@ -114,16 +114,16 @@ impl Known {
             reason = "a few hundred at most, and never below nothing"
         )]
         let scale = language.percent((self.scale * 100.0).round() as u32);
-        self.facts.screen.map_or(scale.clone(), |(width, height)| {
-            format!("{width} \u{D7} {height}, {scale}")
-        })
+        match self.facts.screen {
+            Some((width, height)) => format!("{width} \u{D7} {height}, {scale}"),
+            None => scale,
+        }
     }
 
     /// How long the first frame took.
     pub(crate) fn first_frame(&self) -> String {
         let time = self.facts.first_frame;
-        time.map(|time| format!("{} ms", time.as_millis()))
-            .unwrap_or_default()
+        time.map_or_default(|time| format!("{} ms", time.as_millis()))
     }
 
     /// The text for a report: in English, which everybody who can mend something
@@ -187,7 +187,7 @@ mod tests {
                 screen: Some((2560, 1440)),
                 memory: Some(6 << 20),
                 first_frame: Some(Duration::from_micros(34_400)),
-                running: Some(Duration::from_secs(8040)),
+                running: Some(Duration::from_mins(134)),
             },
             system: "Windows 11 (10.0.26300)".to_owned(),
             size: Some(5_789_184),

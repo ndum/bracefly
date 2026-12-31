@@ -4,6 +4,7 @@
 //!
 //! What failed for want of a sign-in goes on after it ([`Then`]).
 
+use std::fmt;
 use std::sync::Arc;
 
 use super::super::super::Workspace;
@@ -39,13 +40,23 @@ struct Signed {
 }
 
 /// What one signs in with.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(in crate::workspace) enum With {
     /// What the store of Git has, or gets from the user if it `may_ask`.
     Store { may_ask: bool },
     /// A token, which takes the place of that: also of what another user has there, once
     /// one knows.
     Token { token: String, replaces: bool },
+}
+
+/// Without the token, which shows nowhere.
+impl fmt::Debug for With {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(match self {
+            Self::Store { .. } => "Store",
+            Self::Token { .. } => "Token",
+        })
+    }
 }
 
 /// Signs in at `site` with `with`.
@@ -146,7 +157,22 @@ impl Workspace {
     /// lacks one; `then` follows it. Returns whether that server is one of the kind that
     /// the editor knows, so that nothing else is to be offered.
     pub(in crate::workspace) fn offers_sign_in(&mut self, text: &str, then: Then) -> bool {
-        let named = server_in(text);
+        // Over SSH it is the server that says such a thing, and `git` asks for no sign-in of
+        // this kind.
+        let is_web = |address: &str| {
+            let scheme = address.trim().split_once("://").map(|(scheme, _)| scheme);
+            scheme.is_some_and(|own| {
+                ["http", "https"]
+                    .iter()
+                    .any(|web| own.eq_ignore_ascii_case(web))
+            })
+        };
+        let goes_by_web = match &then {
+            Then::Act(own) => { own.0.own.remotes.iter() }.any(|remote| is_web(&remote.address)),
+            Then::Clone(address, _) => is_web(address),
+            _ => true,
+        };
+        let named = server_in(text).filter(|_| goes_by_web);
         let Some((site, service)) = named.and_then(|named| self.server_behind(&named)) else {
             return false;
         };

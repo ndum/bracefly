@@ -365,7 +365,7 @@ impl<'a, 't> Line<'a, 't> {
     }
 
     /// Notes that a value ends here, which declares nothing.
-    fn ends_value(&mut self) {
+    const fn ends_value(&mut self) {
         self.before = Before::Other;
         self.value = true;
         self.declares = false;
@@ -616,7 +616,7 @@ impl<'a, 't> Line<'a, 't> {
         let bytes = self.bytes();
         let is_blank = |at: usize| matches!(bytes.get(at), None | Some(b' ' | b'\t' | b'='));
         let is_argument = self.before == Before::Type && at > 0 && is_blank(at - 1);
-        self.value && !(is_argument && !is_blank(at + 1))
+        self.value && (!is_argument || is_blank(at + 1))
     }
 
     /// Lexes the line of the preprocessor whose `#` is at `at`, up to where

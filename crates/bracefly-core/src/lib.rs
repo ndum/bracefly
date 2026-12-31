@@ -88,6 +88,7 @@ mod work;
 pub mod workspace;
 
 pub use rope::{Rope, TextSummary};
+pub use work::on_thread;
 
 /// The version of Bracefly, taken from the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

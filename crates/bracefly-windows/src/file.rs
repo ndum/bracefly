@@ -1,25 +1,24 @@
-//! Replacing a file in one step with ReplaceFileW.
+//! Replacing a file in one step with `ReplaceFileW`.
 
-use crate::size;
 use std::fs::File;
 use std::io;
 use std::os::windows::fs::OpenOptionsExt as _;
 use std::os::windows::io::FromRawHandle as _;
 use std::path::Path;
 
-use bracefly_core::file::{WriteOut, alone, make_temporary, replace_through_temporary};
-use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, GENERIC_WRITE, HLOCAL, LocalFree};
-use windows::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+use bracefly_core::file::{
+    Way, WriteOut, alone, make_temporary, replace_through_temporary, write_in_place,
 };
-use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
-use windows::Win32::Storage::FileSystem::{
-    CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_NONE,
-    MOVE_FILE_FLAGS, MOVEFILE_WRITE_THROUGH, MoveFileExW, REPLACE_FILE_FLAGS, ReplaceFileW,
-};
-use windows::core::{PCWSTR, w};
 
+use crate::size;
 use crate::wide;
+use crate::win32::{
+    CREATE_NEW, ConvertStringSecurityDescriptorToSecurityDescriptorW, CreateFileW,
+    ERROR_ACCESS_DENIED, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_NONE,
+    GENERIC_WRITE, HLOCAL, LocalFree, MOVE_FILE_FLAGS, MOVEFILE_WRITE_THROUGH, MoveFileExW, PCWSTR,
+    PSECURITY_DESCRIPTOR, REPLACE_FILE_FLAGS, ReplaceFileW, SDDL_REVISION_1, SECURITY_ATTRIBUTES,
+    w,
+};
 
 /// Lets `make` make something with these attributes, which nobody but its owner can open:
 /// a file without the rights that its folder gives, or a pipe.
@@ -27,9 +26,7 @@ use crate::wide;
 /// # Errors
 ///
 /// If Windows does not know such rights.
-pub(crate) fn for_owner_alone<T>(
-    make: impl FnOnce(&SECURITY_ATTRIBUTES) -> T,
-) -> windows::core::Result<T> {
+pub(crate) fn for_owner_alone<T>(make: impl FnOnce(&SECURITY_ATTRIBUTES) -> T) -> io::Result<T> {
     let mut rights = PSECURITY_DESCRIPTOR::default();
     // SAFETY: the text ends with a zero.
     unsafe {
@@ -67,7 +64,9 @@ fn make(path: &Path, is_private: bool) -> io::Result<File> {
                 FILE_SHARE_NONE,
                 Some(&raw const *attributes),
                 CREATE_NEW,
-                FILE_ATTRIBUTE_NORMAL,
+                // A link that somebody put there is something as well. Without this a
+                // link to a file that is not there yet would have that made.
+                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
                 None,
             )
         });
@@ -79,24 +78,19 @@ fn make(path: &Path, is_private: bool) -> io::Result<File> {
     made.or_else(|_| make_temporary(path, true))
 }
 
-/// Writes what is in `from` into the file at `path` itself, which keeps its rights. That
-/// is not one step. So the file gets its new length first: a full disk says so while the
-/// old text is still whole.
-fn write_in_place(from: &Path, path: &Path) -> io::Result<()> {
-    let mut from = File::open(from)?;
+/// Opens the file at `path` to be read and written. A link that somebody put there meanwhile
+/// is neither followed nor written to.
+fn open_itself(path: &Path) -> io::Result<File> {
     let mut options = File::options();
-    // A link that somebody put there meanwhile is not followed.
     options
+        .read(true)
         .write(true)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
-    let mut to = options.open(path)?;
-    let length = from.metadata()?.len();
-    if to.metadata()?.len() < length {
-        to.set_len(length)?;
+    let file = options.open(path)?;
+    if file.metadata()?.is_symlink() {
+        return Err(io::ErrorKind::PermissionDenied.into());
     }
-    io::copy(&mut from, &mut to)?;
-    to.set_len(length)?;
-    to.sync_all()
+    Ok(file)
 }
 
 /// Gives the entry at `from` the name `to`, unless one has it already: the editor looks for
@@ -104,14 +98,13 @@ fn write_in_place(from: &Path, path: &Path) -> io::Result<()> {
 pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let (from, to) = (wide(from), wide(to));
     // SAFETY: both paths are null-terminated UTF-16 strings that live for the call.
-    let done = unsafe {
+    unsafe {
         MoveFileExW(
             PCWSTR(from.as_ptr()),
             PCWSTR(to.as_ptr()),
             MOVE_FILE_FLAGS::default(),
         )
-    };
-    Ok(done?)
+    }
 }
 
 /// Writes `contents` to a temporary file and lets it replace `path`: through
@@ -121,16 +114,18 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
 /// the file but not hand its rights to another one, as on some shared drives,
 /// it is written in its place.
 pub(crate) fn replace_file(path: &Path, contents: &dyn WriteOut) -> io::Result<()> {
-    replace_through_temporary(path, contents, make, File::sync_all, |temporary, path| {
-        let (target, source) = (wide(path), wide(temporary));
-        let is_there = path.exists();
-        if is_there {
+    let ready = |temporary: &Path| {
+        if path.exists() {
             // Windows lets a virus scanner look through a new file when it is
             // opened for the first time. ReplaceFileW would wait for that
             // with the old file in its hands, which most programs cannot open
             // then: 0.15 s for 1 MB, 0.6 s from 20 MB on.
             drop(File::open(temporary));
         }
+    };
+    let put = |temporary: &Path, path: &Path| {
+        let (target, source) = (wide(path), wide(temporary));
+        let is_there = path.exists();
         // SAFETY: both paths are null-terminated UTF-16 strings that live
         // for the calls.
         let done = unsafe {
@@ -154,34 +149,38 @@ pub(crate) fn replace_file(path: &Path, contents: &dyn WriteOut) -> io::Result<(
             }
         };
         match done {
-            Err(error) if is_there && error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
-                write_in_place(temporary, path).map_err(|_| io::Error::from(error))?;
+            Err(error) if is_there && ERROR_ACCESS_DENIED.is(&error) => {
+                write_in_place(temporary, path, open_itself, File::sync_all)?;
                 let _ = std::fs::remove_file(temporary);
                 Ok(())
             }
-            done => Ok(done?),
+            done => done,
         }
-    })
+    };
+    let way = Way {
+        make,
+        flush: File::sync_all,
+        ready,
+        put,
+    };
+    replace_through_temporary(path, contents, &way)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{make, rename, replace_file, wide};
+    use super::{make, open_itself, rename, replace_file, wide};
     use bracefly_core::system_error::SystemError;
     use std::fs;
+    use std::io::Write as _;
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use windows::Win32::Foundation::{HLOCAL, LocalFree};
-    use windows::Win32::Security::Authorization::{
-        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    use crate::win32::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, DACL_SECURITY_INFORMATION, HLOCAL,
+        LocalFree, PCWSTR, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+        SDDL_REVISION_1, SetFileSecurityW,
     };
-    use windows::Win32::Security::{
-        DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
-        SetFileSecurityW,
-    };
-    use windows::core::PCWSTR;
 
     /// A folder of the test called `name`, which goes with this.
     struct Folder(PathBuf);
@@ -222,7 +221,7 @@ mod tests {
                     None,
                 )
                 .expect("rights");
-                let done = SetFileSecurityW(PCWSTR(path.as_ptr()), part, made).ok();
+                let done = SetFileSecurityW(PCWSTR(path.as_ptr()), part, made);
                 LocalFree(Some(HLOCAL(made.0)));
                 done.expect("they are changed");
             }
@@ -285,6 +284,39 @@ mod tests {
         fs::create_dir(&inner).expect("a folder");
         rename(&inner, &folder.0.join("other")).expect("renamed");
         assert!(folder.0.join("other").is_dir() && !inner.exists());
+    }
+
+    /// Somebody else can put a link into the folder where the temporary file goes, or into the
+    /// place of the file, also one to a file that is not there yet.
+    #[test]
+    fn a_link_in_the_way_is_not_followed() {
+        let folder = Folder::new("in-the-way");
+        let [temporary, path, away] =
+            ["a.tmp", "a.txt", "away.txt"].map(|name| folder.0.join(name));
+        for (is_private, is_there) in [(true, false), (true, true), (false, false), (false, true)] {
+            if is_there {
+                fs::write(&away, "mine").expect("a file");
+            }
+            if std::os::windows::fs::symlink_file(&away, &temporary).is_err() {
+                return;
+            }
+            let mut file = make(&temporary, is_private).expect("a file");
+            file.write_all(b"text").expect("written");
+            drop(file);
+            let kind = fs::symlink_metadata(&temporary)
+                .expect("a file")
+                .file_type();
+            assert!(kind.is_file(), "{is_private} {is_there}");
+            let other = fs::read_to_string(&away).ok();
+            assert_eq!(other.as_deref(), is_there.then_some("mine"));
+            fs::remove_file(&temporary).expect("it goes");
+            let _ = fs::remove_file(&away);
+        }
+        fs::write(&away, "mine").expect("a file");
+        std::os::windows::fs::symlink_file(&away, &path).expect("a link");
+        assert!(open_itself(&path).is_err());
+        assert_eq!(fs::read_to_string(&away).expect("the file"), "mine");
+        assert!(open_itself(&away).is_ok());
     }
 
     /// Those of its folder as well as rights of its own.

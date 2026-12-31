@@ -168,7 +168,7 @@ impl CharSet {
 }
 
 /// The character after `character`, skipping the surrogates.
-pub(super) fn next_char(character: char) -> Option<char> {
+pub(super) const fn next_char(character: char) -> Option<char> {
     match character {
         '\u{D7FF}' => Some('\u{E000}'),
         char::MAX => None,
@@ -177,7 +177,7 @@ pub(super) fn next_char(character: char) -> Option<char> {
 }
 
 /// The character before `character`, skipping the surrogates.
-pub(super) fn previous_char(character: char) -> Option<char> {
+pub(super) const fn previous_char(character: char) -> Option<char> {
     match character {
         '\u{E000}' => Some('\u{D7FF}'),
         '\0' => None,

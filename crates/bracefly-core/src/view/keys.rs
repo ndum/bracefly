@@ -43,7 +43,12 @@ impl TextView {
     /// Handles a key; returns whether anything changed.
     pub(super) fn key(&mut self, key: Key, modifiers: Modifiers, viewport: &Viewport) -> bool {
         if key == Key::Escape {
-            return self.escape();
+            let had_several = self.cursor_count() > 1;
+            let changed = self.escape();
+            if had_several {
+                self.reveal(viewport);
+            }
+            return changed;
         }
         if Self::moves(key) {
             // A move of the cursor ends the open step of undo.
@@ -69,8 +74,49 @@ impl TextView {
         changed || scrolled
     }
 
+    /// Types `text` at every cursor, in the place of what is selected; returns whether anything
+    /// changed.
+    pub(super) fn type_text(&mut self, text: &str, viewport: &Viewport) -> bool {
+        let text: String = text
+            .chars()
+            .filter(|character| !character.is_control())
+            .collect();
+        if text.is_empty() {
+            return false;
+        }
+        let mut characters = text.chars();
+        let single = match (characters.next(), characters.next()) {
+            (Some(character), None) => Some(character),
+            _ => None,
+        };
+        self.for_each_cursor(viewport, |view, _| {
+            if let Some(character) = single {
+                if let Some(changed) = view.type_pair(character, viewport) {
+                    return changed;
+                }
+                // A closing bracket at the start of a line goes back a level,
+                // and a word that ends a block does once a blank or a sign
+                // follows it.
+                if view.type_closing_bracket(character, viewport) {
+                    return true;
+                }
+                if character == ' ' || character.is_ascii_punctuation() {
+                    view.outdent_word(Some(character), viewport);
+                }
+            }
+            // Typed text replaces the selection.
+            view.replace(
+                view.selection_or_cursor(),
+                &text,
+                EditKind::Typing,
+                viewport,
+            );
+            true
+        })
+    }
+
     /// Whether `key` moves the cursor.
-    pub(super) fn moves(key: Key) -> bool {
+    pub(super) const fn moves(key: Key) -> bool {
         matches!(
             key,
             Key::Left
@@ -109,6 +155,12 @@ impl TextView {
                     };
                     self.move_cursor(target, viewport);
                     return true;
+                }
+                // Up and Down go on from there, as in the IntelliJ Platform.
+                match (&selection, key) {
+                    (Some(range), Key::Up) => self.put_cursor(range.start),
+                    (Some(range), Key::Down) => self.put_cursor(range.end),
+                    _ => {}
                 }
             }
         } else if let Some(range) = selection.clone()

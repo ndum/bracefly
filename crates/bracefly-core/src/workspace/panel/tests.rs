@@ -10,6 +10,7 @@ use super::draw::Places;
 use super::results::{Results, Row};
 use crate::folder_search::{FileMatches, LIMIT, Line, Portion, Query, Reason, Run, Skipped};
 use crate::frame::{Frame, Viewport};
+use crate::near::Followed;
 use crate::testing::{Random, TestPlatform, glyphs_of, quads_of, turn, viewport};
 use crate::ui::{App, Command, Event, Key, Language, MenuEntry, Modifiers, MouseAction};
 use crate::workspace::driven::{Driven, folder, rows_of, three_files, whole_window, window};
@@ -1044,6 +1045,7 @@ fn check(driven: &mut Driven, window: &Viewport, searched: bool, history: &[Stri
         let unsaved = driven.workspace.editor.borrow().unsaved_below(&query.root);
         let run = Run::new(Query {
             root: query.root.clone(),
+            followed: Followed::default(),
             regex: super::compile(&asked.text, asked.options).expect("a pattern"),
             patterns: query.patterns.clone(),
             include_ignored: query.include_ignored,

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use super::{Environment, Pattern, Rules};
+use super::{Environment, Named, OF_NAME, Pattern, Rules, Steps};
 use crate::testing::Place;
 
 /// An empty folder of its own for one test.
@@ -38,6 +38,17 @@ fn ignored(rules: &Rules, root: &Path, relative: &str, folder: bool) -> bool {
     rules.ignored(last, folder)
 }
 
+/// Whether `pattern` matches the entry `name` at `path`.
+fn is_match(pattern: &Pattern, path: &[char], name: &[char], is_folder: bool) -> bool {
+    let entry = Named {
+        name,
+        is_folder,
+        fold: false,
+        steps: &Steps::new(OF_NAME),
+    };
+    pattern.matches(&entry, path)
+}
+
 fn pattern_matches(pattern: &str, path: &str, folder: bool) -> bool {
     let pattern = Pattern::parse(pattern).expect("a pattern");
     let path: Vec<char> = path.chars().collect();
@@ -45,7 +56,7 @@ fn pattern_matches(pattern: &str, path: &str, folder: bool) -> bool {
         .iter()
         .rposition(|&c| c == '/')
         .map_or(0, |index| index + 1);
-    pattern.matches(&path, &path[name_start..], folder, false)
+    is_match(&pattern, &path, &path[name_start..], folder)
 }
 
 #[test]
@@ -54,12 +65,8 @@ fn lines_become_patterns_as_in_git() {
     assert_eq!(Pattern::parse("# a comment"), None);
     assert_eq!(Pattern::parse("   "), None);
     let hash = Pattern::parse("\\#hash").expect("a pattern");
-    assert!(hash.matches(
-        &['#', 'h', 'a', 's', 'h'],
-        &['#', 'h', 'a', 's', 'h'],
-        false,
-        false
-    ));
+    let name = ['#', 'h', 'a', 's', 'h'];
+    assert!(is_match(&hash, &name, &name, false));
     let negative = Pattern::parse("!keep.o").expect("a pattern");
     assert!(negative.negative && negative.name_only);
     let literal = Pattern::parse("\\!x").expect("a pattern");
@@ -110,6 +117,7 @@ fn the_examples_of_gits_documentation_match() {
 fn deeper_files_win_then_info_exclude_then_the_global_file() {
     let root = place("order");
     let home = place("order-home");
+    root.repository(".git");
     root.write(".git/info/exclude", "secret\nlocal.txt\n");
     home.write(".config/git/ignore", "*.bak\n!secret\n");
     root.write(".gitignore", "*.txt\r\n!local.txt\r\n");
@@ -159,7 +167,7 @@ fn the_opened_folder_takes_the_rules_of_its_repository() {
     let top = place("nested");
     let home = place("nested-home");
     let environment = environment(&home);
-    top.write(".git/HEAD", "ref: refs/heads/main\n");
+    top.repository(".git");
     top.write(".gitignore", "*.log\nbuild/\n*.md\n");
     top.write("src/app.log", "");
     // A folder opened below the top keeps the rules of the top.
@@ -171,7 +179,7 @@ fn the_opened_folder_takes_the_rules_of_its_repository() {
     assert!(!build.ignored("out", true));
     assert!(!build.ignored("x.log", false));
     // A repository inside the folder has rules of its own.
-    top.write("inner/.git/HEAD", "ref: refs/heads/main\n");
+    top.repository("inner/.git");
     top.write("inner/.gitignore", "*.txt\n");
     let rules = Rules::for_folder_in(&top, &environment);
     assert!(rules.ignored("readme.md", false));
@@ -184,7 +192,7 @@ fn the_opened_folder_takes_the_rules_of_its_repository() {
 fn case_is_ignored_unless_the_repository_says_otherwise() {
     let root = place("case");
     let home = place("case-home");
-    root.write(".git/HEAD", "ref: refs/heads/main\n");
+    root.repository(".git");
     root.write(".gitignore", "*.LOG\nBuild/\n");
     let rules = Rules::for_folder_in(&root, &environment(&home));
     assert!(rules.ignored("x.log", false));
@@ -222,7 +230,7 @@ fn a_repository_names_no_list_on_another_computer() {
     let root = place("far");
     let home = place("far-home");
     home.write("list", "*.tmp\n");
-    root.write(".git/HEAD", "ref: refs/heads/main\n");
+    root.repository(".git");
     root.write("own", "*.log\n");
     let rules = |path: &str| {
         let path = path.replace('\\', "\\\\");
@@ -240,4 +248,48 @@ fn a_repository_names_no_list_on_another_computer() {
         assert_eq!(read_by_all, "*.tmp\n");
         assert_eq!(rules(&away), (false, false));
     }
+}
+
+/// A file of a folder can have thousands of patterns, each of which takes its time with a long
+/// name, and thousands of names. The window asks for them before it shows the tree.
+#[test]
+fn many_patterns_come_to_an_end_and_hide_nothing() {
+    let root = place("steps");
+    let home = place("steps-home");
+    let slow = format!("*[{}]b\n", "a-".repeat(60));
+    root.write(
+        ".gitignore",
+        format!("*.log\n{}*.txt\n", slow.repeat(1_900)),
+    );
+    let rules = Rules::for_folder_in(&root, &environment(&home));
+    // The last ones say their word before the steps are gone, and nobody knows of the first.
+    assert!(rules.ignored("a.txt", false) && !rules.ignored("a.log", false));
+    let begun = std::time::Instant::now();
+    let long = "a-".repeat(120);
+    for number in 0..2_000 {
+        assert!(!rules.ignored(&format!("{long}{number}.log"), false));
+    }
+    let taken = begun.elapsed();
+    assert!(taken.as_secs() < 10, "{taken:?}");
+    // All of the folder are gone by now, and those of the next one are new.
+    assert!(!rules.ignored("a.txt", false));
+    let inner = rules.enter("inner", &root.join("inner"));
+    assert!(inner.ignored("a.txt", false));
+}
+
+/// Any folder can bring rules, and they are asked for every name.
+#[test]
+fn damaged_rules_are_asked_soon() {
+    let place = place("damaged");
+    let environment = environment(&place.join("home"));
+    let sample =
+        "# none\n*.log\n/target/\n!keep.log\n**/deep/**/x\n[a-z]?[!0-9]*.tmp\n\\#own\n a b \\ \n";
+    crate::testing::outlives(&[sample], 0x16, |text| {
+        place.write("work/.gitignore", text);
+        let root = place.join("work");
+        let rules = Rules::for_folder_in(&root, &environment);
+        for path in ["a/deep/b/x", "ab1.tmp", "target/a.log"] {
+            ignored(&rules, &root, path, false);
+        }
+    });
 }

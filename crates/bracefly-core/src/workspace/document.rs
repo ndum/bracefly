@@ -33,6 +33,7 @@ use crate::encoding::{Encoding, Lacking};
 use crate::file::{self, Lock, TextFile, WriteError, file_key};
 use crate::history::State;
 use crate::icons::Icon;
+use crate::near::Followed;
 use crate::reading::{Compared, Reader, Unreadable};
 use crate::rope::Rope;
 use crate::save::{FileStamp, Known, Version};
@@ -135,6 +136,9 @@ pub(super) struct Document {
     key: Option<String>,
     /// What another program did to the file, while the user has not decided.
     pub(super) outside: Option<Outside>,
+    /// The links to other computers that the user has agreed to. By any other one on the way
+    /// nobody looks at the file.
+    pub(super) followed: Followed,
     /// The change of the file that is held against the text.
     pub(super) renewal: Option<Renewal>,
     /// Until when the file is left alone after that, because it took its
@@ -289,14 +293,16 @@ impl Document {
         match &self.key {
             Some(key) => Some(Cow::Borrowed(key)),
             // Its folder was not there at the last look.
-            None => file_key(path).map(Cow::Owned),
+            None => { self.followed.reaches(path) }.then(|| file_key(path).map(Cow::Owned))?,
         }
     }
 
     /// Looks again where the path leads, and whether a link lies there or
-    /// leads to its folder.
+    /// leads to its folder. Nobody asks behind a link to another computer that the user has
+    /// not agreed to.
     pub(super) fn look_behind(&mut self) {
         let path = self.view.path.as_deref();
+        let path = path.filter(|path| self.followed.reaches(path));
         self.key = path.and_then(file_key);
         self.behind = path.and_then(file::behind_link);
         let folder = path.and_then(Path::parent);
@@ -462,7 +468,14 @@ impl Document {
                     self.wait_for_pause();
                 }
             }
-            Err(error) => self.failure = Some(error),
+            Err(error) => {
+                // What lies there now is what the editor left, and the next save is not to
+                // take it for the work of another program.
+                if let (WriteError::Torn(_), Some(path)) = (&error, &self.view.path) {
+                    self.stamp = FileStamp::of(path).ok().or(self.stamp);
+                }
+                self.failure = Some(error);
+            }
         }
     }
 
@@ -551,8 +564,7 @@ impl Document {
                 .parked
                 .iter()
                 .position(|(id, _)| *id == tab)
-                .map(|index| self.parked.swap_remove(index).1)
-                .unwrap_or_default();
+                .map_or_default(|index| self.parked.swap_remove(index).1);
             self.view.swap_state(&mut state);
             if self.owner != 0 {
                 self.parked.push((self.owner, state));
@@ -575,8 +587,7 @@ impl Document {
         self.parked
             .iter()
             .find(|(id, _)| *id == tab)
-            .map(|(_, state)| self.view.place_of(state))
-            .unwrap_or_default()
+            .map_or_default(|(_, state)| self.view.place_of(state))
     }
 
     /// Gives tab `tab` the cursors of `state`, as the session keeps them.

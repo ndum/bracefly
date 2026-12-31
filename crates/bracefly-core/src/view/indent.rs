@@ -63,7 +63,11 @@ fn tag_left_open(code: &str, tokens: &[Token], tags: Tags) -> bool {
         .take_while(|character| character.is_alphanumeric() || matches!(character, '-' | ':' | '.'))
         .collect();
     let is_void = VOID_ELEMENTS.contains(&name.to_ascii_lowercase().as_str());
-    !name.is_empty() && !(is_void && tags == Tags::Html)
+    match tags {
+        Tags::Html => !name.is_empty() && !is_void,
+        Tags::Jsx => !name.is_empty() || tag == ">",
+        Tags::Xml | Tags::None => !name.is_empty(),
+    }
 }
 
 impl TextView {

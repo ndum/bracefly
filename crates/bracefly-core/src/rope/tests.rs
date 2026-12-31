@@ -2,6 +2,7 @@
 //! edits; the small node sizes under test (see `node.rs`) build deep trees, so
 //! that every path that splits and merges nodes runs.
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use super::node::{self, MAX_LEAF, Node};
@@ -517,7 +518,7 @@ fn a_file_of_100_000_lines() {
     let mut rng = Rng(3);
     let mut text = String::new();
     for line in 0..100_000 {
-        text.push_str(&format!("{line:6} "));
+        let _ = write!(text, "{line:6} ");
         text.push_str(&random_text(&mut rng, 3).replace(['\n', '\r'], " "));
         text.push('\n');
     }

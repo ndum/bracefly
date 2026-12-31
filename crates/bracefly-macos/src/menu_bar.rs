@@ -1,14 +1,13 @@
 //! The menu bar as AppKit shows it, made from the list in [`crate::menu`] in
 //! the language of the interface.
 
+use crate::apple::{
+    AnyObject, MainThreadMarker, NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem, NSString,
+    Retained, Sel,
+};
 use std::cell::Cell;
 
 use bracefly_core::ui::{Command, Language};
-use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
-use objc2_foundation::NSString;
 
 use crate::menu::{self, Adds, Entry, Item, MenuKey};
 
@@ -69,10 +68,10 @@ pub(crate) fn menu_item(mtm: MainThreadMarker, title: &str, action: Sel) -> Reta
     // that implements it, which takes the sender as its argument.
     unsafe {
         NSMenuItem::initWithTitle_action_keyEquivalent(
-            NSMenuItem::alloc(mtm),
             &NSString::from_str(title),
             Some(action),
-            &NSString::new(),
+            &NSString::from_str(""),
+            mtm,
         )
     }
 }
@@ -118,7 +117,7 @@ fn give_key(item: &NSMenuItem, (key, modifiers): MenuKey) {
 /// An item with an empty menu below it, both with the title `title`.
 fn with_menu(mtm: MainThreadMarker, title: &str) -> (Retained<NSMenuItem>, Retained<NSMenu>) {
     let title = NSString::from_str(title);
-    let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &title);
+    let menu = NSMenu::initWithTitle(&title, mtm);
     let item = NSMenuItem::new(mtm);
     item.setTitle(&title);
     item.setSubmenu(Some(&menu));

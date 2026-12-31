@@ -5,31 +5,20 @@
     reason = "the constants of UI Automation have names of their own"
 )]
 
+use std::io::Result;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bracefly_core::access::{Act, Span, Text, Unit};
-use windows::Win32::Foundation::E_INVALIDARG;
-use windows::Win32::System::Com::SAFEARRAY;
-use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Accessibility::{
-    IRawElementProviderSimple, ITextRangeProvider, ITextRangeProvider_Impl,
-    TextPatternRangeEndpoint, TextPatternRangeEndpoint_End, TextUnit, TextUnit_Character,
-    TextUnit_Format, TextUnit_Line, TextUnit_Paragraph, TextUnit_Word, UIA_IsReadOnlyAttributeId,
-    UIA_TEXTATTRIBUTE_ID, UiaGetReservedNotSupportedValue,
-};
-use windows::core::{BOOL, BSTR, IUnknown, Interface, Ref, Result, implement_decl, interface_decl};
 
-use super::element::{gone, nothing};
+use super::element::gone;
 use super::{Shared, arrays, provider_of};
-
-// By which a stretch knows another one of the editor.
-interface_decl! {
-    unsafe trait IStretch(IStretch_Vtbl, IStretch_Impl): IUnknown
-        = 0x53bec4b4_ff9e_42b3_9cc8_96d134c1619b
-    {
-        unsafe fn tell_place(&self, id: *mut u64, start: *mut usize, end: *mut usize) -> Result<()>;
-    }
-}
+use crate::win32::{
+    BOOL, BSTR, E_INVALIDARG, IRawElementProviderSimple, ITextRangeProvider,
+    ITextRangeProvider_Impl, IUnknown, SAFEARRAY, TextPatternRangeEndpoint,
+    TextPatternRangeEndpoint_End, TextUnit, TextUnit_Character, TextUnit_Format, TextUnit_Line,
+    TextUnit_Paragraph, TextUnit_Word, UIA_IsReadOnlyAttributeId, UIA_TEXTATTRIBUTE_ID,
+    UiaGetReservedNotSupportedValue, VARIANT, objects, own_of,
+};
 
 /// A stretch of the text of the part `id`.
 #[derive(Debug)]
@@ -68,34 +57,15 @@ impl Stretch {
     }
 
     /// The place of another stretch of the same text.
-    fn of_other(&self, other: Ref<ITextRangeProvider>) -> Result<Span> {
-        let other: IStretch = other.ok()?.cast()?;
-        let (mut id, mut span) = (0, Span::default());
-        // SAFETY: one of the editor's own, and three places for its answer.
-        unsafe { other.tell_place(&raw mut id, &raw mut span.start, &raw mut span.end)? };
-        if id == self.id {
-            Ok(span)
-        } else {
-            Err(E_INVALIDARG.into())
-        }
+    fn of_other(&self, other: Option<&ITextRangeProvider>) -> Result<Span> {
+        let place = |other: &Self| (other.id == self.id).then(|| other.span());
+        let span = other.and_then(|other| own_of(other, place)).flatten();
+        span.ok_or_else(|| E_INVALIDARG.into())
     }
 }
 
-implement_decl! {
-    impl Stretch as pub(super) Stretch_Impl: [ITextRangeProvider, IStretch]
-}
-
-impl IStretch_Impl for Stretch_Impl {
-    unsafe fn tell_place(&self, id: *mut u64, start: *mut usize, end: *mut usize) -> Result<()> {
-        let span = self.span();
-        // SAFETY: as the caller guarantees, three places for the answer.
-        unsafe {
-            id.write(self.id);
-            start.write(span.start);
-            end.write(span.end);
-        }
-        Ok(())
-    }
+objects! {
+    Stretch = 0x53be_c4b4_ff9e_42b3_9cc8_96d1_34c1_619b: ITextRangeProvider;
 }
 
 /// The unit of the editor for `unit`; for one that it does not have the next larger one.
@@ -117,12 +87,12 @@ fn end_of(span: Span, end: TextPatternRangeEndpoint) -> usize {
     }
 }
 
-impl ITextRangeProvider_Impl for Stretch_Impl {
-    fn Clone(&self) -> Result<ITextRangeProvider> {
-        Ok(self.sibling(self.span()))
+impl ITextRangeProvider_Impl for Stretch {
+    fn Clone(&self) -> Result<Option<ITextRangeProvider>> {
+        Ok(Some(self.sibling(self.span())))
     }
 
-    fn Compare(&self, range: Ref<ITextRangeProvider>) -> Result<BOOL> {
+    fn Compare(&self, range: Option<&ITextRangeProvider>) -> Result<BOOL> {
         let other = self.of_other(range);
         Ok(other.is_ok_and(|other| other == self.span()).into())
     }
@@ -130,7 +100,7 @@ impl ITextRangeProvider_Impl for Stretch_Impl {
     fn CompareEndpoints(
         &self,
         endpoint: TextPatternRangeEndpoint,
-        range: Ref<ITextRangeProvider>,
+        range: Option<&ITextRangeProvider>,
         other_endpoint: TextPatternRangeEndpoint,
     ) -> Result<i32> {
         let other = end_of(self.of_other(range)?, other_endpoint);
@@ -151,21 +121,20 @@ impl ITextRangeProvider_Impl for Stretch_Impl {
         &self,
         _attribute: UIA_TEXTATTRIBUTE_ID,
         _value: &VARIANT,
-        _backward: BOOL,
-    ) -> Result<ITextRangeProvider> {
-        Err(nothing())
+        _backward: bool,
+    ) -> Result<Option<ITextRangeProvider>> {
+        Ok(None)
     }
 
     fn FindText(
         &self,
         words: &BSTR,
-        backward: BOOL,
-        ignores_case: BOOL,
-    ) -> Result<ITextRangeProvider> {
+        backward: bool,
+        ignores_case: bool,
+    ) -> Result<Option<ITextRangeProvider>> {
         let words = String::from_utf16_lossy(words);
-        let (backward, ignores_case) = (backward.as_bool(), ignores_case.as_bool());
         let found = self.with(|text| text.find(self.span(), &words, backward, ignores_case))?;
-        found.map(|span| self.sibling(span)).ok_or_else(nothing)
+        Ok(found.map(|span| self.sibling(span)))
     }
 
     fn GetAttributeValue(&self, attribute: UIA_TEXTATTRIBUTE_ID) -> Result<VARIANT> {
@@ -191,14 +160,14 @@ impl ITextRangeProvider_Impl for Stretch_Impl {
         arrays::of_places(&numbers.collect::<Vec<f64>>())
     }
 
-    fn GetEnclosingElement(&self) -> Result<IRawElementProviderSimple> {
-        Ok(provider_of(&self.shared, self.id))
+    fn GetEnclosingElement(&self) -> Result<Option<IRawElementProviderSimple>> {
+        Ok(Some(provider_of(&self.shared, self.id)))
     }
 
     fn GetText(&self, most: i32) -> Result<BSTR> {
         let most = usize::try_from(most).ok();
         let text = self.with(|text| text.read(self.span(), most))?;
-        Ok(BSTR::from(text))
+        Ok(BSTR::from(&*text))
     }
 
     fn Move(&self, unit: TextUnit, count: i32) -> Result<i32> {
@@ -223,7 +192,7 @@ impl ITextRangeProvider_Impl for Stretch_Impl {
     fn MoveEndpointByRange(
         &self,
         endpoint: TextPatternRangeEndpoint,
-        range: Ref<ITextRangeProvider>,
+        range: Option<&ITextRangeProvider>,
         other_endpoint: TextPatternRangeEndpoint,
     ) -> Result<()> {
         let at = end_of(self.of_other(range)?, other_endpoint);
@@ -249,7 +218,7 @@ impl ITextRangeProvider_Impl for Stretch_Impl {
     }
 
     fn AddToSelection(&self) -> Result<()> {
-        self.Select()
+        ITextRangeProvider_Impl::Select(self)
     }
 
     fn RemoveFromSelection(&self) -> Result<()> {
@@ -259,7 +228,7 @@ impl ITextRangeProvider_Impl for Stretch_Impl {
         Ok(())
     }
 
-    fn ScrollIntoView(&self, _to_top: BOOL) -> Result<()> {
+    fn ScrollIntoView(&self, _to_top: bool) -> Result<()> {
         // What one reads shows when the cursor goes there.
         self.with(|_| ())
     }

@@ -360,6 +360,29 @@ fn a_session_that_ends_by_force_leaves_the_copies() {
     }
 }
 
+/// While the question is open the system can end the program, and nobody hears of that.
+#[test]
+fn what_brings_the_texts_back_is_written_before_the_question() {
+    for settings in ["auto_save = false\n", ""] {
+        let files = [("a.txt", "a\n"), ("b.txt", "b\n")];
+        let place = with_settings("asked", settings, &files);
+        let mut driven = alone(&place, &["a.txt"]);
+        driven.typed("x");
+        driven.run(Command::NewFile);
+        driven.typed("new");
+        assert_eq!(copies(&place), [""; 0]);
+        // The answer is that the window stays, and no other one comes after it.
+        assert!(!driven.workspace.may_session_end(&mut driven.platform));
+        assert!(copies(&place).contains(&"new".to_owned()), "{settings}");
+        let session = std::fs::read_to_string(place.join("own/session.toml"));
+        assert!(session.expect("a session").contains("a.txt"));
+        crash(vec![driven]);
+        let driven = alone(&place, &[]);
+        assert_eq!(tabs(&driven).len(), 2, "{settings}");
+        assert_eq!(text(&driven), "new");
+    }
+}
+
 /// Automatic saving writes a text a pause after its last change, so it needs a
 /// copy only where that fails.
 #[test]
@@ -754,6 +777,92 @@ fn a_copy_that_the_session_does_not_know_comes_back_too() {
     assert_eq!(text(&driven), "xa\n");
 }
 
+/// A pull can put a link to another computer in the place of a folder while no editor runs.
+/// What was not saved there waits until the user agrees to the link, or it is gone again.
+#[test]
+#[cfg(windows)]
+fn a_copy_waits_while_its_file_lies_on_another_computer() {
+    let files = [("app/sub/a.txt", "a\n"), ("home/a.txt", "far\n")];
+    for knows_tab in [true, false] {
+        let settings = "auto_save = false\n";
+        let place = with_settings(&format!("away-{knows_tab}"), settings, &files);
+        let mut driven = alone(&place, &["app"]);
+        driven.open(&place, "app/sub/a.txt");
+        driven.typed("x");
+        driven.a_second_passes();
+        assert_eq!(copies(&place), ["xa\n"]);
+        crash(vec![driven]);
+        if !knows_tab {
+            std::fs::remove_file(place.join("own/session.toml")).expect("a session");
+        }
+        let (sub, kept) = (place.join("app/sub"), place.join("kept"));
+        std::fs::rename(&sub, &kept).expect("it goes");
+        if !place.link_away("app/sub", "home") {
+            return;
+        }
+        for _ in 0..2 {
+            let mut driven = alone(&place, &[]);
+            assert_eq!(tabs(&driven), [], "{knows_tab}");
+            assert_eq!(copies(&place), ["xa\n"], "{knows_tab}");
+            driven.workspace.closed(&mut driven.platform);
+        }
+        std::fs::remove_dir(&sub).expect("the link goes");
+        std::fs::rename(&kept, &sub).expect("it comes back");
+        let driven = alone(&place, &[]);
+        assert_eq!(tabs(&driven), [("a.txt".to_owned(), true)], "{knows_tab}");
+        assert_eq!(text(&driven), "xa\n");
+    }
+}
+
+/// A copy goes to the window with its folder. Where that is a link to another computer by
+/// now, nobody asks which folder that is.
+#[test]
+#[cfg(windows)]
+fn the_folder_of_a_copy_can_lie_on_another_computer() {
+    let files = [
+        ("app/sub/b.txt", "b\n"),
+        ("first/c.txt", "c\n"),
+        ("home/b.txt", "far\n"),
+        ("a.txt", "a\n"),
+    ];
+    for is_away in [false, true] {
+        let settings = "auto_save = false\n";
+        let place = with_settings(&format!("folder-{is_away}"), settings, &files);
+        let mut driven = alone(&place, &["app/sub"]);
+        driven.open(&place, "a.txt");
+        driven.typed("x");
+        driven.a_second_passes();
+        assert_eq!(copies(&place), ["xa\n"]);
+        crash(vec![driven]);
+        // A session of two windows with other folders, the one used last first.
+        std::fs::remove_file(place.join("own/session.toml")).expect("a session");
+        std::fs::rename(place.join("own/unsaved"), place.join("own/kept")).expect("copies");
+        let folder = place.join("app/sub");
+        std::fs::remove_dir_all(&folder).expect("it goes");
+        let made = if is_away {
+            place.link_away("app/sub", "home")
+        } else {
+            std::os::windows::fs::symlink_dir(place.join("home"), &folder).is_ok()
+        };
+        if !made {
+            return;
+        }
+        let mut windows = begin(&place, &["home", "first"]);
+        assert_eq!(windows.len(), 2);
+        for driven in &mut windows {
+            driven.run(Command::Quit);
+        }
+        crash(windows);
+        let _ = std::fs::remove_dir_all(place.join("own/unsaved"));
+        std::fs::rename(place.join("own/kept"), place.join("own/unsaved")).expect("copies");
+        let windows = begin(&place, &[]);
+        let shown = windows.iter().find(|driven| !tabs(driven).is_empty());
+        let shown = shown.expect("the text is back").workspace.tree.as_ref();
+        let name = shown.expect("a folder").rows[0].name.clone();
+        assert_eq!(name == "home", !is_away, "{is_away}: {name}");
+    }
+}
+
 /// The folder belongs to one editor at a time.
 #[test]
 fn another_editor_leaves_the_copies_alone() {
@@ -776,6 +885,38 @@ fn another_editor_leaves_the_copies_alone() {
     assert_eq!(copies(&place), ["one"]);
     drop(second);
     assert_eq!(copies(&place), ["one"]);
+}
+
+/// An editor that makes its first copy long after its start can find the folder by then,
+/// with what another one left in it that ended without a goodbye.
+#[test]
+fn the_copies_of_an_editor_that_came_and_ended_meanwhile_stay() {
+    let place = with_settings("late", "", &[]);
+    let mut second = alone(&place, &[]);
+    let mut first = alone(&place, &[]);
+    first.run(Command::NewFile);
+    first.typed("one");
+    first.a_second_passes();
+    crash(vec![first]);
+    second.run(Command::NewFile);
+    second.typed("two");
+    second.a_second_passes();
+    assert_eq!(copies(&place), ["one", "two"]);
+}
+
+/// Somebody else can have damaged a copy, and what can be read of it comes back.
+#[test]
+fn a_damaged_copy_comes_back_as_far_as_it_can_be_read() {
+    let place = with_settings("damaged", "", &[]);
+    let head = Head::default().text() + LINE;
+    let copy = [head.as_bytes(), b"se\0ven \xC3 \xFF and"].concat();
+    place.write("own/unsaved/7.txt", copy);
+    let mut driven = alone(&place, &[]);
+    assert_eq!(text(&driven), "se\0ven \u{FFFD} \u{FFFD} and");
+    driven.typed("x");
+    driven.a_second_passes();
+    crash(vec![driven]);
+    assert_eq!(text(&alone(&place, &[])), "xse\0ven \u{FFFD} \u{FFFD} and");
 }
 
 /// What is no copy, or one that cannot be read, stays where it is; a

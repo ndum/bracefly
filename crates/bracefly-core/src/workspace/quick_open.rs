@@ -79,6 +79,14 @@ pub(super) struct Gathered {
     pub(super) include_ignored: bool,
 }
 
+#[cfg(all(test, windows))]
+impl Gathered {
+    /// How many files are known.
+    pub(super) fn count(&self) -> usize {
+        self.files.as_ref().map_or(0, |files| files.len())
+    }
+}
+
 /// `path` relative to `root` with `/` between the folders, when it lies
 /// below it.
 pub(super) fn relative(path: &Path, root: &Path) -> Option<String> {
@@ -198,12 +206,11 @@ impl Workspace {
 
     /// Starts gathering the files of the window's folder in the background.
     pub(super) fn gather(&mut self, platform: &mut dyn Platform) {
-        let Some(tree) = &self.tree else {
+        let Some(root) = self.folder().map(Path::to_path_buf) else {
             return;
         };
         self.gathered.started += 1;
         let number = self.gathered.started;
-        let root = tree.root.clone();
         let include_ignored = self.gathered.include_ignored;
         platform.run_in_background(Box::new(move || {
             let (files, complete) = crate::walk::files(&root, include_ignored, crate::walk::LIMIT);
@@ -279,13 +286,11 @@ impl Workspace {
         if paths.is_empty() {
             return;
         }
-        let tree = self.tree.as_ref();
-        let folder = tree.map(|tree| (tree.root.clone(), tree.followed.clone()));
+        let followed = self.followed.clone();
         platform.run_in_background(Box::new(move || {
             let mut seen = HashSet::new();
             let looked = paths.into_iter().map(|path| {
-                let far = { folder.as_ref() }
-                    .and_then(|(root, followed)| followed.far_link(root, &path, &mut seen));
+                let far = followed.far_link(&path, &mut seen);
                 let is_there = far.is_none() && path.is_file();
                 (path, is_there)
             });

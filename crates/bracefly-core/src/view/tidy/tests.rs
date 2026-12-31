@@ -498,7 +498,7 @@ fn random_edits_are_tidied_as_a_plain_model_says() {
             }
             // The cursors of the tab and those of others, by line and cell.
             let mut cursors = Vec::new();
-            for _ in 0..1 + random.below(3) {
+            for _ in 0..=random.below(3) {
                 let line = random.below(lines.len() + 1);
                 let length = lines.get(line).map_or(0, |line| line.0.len());
                 let start = view.text.line_to_byte(line);

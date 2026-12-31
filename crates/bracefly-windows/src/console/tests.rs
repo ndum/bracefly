@@ -1,11 +1,14 @@
 //! Programs in a real console of Windows, which nobody sees.
 
 use std::io::{Read, Write};
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::win32::ERROR_FILE_NOT_FOUND;
 
 /// How long a test waits for a program, which takes a moment.
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -38,12 +41,16 @@ fn cmd(arguments: &[&str]) -> Order {
     order(&format!(r"{root}\System32\cmd.exe"), arguments)
 }
 
-/// Starts `order` in a console.
+/// Starts `order` in a console, as a shell.
 fn start(order: &Order) -> Result<Running> {
+    start_as(order, true)
+}
+
+fn start_as(order: &Order, is_shell: bool) -> Result<Running> {
     let launch = Launch {
         program: &order.program,
         arguments: &order.arguments,
-        is_shell: true,
+        is_shell,
         folder: order.folder.as_deref(),
         variables: &order.variables,
         size: Some(SIZE),
@@ -143,14 +150,70 @@ fn control_c_ends_a_program_also_where_the_editor_ignores_it() {
     said(&mut running.output, None);
 }
 
+/// Which flags [`starts_one_without_a_console`] gives what it starts, in the program of
+/// the test below; without them it does nothing.
+const FLAGS: &str = "BRACEFLY_TEST_FLAGS";
+
+/// Starts a program without a console that runs for some seconds, and says its number.
+#[test]
+fn starts_one_without_a_console() {
+    let Ok(flags) = std::env::var(FLAGS) else {
+        return;
+    };
+    let root = std::env::var("SystemRoot").expect("a folder");
+    let mut program = std::process::Command::new(format!(r"{root}\System32\ping.exe"));
+    program.args(["-n", "8", "127.0.0.1"]).stdout(Stdio::null());
+    program.creation_flags(flags.parse().expect("a number"));
+    let mut started = program.spawn().expect("a program");
+    println!("\nstarted {} .", started.id());
+    started.wait().expect("its end");
+}
+
+/// Closing the console ends what has it, and nothing else. Stop is to end all that a
+/// program has started; what somebody started in a shell may stay.
+#[test]
+fn what_a_program_started_without_a_console_ends_with_it() {
+    const DETACHED_PROCESS: u32 = 8;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    let own = std::env::current_exe().expect("this program");
+    let helper = "console::tests::starts_one_without_a_console";
+    let arguments = ["--exact", helper, "--nocapture"];
+    let ends = |flags: u32, is_shell: bool| {
+        let mut own = order(own.to_str().expect("a path"), &arguments);
+        let flags = Some(flags.to_string());
+        own.variables.push((FLAGS.to_owned(), flags));
+        let mut running = start_as(&own, is_shell).expect("a program");
+        let text = said(&mut running.output, Some(" ."));
+        let (_, number) = text.split_once("started ").expect("a number");
+        let number = number.split(' ').next().and_then(|own| own.parse().ok());
+        let number: u32 = number.expect("a number");
+        let runs = || {
+            let all = processes();
+            let mut same = all.iter().filter(|(own, _, _)| *own == number);
+            same.any(|(_, _, name)| name.eq_ignore_ascii_case("ping"))
+        };
+        assert!(runs(), "{text:?}");
+        running.program.end();
+        said(&mut running.output, None);
+        let begun = Instant::now();
+        while runs() && begun.elapsed() < Duration::from_secs(1) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        !runs()
+    };
+    assert!(ends(DETACHED_PROCESS, false));
+    assert!(!ends(DETACHED_PROCESS, true));
+    // One that is started to leave the job starts there as well.
+    ends(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB, false);
+}
+
 #[test]
 fn a_program_that_is_not_there_does_not_start() {
     let missing = order(r"C:\no such\program.exe", &[]);
     let Err(error) = start(&missing) else {
         panic!("it started");
     };
-    // ERROR_FILE_NOT_FOUND.
-    assert_eq!(error.code().0.cast_unsigned(), 0x8007_0002);
+    assert!(ERROR_FILE_NOT_FOUND.is(&error));
 }
 
 #[test]

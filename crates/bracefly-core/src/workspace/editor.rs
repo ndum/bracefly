@@ -14,7 +14,7 @@
 //! in the session; Quit keeps every window.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -38,6 +38,7 @@ use crate::chronicle::Chronicle;
 use crate::facts::Build;
 use crate::file::file_key;
 use crate::git::sites::Site;
+use crate::near::{Followed, word_for};
 use crate::needs::Answers;
 use crate::reading::{Memory, PATIENCE, Reader};
 use crate::save::Writer;
@@ -119,6 +120,8 @@ pub struct Editor {
     /// The starts of folders' own files and the folders whose tools may format
     /// that the user has agreed to, the last one first.
     pub(super) approved: Vec<String>,
+    /// The links to other computers among them.
+    pub(super) followed: Followed,
     /// The servers at which the user has signed in.
     pub(super) servers: Vec<Server>,
     /// The folder in which the last clone lies.
@@ -209,7 +212,7 @@ impl Editor {
     }
 
     /// A new number for a window or a tab.
-    pub(super) fn next_id(&mut self) -> u64 {
+    pub(super) const fn next_id(&mut self) -> u64 {
         self.next_id += 1;
         self.next_id
     }
@@ -232,7 +235,7 @@ impl Editor {
     }
 
     /// The number of the next write.
-    pub(super) fn next_write(&mut self) -> u64 {
+    pub(super) const fn next_write(&mut self) -> u64 {
         self.writes += 1;
         self.writes
     }
@@ -247,6 +250,12 @@ impl Editor {
         self.documents
             .retain(|document| document.strong_count() > 0);
         self.document_at(path, |_| true)
+    }
+
+    /// The entry at `path` as [`file_key`] has it, and `None` as well where the way there leads
+    /// by a link to another computer.
+    fn key_of(&self, path: &Path) -> Option<String> {
+        self.followed.reaches(path).then(|| file_key(path))?
     }
 
     /// The same among the documents that `counts` lets through. Without one
@@ -267,7 +276,7 @@ impl Editor {
     /// gives anything for, by their paths from the folder in lower case and
     /// with `/`, as the searches of the folder compare them.
     fn below<T>(&self, folder: &Path, read: impl Fn(&Shared) -> Option<T>) -> HashMap<String, T> {
-        let Some(root) = file_key(folder) else {
+        let Some(root) = self.key_of(folder) else {
             return HashMap::new();
         };
         self.documents()
@@ -382,8 +391,7 @@ impl Editor {
     pub(super) fn sizes(&self) -> Sizes {
         let last = self.windows.first().map(|(_, record)| record);
         last.or(self.last_closed.as_ref())
-            .map(|record| record.sizes)
-            .unwrap_or_default()
+            .map_or_default(|record| record.sizes)
     }
 
     /// A window opened; it counts as the one used last.
@@ -404,9 +412,9 @@ impl Editor {
     /// The window for a file from outside: the window whose folder holds it,
     /// else the window used last, else `fallback`.
     pub(super) fn window_for_file(&self, path: &Path, fallback: u64) -> u64 {
-        let file = file_key(path);
+        let file = self.key_of(path);
         let home = self.windows.iter().find_map(|(id, record)| {
-            let root = record.folder.as_deref().and_then(file_key)?;
+            let root = self.key_of(record.folder.as_deref()?)?;
             place_below(&root, file.as_ref()?).map(|_| *id)
         });
         home.or_else(|| self.windows.first().map(|(id, _)| *id))
@@ -463,14 +471,10 @@ impl Editor {
 
     /// The window that shows the folder at `folder`, if any.
     pub(super) fn window_with_folder(&self, folder: &Path) -> Option<u64> {
-        let wanted = file_key(folder)?;
+        let wanted = self.key_of(folder)?;
         self.windows.iter().find_map(|(id, record)| {
-            record
-                .folder
-                .as_deref()
-                .and_then(file_key)
-                .filter(|key| *key == wanted)
-                .map(|_| *id)
+            let key = self.key_of(record.folder.as_deref()?)?;
+            (key == wanted).then_some(*id)
         })
     }
 
@@ -491,7 +495,22 @@ impl Editor {
         const KEPT: usize = 200;
         self.approved.insert(0, what);
         self.approved.truncate(KEPT);
+        self.followed.learn(&self.approved);
         self.session_changed();
+    }
+
+    /// The user has named `path` themself, on the command line, in a dialog of the system or
+    /// by dropping it on a window, and agrees by that to every link on the way there.
+    pub(super) fn follow(&mut self, path: &Path) {
+        // Somebody can turn a link while this looks, but not without end.
+        const LINKS: usize = 40;
+        let mut seen = HashSet::new();
+        for _ in 0..LINKS {
+            let Some((link, end)) = self.followed.far_link(path, &mut seen) else {
+                break;
+            };
+            self.approve(word_for(&link, &end));
+        }
     }
 
     /// Notes that the user has signed in at `server`, in the place of what is known of it.
@@ -529,7 +548,7 @@ impl Editor {
     /// Window `id` closed with `record`: Quit keeps it, the last window is kept
     /// as the one closed last, and any other leaves the session. At the end the
     /// session is written at once.
-    pub(super) fn closed(&mut self, id: u64, record: WindowRecord, platform: &mut dyn Platform) {
+    pub(super) fn closed(&mut self, id: u64, record: WindowRecord, platform: &dyn Platform) {
         if self.quitting {
             if let Some((_, known)) = self.windows.iter_mut().find(|(known, _)| *known == id) {
                 *known = record;
@@ -666,10 +685,7 @@ pub fn start(
     let editor: SharedEditor = Rc::new(RefCell::new(Editor {
         settings: SettingsFile::new(settings),
         reader: Reader::new(Memory::new(free_memory)),
-        chronicle: session
-            .as_deref()
-            .map(Chronicle::beside)
-            .unwrap_or_default(),
+        chronicle: session.as_deref().map_or_default(Chronicle::beside),
         ..Editor::new(session.clone())
     }));
     let kept = session
@@ -681,6 +697,7 @@ pub fn start(
     editor.borrow_mut().recent_commands = kept.commands;
     editor.borrow_mut().searches = kept.searches;
     editor.borrow_mut().breakpoints = kept.breakpoints;
+    editor.borrow().followed.learn(&kept.approved);
     editor.borrow_mut().approved = kept.approved;
     editor.borrow_mut().servers = kept.servers;
     editor.borrow_mut().clones = kept.clones;
@@ -702,6 +719,7 @@ pub fn start(
     let mut front = 0;
     for path in paths {
         let path = std::path::absolute(path).unwrap_or_else(|_| path.clone());
+        editor.borrow_mut().follow(&path);
         if path.is_dir() {
             let key = file_key(&path);
             let shown = windows.iter().position(|(workspace, _)| {
@@ -776,11 +794,23 @@ fn bring_back_copies(editor: &SharedEditor, windows: &mut Vec<(Workspace, Option
         let tree = workspace.tree.as_ref();
         tree.and_then(|tree| file_key(&tree.root))
     };
+    let followed = editor.borrow().followed.clone();
     for left in left {
-        let folder = left.folder().and_then(file_key);
+        let folder = { left.folder() }.filter(|folder| followed.reaches(folder));
+        let folder = folder.and_then(file_key);
         let mut places = windows.iter();
         let place = places.position(|(workspace, _)| folder_of(workspace) == folder);
         let (workspace, _) = &mut windows[place.unwrap_or(0)];
+        // One whose file lies on another computer by now waits, as its tab would.
+        if left.leads_away(&followed) {
+            let (index, tab) = left.tab();
+            let waiting = &mut workspace.unreached.tabs;
+            if !waiting.iter().any(|(_, known)| known.path == tab.path) {
+                waiting.push((index, tab));
+            }
+            editor.borrow_mut().copies.leave(left);
+            continue;
+        }
         let mut conventions = workspace.conventions();
         workspace.bring_back_copy(left, &mut conventions);
     }

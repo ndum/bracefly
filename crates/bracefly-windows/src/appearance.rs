@@ -1,32 +1,26 @@
 //! Light or dark after the system: Windows keeps the choice of the user for
 //! apps in the value `AppsUseLightTheme` under the user's personalisation key,
 //! and tells the windows of a change with `WM_SETTINGCHANGE` and the text
-//! "ImmersiveColorSet". What the system draws follows: the edge of a window
+//! `ImmersiveColorSet`. What the system draws follows: the edge of a window
 //! through its attribute for dark mode, and the menus through a function of the
 //! themes.
 //!
 //! For checks, `BRACEFLY_APPEARANCE` set to `light` or `dark` fixes the
 //! scheme, so that both can be seen without touching the user's settings.
 
-use crate::size;
 use std::cell::Cell;
 use std::{mem, ptr};
 
 use bracefly_core::theme::Appearance;
-use windows::Win32::Foundation::{COLORREF, ERROR_SUCCESS, HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{
-    DC_BRUSH, FillRect, GetStockObject, HBRUSH, HDC, SetDCBrushColor,
+
+use crate::size;
+use crate::win32::{
+    BOOL, COLORREF, DC_BRUSH, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute, ERROR_SUCCESS,
+    FillRect, GetClientRect, GetProcAddress, GetStockObject, HBRUSH, HCF_HIGHCONTRASTON, HDC,
+    HIGHCONTRASTW, HIGHCONTRASTW_FLAGS, HKEY_CURRENT_USER, HWND, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    LoadLibraryExW, RECT, RRF_RT_REG_DWORD, RegGetValueW, SPI_GETHIGHCONTRAST,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetDCBrushColor, SystemParametersInfoW, w,
 };
-use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-};
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW, HIGHCONTRASTW_FLAGS};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-};
-use windows::core::{BOOL, PCSTR, w};
 
 thread_local! {
     /// The appearance read last, if any.
@@ -139,12 +133,12 @@ fn prefer_dark_menus(dark: bool) -> Option<i32> {
     type SetPreferredAppMode = unsafe extern "system" fn(i32) -> i32;
     type FlushMenuThemes = unsafe extern "system" fn();
     // SAFETY: a library of the system's own folder, which stays loaded. The
-    // numbers have had these types since Windows 10 1903, and the editor is for
-    // Windows 11; a test asks whether the first one still answers with the
-    // mode.
+    // numbers have had these types since Windows 10 1903, and the oldest one
+    // that the editor is for is 22H2; a test asks whether the first one still
+    // answers with the mode.
     unsafe {
         let themes = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-        let numbered = |number| GetProcAddress(themes, PCSTR(ptr::without_provenance(number)));
+        let numbered = |number| GetProcAddress(themes, ptr::without_provenance(number));
         let set_mode: SetPreferredAppMode = mem::transmute(numbered(135)?);
         let flush: FlushMenuThemes = mem::transmute(numbered(136)?);
         let before = set_mode(if dark { FORCE_DARK } else { DEFAULT });
@@ -173,8 +167,8 @@ pub(crate) fn fill(window: HWND, context: HDC, appearance: Appearance) {
 #[cfg(test)]
 mod tests {
     use super::{is_high_contrast, prefer_dark_menus, style_frame_and_menus};
+    use crate::win32::HWND;
     use bracefly_core::theme::Appearance;
-    use windows::Win32::Foundation::HWND;
 
     /// Nothing promises that the numbers keep their meaning, so this asks the
     /// Windows it runs on, whose first function answers with the mode that it

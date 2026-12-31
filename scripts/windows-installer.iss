@@ -1,6 +1,6 @@
 ﻿; The installer for Windows, for Inno Setup 7.
 ; scripts\make-installer.ps1 builds the program and compiles this file; it passes
-; Version, Program and Output.
+; Version, Program, WindowProgram and Output.
 ;
 ; It installs for the current user and needs no administrator: the program goes into
 ; %LOCALAPPDATA%\Programs\Bracefly. Open With and PATH are registered and
@@ -12,6 +12,9 @@
 #endif
 #ifndef Program
   #error Program is missing. Use scripts\make-installer.ps1.
+#endif
+#ifndef WindowProgram
+  #error WindowProgram is missing. Use scripts\make-installer.ps1.
 #endif
 #ifndef Output
   #define Output "..\target\installer"
@@ -29,8 +32,8 @@ VersionInfoVersion={#Version}
 VersionInfoDescription=Bracefly Setup
 SetupArchitecture=x64
 ArchitecturesAllowed=x64compatible
-; Windows 11
-MinVersion=10.0.22000
+; Windows 10 22H2
+MinVersion=10.0.19045
 PrivilegesRequired=lowest
 DefaultDirName={userpf}\Bracefly
 ; The folder can be there already, with a program that somebody built.
@@ -72,7 +75,10 @@ Name: "register"; Description: "{cm:RegisterTask}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
-Source: "{#Program}"; DestDir: "{app}"; DestName: "bracefly.exe"; Flags: ignoreversion
+; From Windows 11 24H2 on a console program can say that it wants no console of its own.
+; Before that it gets the copy that is marked as a program with a window.
+Source: "{#Program}"; DestDir: "{app}"; DestName: "bracefly.exe"; Flags: ignoreversion; MinVersion: 10.0.26100
+Source: "{#WindowProgram}"; DestDir: "{app}"; DestName: "bracefly.exe"; Flags: ignoreversion; OnlyBelowVersion: 10.0.26100
 
 [Icons]
 Name: "{userprograms}\Bracefly"; Filename: "{app}\bracefly.exe"; Check: KeepsShortcut(ExpandConstant('{userprograms}\Bracefly.lnk'))

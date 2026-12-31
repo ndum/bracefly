@@ -3,15 +3,14 @@
 //! terminal.
 
 use bracefly_core::ui::{Command, Key, Language, Modifiers};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayout, GetKeyboardState, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC,
-    MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, ToUnicodeEx, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE,
-    VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F3, VK_F4, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10, VK_F12,
-    VK_HOME, VK_INSERT, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT,
-    VK_SPACE, VK_TAB, VK_UP,
+
+use crate::win32::{
+    GetKeyState, GetKeyboardLayout, GetKeyboardState, LPARAM, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC,
+    MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, SC_KEYMENU, ToUnicodeEx, VIRTUAL_KEY, VK_BACK,
+    VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F3, VK_F4, VK_F6, VK_F7, VK_F8,
+    VK_F9, VK_F10, VK_F12, VK_HOME, VK_INSERT, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, WPARAM,
 };
-use windows::Win32::UI::WindowsAndMessaging::SC_KEYMENU;
 
 /// The scan code of the key that has `/` on the US layout, where the shortcuts
 /// with `/` are; the `/` of the number pad has it too.
@@ -383,7 +382,7 @@ pub(crate) fn forget_dead_key() {
 
 /// The key the editor handles for virtual key `code`, if any. Tab with Control
 /// switches tabs.
-pub(crate) fn key(code: VIRTUAL_KEY, modifiers: Modifiers) -> Option<Key> {
+pub(crate) const fn key(code: VIRTUAL_KEY, modifiers: Modifiers) -> Option<Key> {
     Some(match code {
         VK_LEFT => Key::Left,
         VK_RIGHT => Key::Right,
@@ -459,7 +458,7 @@ impl AltKey {
 
     /// Whether the system command of `wparam` and `lparam` asks for the menu
     /// though Alt was not pressed alone.
-    pub(crate) fn stops(self, wparam: WPARAM, lparam: LPARAM) -> bool {
+    pub(crate) const fn stops(self, wparam: WPARAM, lparam: LPARAM) -> bool {
         self.is_used && asks_for_menu(wparam, lparam)
     }
 }
@@ -467,7 +466,7 @@ impl AltKey {
 /// Whether the system command of `wparam` and `lparam` asks for the menu
 /// without a letter: Alt alone, or F10. One asked for by a letter, as with
 /// Alt+Space, has the letter in `lparam`.
-pub(crate) fn asks_for_menu(wparam: WPARAM, lparam: LPARAM) -> bool {
+pub(crate) const fn asks_for_menu(wparam: WPARAM, lparam: LPARAM) -> bool {
     // The system uses the lowest four bits for itself.
     wparam.0 & 0xFFF0 == SC_KEYMENU as usize && lparam.0 == 0
 }

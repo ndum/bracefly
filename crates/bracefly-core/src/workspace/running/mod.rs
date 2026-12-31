@@ -495,7 +495,7 @@ impl Workspace {
             let settings = &editor.settings;
             (settings.debuggers().to_vec(), settings.debuggers_folder())
         };
-        let root = self.usual_folder().unwrap_or_default();
+        let root = self.near_folder().unwrap_or_default();
         let is_macos = platform.has_keys_of_macos();
         let (start, is_debugged) = (run.start.clone(), run.is_debugged);
         Stage::Looking(Slot::of(Event::Run(run.number), platform, move || {
@@ -696,7 +696,7 @@ impl Workspace {
         let Stage::Debugging(plan, session) = &mut run.stage else {
             return (false, None);
         };
-        let wishes = session.take();
+        let mut wishes = session.take();
         // Once the program has ended by itself, the debugger has as long to go
         // as after a stop.
         if session.is_leaving() && run.stop_by.is_none() {
@@ -707,7 +707,9 @@ impl Workspace {
         } else {
             End::Code(session.code)
         };
-        let changed = session.has_changed() | session.forget_stand(now);
+        let (has_gone_on, other) = session.forget_stand(now);
+        wishes.extend(other);
+        let changed = session.has_changed() | has_gone_on;
         for wish in wishes {
             match wish {
                 Wish::Terminal(talk, wanted) => {
@@ -730,7 +732,20 @@ impl Workspace {
                 }
                 Wish::Say(voice, text) => self.say(voice, &text),
                 // Whoever stopped it did not want it to begin.
-                Wish::Failed { .. } if run.is_stopped => return (true, Some(End::Stopped)),
+                Wish::Failed { .. } | Wish::Broken(_) if run.is_stopped => {
+                    return (true, Some(End::Stopped));
+                }
+                Wish::Broken(reason) => {
+                    let (english, german) = (
+                        "The debugger ended unexpectedly",
+                        "Der Debugger wurde unerwartet beendet",
+                    );
+                    let mut told = self.language.pick(english, german).into_owned();
+                    if !reason.is_empty() {
+                        told = format!("{told}: {reason}");
+                    }
+                    return (true, Some(End::Failed(told)));
+                }
                 Wish::Failed {
                     reason,
                     is_there: true,
@@ -876,7 +891,7 @@ impl Workspace {
         platform: &mut dyn Platform,
     ) -> Stage {
         let pick = |english: &str, german: &str| self.language.pick(english, german).into_owned();
-        let folder = self.usual_folder();
+        let folder = self.near_folder();
         let folder = folder.unwrap_or_else(|| run.start.folder.clone());
         let text = match missing {
             Missing::Program(names, source) => {
@@ -1004,9 +1019,10 @@ impl Workspace {
                     let call = stand.calls.get(stand.chosen);
                     call.map(|call| call.line).filter(|line| *line > 0)
                 };
-                let with_trouble = |text: String| match session.trouble.as_str() {
-                    "" => text,
-                    trouble => with(text, &command::open_to_see(trouble)),
+                let trouble = session.stand().map(|stand| stand.trouble.as_str());
+                let with_trouble = |text: String| match trouble {
+                    None | Some("") => text,
+                    Some(trouble) => with(text, &command::open_to_see(trouble)),
                 };
                 match session.stand().map(line) {
                     Some(Some(line)) => with_trouble(pick(

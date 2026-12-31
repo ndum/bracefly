@@ -4,7 +4,8 @@
 //!
 //! Usually there is one talk with the debugger. That of JavaScript asks for
 //! another one, over a line of its own, for each process of the program, and
-//! the one that stopped last is the one that a step is for.
+//! the one that stopped last is the one that shows and that a step is for. The
+//! others that stand wait for their turn.
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -54,6 +55,8 @@ pub(super) enum Wish {
         /// Whether it ever greeted.
         is_there: bool,
     },
+    /// Tells that the debugger itself ended in the middle of its work, and its last words.
+    Broken(String),
     /// The program has ended, and the debugger has gone.
     Ended,
 }
@@ -65,6 +68,8 @@ struct Talk {
     client: Client,
     line: Line,
     has_left: bool,
+    /// Whether its program stopped last because of a step, and the error that stopped it.
+    stopped: (bool, String),
 }
 
 /// Where a program stands.
@@ -79,6 +84,9 @@ pub(super) struct Stand {
     pub(super) own: usize,
     pub(super) chosen: usize,
     pub(super) variables: Variables,
+    /// Whether it stands because of a step, and the error that stopped it.
+    by_step: bool,
+    pub(super) trouble: String,
     /// Since when the program goes on.
     left: Option<Instant>,
     /// The lines of the calls, which go along with what the user changes above them, and
@@ -144,7 +152,7 @@ impl Row {
 impl Variables {
     /// Whether the variables of `scope`, number `index`, stand in the tree
     /// themselves and not below its name.
-    fn is_flat(index: usize, scope: &Scope) -> bool {
+    const fn is_flat(index: usize, scope: &Scope) -> bool {
         scope.is_local || index == 0
     }
 
@@ -265,15 +273,13 @@ pub(super) struct Session {
     last: u64,
     /// The debugger, if it is a program of its own.
     debugger: Option<Held>,
-    /// The breakpoints that it knows, and for each file its lines and whether
-    /// the debugger has found code there.
+    /// The breakpoints that it knows, and for each file what the talks say of
+    /// its lines.
     points: Vec<FilePoints>,
-    found: HashMap<PathBuf, Vec<(usize, bool)>>,
+    found: HashMap<PathBuf, Vec<Found>>,
     stand: Option<Stand>,
-    /// Whether the program stopped last because of a step, and the error that
-    /// stopped it.
-    by_step: bool,
-    pub(super) trouble: String,
+    /// Where other processes of the program stand, the one that stopped last at the end.
+    waiting: Vec<Stand>,
     /// Whether anything came since somebody asked for that, and how often
     /// anything changed.
     has_changed: bool,
@@ -288,6 +294,15 @@ pub(super) struct Session {
     /// Whether the debugger was asked to go.
     is_leaving: bool,
     has_ended: bool,
+}
+
+/// What a talk says of the breakpoint on a line. Each process of a program has files of its
+/// own, and one that never loads a file finds nothing in it.
+#[derive(Clone, Copy, Debug)]
+struct Found {
+    line: usize,
+    talk: u64,
+    has_code: bool,
 }
 
 /// A program that ends with this.
@@ -363,8 +378,7 @@ impl Session {
             points,
             found: HashMap::new(),
             stand: None,
-            by_step: false,
-            trouble: String::new(),
+            waiting: Vec::new(),
             has_changed: false,
             changes: 0,
             has_begun: false,
@@ -386,6 +400,7 @@ impl Session {
             client,
             line,
             has_left: false,
+            stopped: (false, String::new()),
         });
         self.send();
     }
@@ -405,7 +420,7 @@ impl Session {
     /// Has the place where the program stands go along with the text in `view` of the file
     /// at `path`.
     pub(super) fn follow_text(&mut self, path: &Path, view: &TextView) {
-        if let Some(stand) = &mut self.stand {
+        for stand in self.stand.iter_mut().chain(&mut self.waiting) {
             stand.follow(path, view);
         }
     }
@@ -419,8 +434,8 @@ impl Session {
     /// `line` of the file at `path`, counted from one.
     pub(super) fn is_unfound(&self, path: &Path, line: usize) -> bool {
         let states = self.found.get(path).into_iter().flatten();
-        let mut states = states.filter(|(known, _)| *known == line);
-        self.has_begun && states.next().is_some_and(|(_, is_found)| !is_found)
+        let mut states = states.filter(|own| own.line == line).peekable();
+        self.has_begun && states.peek().is_some() && !states.any(|own| own.has_code)
     }
 
     /// Takes what has come over the lines; returns what the window has to do.
@@ -477,6 +492,7 @@ impl Session {
         self.has_ended = true;
         self.has_begun = false;
         self.stand = None;
+        self.waiting.clear();
         self.debugger = None;
         self.talks.clear();
         wishes.push(Wish::Ended);
@@ -490,14 +506,25 @@ impl Session {
         let was_there = talk.client.has_greeted();
         let said = talk.line.aside();
         talk.has_left = true;
+        let reason = why(&said).to_owned();
         if !was_there && !self.has_begun {
-            let reason = why(&said).to_owned();
             wishes.push(Wish::Say(Voice::Errors, format!("{said}\n")));
             wishes.push(Wish::Failed {
                 reason,
                 is_there: false,
             });
+        } else if was_there && !self.is_leaving && self.code.is_none() && self.is_first(number) {
+            // It said nothing of an end of the program, so it is the debugger that ended.
+            wishes.push(Wish::Say(Voice::Errors, format!("{said}\n")));
+            wishes.push(Wish::Broken(reason));
+        } else {
+            self.runs_again(number);
         }
+    }
+
+    /// Whether talk `number` is the first one, which is about all of the program.
+    fn is_first(&self, number: u64) -> bool {
+        self.talks.first().is_some_and(|talk| talk.number == number)
     }
 
     fn take_news(&mut self, number: u64, news: News, wishes: &mut Vec<Wish>) {
@@ -506,9 +533,12 @@ impl Session {
             // Its calls come next.
             News::Stopped { by_step, trouble } => {
                 self.has_begun = true;
-                (self.by_step, self.trouble) = (by_step, trouble);
+                if let Some(talk) = self.talk(number) {
+                    talk.stopped = (by_step, trouble);
+                }
             }
-            News::Continued => self.go_on(),
+            News::Continued => self.runs_again(number),
+            News::Refused(reason) => wishes.push(Wish::Say(Voice::Errors, format!("{reason}\n"))),
             News::Calls(calls) => self.stands(number, calls, wishes),
             News::Scopes(call, scopes) => {
                 if let Some(stand) = self.stand.as_mut().filter(|stand| {
@@ -532,8 +562,13 @@ impl Session {
             }
             News::Points(path, states) => {
                 let known = self.found.entry(path).or_default();
-                known.retain(|(line, _)| !states.iter().any(|(new, _)| new == line));
-                known.extend(states);
+                let is_new = |own: &Found| states.iter().any(|(line, _)| *line == own.line);
+                known.retain(|own| own.talk != number || !is_new(own));
+                known.extend(states.into_iter().map(|(line, has_code)| Found {
+                    line,
+                    talk: number,
+                    has_code,
+                }));
             }
             // Some debuggers hand on what the terminal shows already.
             News::Says(..) if self.has_terminal => {}
@@ -551,19 +586,20 @@ impl Session {
             }
             News::Exited(code) => self.code = Some(code),
             News::Ended => {
-                // The first talk is about all of the program.
-                let is_first = self.talks.first().is_some_and(|talk| talk.number == number);
-                if is_first {
+                if self.is_first(number) {
                     self.stand = None;
+                    self.waiting.clear();
                     self.leave();
                 } else if let Some(talk) = self.talk(number) {
                     talk.client.leave();
+                    self.runs_again(number);
                 }
             }
             News::Left => {
                 if let Some(talk) = self.talk(number) {
                     talk.has_left = true;
                 }
+                self.runs_again(number);
             }
         }
     }
@@ -577,7 +613,14 @@ impl Session {
         let own = chosen
             .or_else(|| calls.iter().position(has_file))
             .unwrap_or(0);
-        let last = self.stand.take().unwrap_or_default();
+        // Another process that stands waits until this one goes on.
+        let is_other = |stand: &mut Stand| stand.talk != talk && stand.left.is_none();
+        self.waiting.extend(self.stand.take_if(is_other));
+        let place = self.waiting.iter().position(|stand| stand.talk == talk);
+        let last = place.map(|place| self.waiting.remove(place));
+        let last = last.or_else(|| self.stand.take()).unwrap_or_default();
+        let stopped = self.talk(talk).map(|talk| talk.stopped.clone());
+        let (by_step, trouble) = stopped.unwrap_or_default();
         // The values can be compared within the same call only.
         let call = |stand: &Stand| {
             let call = stand.calls.get(stand.chosen)?;
@@ -595,6 +638,8 @@ impl Session {
                 open: last.variables.open.clone(),
                 ..Variables::default()
             },
+            by_step,
+            trouble,
             left: None,
         };
         if call(&last).is_some() && call(&last) == call(&stand) {
@@ -602,9 +647,7 @@ impl Session {
         }
         self.stand = Some(stand);
         self.ask_scopes();
-        wishes.push(Wish::Show {
-            by_step: self.by_step,
-        });
+        wishes.push(Wish::Show { by_step });
     }
 
     fn ask_scopes(&mut self) {
@@ -690,14 +733,38 @@ impl Session {
         }
     }
 
-    /// Lets go of the last stand once the program runs for a while; returns
-    /// whether that shows.
-    pub(super) fn forget_stand(&mut self, now: Instant) -> bool {
+    /// The process of talk `number` goes on or is gone, whether it shows or waits.
+    fn runs_again(&mut self, number: u64) {
+        self.waiting.retain(|stand| stand.talk != number);
+        if self
+            .stand
+            .as_ref()
+            .is_some_and(|stand| stand.talk == number)
+        {
+            self.go_on();
+        }
+    }
+
+    /// Lets go of the last stand once the program runs for a while, and shows where another
+    /// process of it stands. Returns whether anything of that shows, and what the window has
+    /// to do for the other one.
+    pub(super) fn forget_stand(&mut self, now: Instant) -> (bool, Option<Wish>) {
         let is_old = |stand: &mut Stand| {
             let left = stand.left;
             left.is_some_and(|left| now.saturating_duration_since(left) >= LINGER)
         };
-        self.stand.take_if(is_old).is_some()
+        if self.stand.take_if(is_old).is_none() {
+            return (false, None);
+        }
+        self.stand = self.waiting.pop();
+        let other = self.stand.as_ref();
+        self.changes += 1;
+        (
+            true,
+            other.map(|stand| Wish::Show {
+                by_step: stand.by_step,
+            }),
+        )
     }
 
     /// How long it takes until then.

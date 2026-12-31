@@ -416,6 +416,9 @@ pub(crate) struct Way {
     pub(crate) gives: String,
 }
 
+/// The most ways to call a function.
+const MOST_WAYS: usize = 500;
+
 /// The ways to call the function before the bracket that lies at the start of `place`.
 /// There are none for one that is just being defined there.
 pub(crate) fn ways(place: &Place, around: &Around<'_>) -> Vec<Way> {
@@ -427,7 +430,8 @@ pub(crate) fn ways(place: &Place, around: &Around<'_>) -> Vec<Way> {
         if head.is_some_and(|(line, own)| *line == knowing.line && own == name) {
             return Vec::new();
         }
-        let ways = knowing.functions(called).into_iter().map(|member| {
+        let functions = knowing.functions(called).into_iter().take(MOST_WAYS);
+        let ways = functions.map(|member| {
             let own = member.own;
             // Somebody can call it by its own name as well.
             let is_maker = MAKERS.contains(&&*own.name) && !name.ends_with(&*own.name);

@@ -11,8 +11,8 @@
 
 use super::Tokens;
 use super::scan::{
-    Bracket, Brackets, escape_len, group_end, is_constant, is_name_start, mark_quoted, name_end,
-    number_end, quoted_end, run_end, skip_blanks,
+    Bracket, Brackets, ahead, escape_len, first, group_end, is_constant, is_name_start,
+    mark_quoted, name_end, number_end, quoted_end, run_end, skip_blanks,
 };
 use super::words::known_words;
 use crate::theme::TokenKind;
@@ -232,7 +232,7 @@ struct Line<'a, 't> {
 }
 
 impl<'a> Line<'a, '_> {
-    fn bytes(&self) -> &'a [u8] {
+    const fn bytes(&self) -> &'a [u8] {
         self.text.as_bytes()
     }
 
@@ -440,9 +440,10 @@ impl<'a> Line<'a, '_> {
         if start == at && is_keyword(word) {
             // `pub(crate)` is one, with what stands in its brackets.
             let is_open = word == "pub" && next == Some(b'(');
-            let close = is_open.then(|| bytes[end..].iter().position(|byte| *byte == b')'));
-            let close = close.flatten();
-            let end = close.map_or(end, |close| end + close + 1);
+            let close = is_open
+                .then(|| first(bytes, end..ahead(bytes, end), b')'))
+                .flatten();
+            let end = close.map_or(end, |close| close + 1);
             self.span(at..end, TokenKind::Keyword);
             match word {
                 "fn" => self.before = Before::Fn,

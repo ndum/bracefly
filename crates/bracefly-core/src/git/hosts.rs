@@ -73,6 +73,15 @@ impl Service {
         format!("{}{path}", site.page())
     }
 
+    /// Whether `host` is one of the two servers that everybody knows, or belongs to one of
+    /// them. No other server speaks for these.
+    pub(crate) fn is_usual(host: &str) -> bool {
+        ["github.com", "gitlab.com"].iter().any(|known| {
+            let before = host.strip_suffix(known);
+            before.is_some_and(|before| before.is_empty() || before.ends_with('.'))
+        })
+    }
+
     /// The one that the name of the host `host` gives away. A server of one's own can be
     /// called anything.
     pub(crate) fn of(host: &str) -> Option<Self> {
@@ -115,8 +124,11 @@ impl Project {
                 return Self::new(host, path, "ssh");
             }
         };
-        let (host, path) = rest.split_once('/')?;
-        Self::new(host, path, &scheme)
+        // As everybody who goes there reads it, the host ends at the first of these signs. A
+        // name before an `@` behind them is none of a user.
+        let end = rest.find(['/', '?', '#'])?;
+        let (host, path) = rest.split_at(end);
+        Self::new(host, path.strip_prefix('/')?, &scheme)
     }
 
     fn new(host: &str, path: &str, scheme: &str) -> Option<Self> {
@@ -132,6 +144,9 @@ impl Project {
                 let host = match Service::of(host).filter(|_| !host.contains('.')) {
                     Some(Service::GitHub) => "github.com",
                     Some(Service::GitLab) => "gitlab.com",
+                    // Where the port of SSH is closed, both have a host of its own for it.
+                    None if host == "ssh.github.com" => "github.com",
+                    None if host == "altssh.gitlab.com" => "gitlab.com",
                     None => host,
                 };
                 (Site::of(host)?, true)
@@ -250,6 +265,11 @@ mod tests {
             ("git@github.com:a/b.git", "https://github.com/a/b"),
             ("git@github-work:a/b.git", "https://github.com/a/b"),
             (
+                "ssh://git@ssh.github.com:443/a/b.git",
+                "https://github.com/a/b",
+            ),
+            ("git@altssh.gitlab.com:a/b.git", "https://gitlab.com/a/b"),
+            (
                 "ssh://git@git.example.org:2222/g/s/b.git",
                 "https://git.example.org/g/s/b",
             ),
@@ -277,8 +297,33 @@ mod tests {
             "https://a b/c/d",
             "https://a\"&calc/c/d",
             "git@example.org:",
+            // `git` goes to the host before these signs.
+            "https://evil.example?@github.com/a/b.git",
+            "https://evil.example#@github.com/a/b.git",
         ] {
             assert_eq!(Project::of(address), None, "{address}");
+        }
+        let project = Project::of("https://evil.example/@github.com/a/b.git").expect("a project");
+        assert_eq!(project.site.name(), "evil.example");
+    }
+
+    #[test]
+    fn nobody_speaks_for_the_servers_that_everybody_knows() {
+        for host in [
+            "github.com",
+            "ssh.github.com",
+            "gitlab.com",
+            "altssh.gitlab.com",
+        ] {
+            assert!(Service::is_usual(host), "{host}");
+        }
+        for host in [
+            "github.company.example",
+            "mygithub.com",
+            "gitlab.com.evil.example",
+            "",
+        ] {
+            assert!(!Service::is_usual(host), "{host}");
         }
     }
 

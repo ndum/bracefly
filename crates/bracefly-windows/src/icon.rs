@@ -5,14 +5,11 @@
 //! class of the windows knows one pair for all of them, and the system scales
 //! that for a screen with another scale.
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
-use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, SM_CXICON,
-    SM_CXSMICON, SendMessageW, WM_SETICON,
+use crate::win32::{
+    DestroyIcon, GetDpiForWindow, GetModuleHandleW, GetSystemMetricsForDpi, HICON, HWND, ICON_BIG,
+    ICON_SMALL, IMAGE_ICON, LPARAM, LR_DEFAULTCOLOR, LoadImageW, PCWSTR, SM_CXICON, SM_CXSMICON,
+    SendMessageW, WM_SETICON, WPARAM,
 };
-use windows::core::PCWSTR;
 
 /// The number of the icon among the resources of the program, which the
 /// program's `bracefly.rc` gives it.
@@ -31,7 +28,7 @@ impl Icons {
         // lives as long as the value.
         unsafe {
             let dpi = GetDpiForWindow(window);
-            let program = GetModuleHandleW(None).ok().map(Into::into);
+            let program = GetModuleHandleW(PCWSTR::null()).ok().map(Into::into);
             for (kind, side) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
                 let side = GetSystemMetricsForDpi(side, dpi);
                 let image = LoadImageW(program, ICON, IMAGE_ICON, side, side, LR_DEFAULTCOLOR);

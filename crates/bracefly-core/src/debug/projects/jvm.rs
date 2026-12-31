@@ -99,7 +99,7 @@ pub(super) fn of_gradle(folder: &Path, around: &Around<'_>) -> Vec<Start> {
     let base = base.unwrap_or(folder);
     let mut projects = vec![folder.to_path_buf()];
     let names = settings.as_deref().and_then(text_of);
-    let names = names.as_deref().map(included).unwrap_or_default();
+    let names = names.as_deref().map_or_default(included);
     // Each part of a name is a folder in the one before.
     projects.extend({ names.iter() }.filter_map(|name| {
         let path = near::reached(folder, &name.replace(':', "/"))?;
@@ -166,7 +166,10 @@ fn main_class(path: &Path) -> Option<String> {
     } else {
         stem
     };
-    Some(package.map_or(class.clone(), |package| format!("{package}.{class}")))
+    Some(match package {
+        Some(package) => format!("{package}.{class}"),
+        None => class,
+    })
 }
 
 /// Maven: the server of Spring Boot, the program in front, and the one that the
@@ -180,10 +183,11 @@ pub(super) fn of_maven(folder: &Path, around: &Around<'_>) -> Vec<Start> {
     // The wrapper lies in the folder of the whole build.
     let mut above = folder.ancestors().take(4).enumerate();
     let wrapper = above.find(|(_, above)| has_wrapper(above, "mvnw"));
-    let program = wrapper.map_or("mvn".to_owned(), |(steps, _)| match steps {
-        0 => "./mvnw".to_owned(),
-        steps => format!("{}mvnw", "../".repeat(steps)),
-    });
+    let program = match wrapper {
+        None => "mvn".to_owned(),
+        Some((0, _)) => "./mvnw".to_owned(),
+        Some((steps, _)) => format!("{}mvnw", "../".repeat(steps)),
+    };
     let tool = if wrapper.is_some() { "mvnw" } else { "mvn" };
     let start = |name: String, words: &[&str]| {
         let mut run = plain(&[&program]);

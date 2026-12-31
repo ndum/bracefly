@@ -163,7 +163,7 @@ fn the_first_frame_waits_for_no_event() {
     let place = folder("unread-first", &[("a.txt", &numbered(20_000))]);
     let (mut driven, mut held) = holding(&place);
     let path = place.join("a.txt");
-    assert!(driven.workspace.open_path(path, &mut driven.platform));
+    assert!(driven.workspace.open_path(&path, &mut driven.platform));
     held.at();
     assert!(driven.is_reading());
     held.open();

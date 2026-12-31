@@ -26,7 +26,7 @@ while kill -0 "$3" 2>/dev/null && [ "$tenths" -gt 0 ]; do
 done
 
 # Somebody can have started it again in the meantime; then this waits for the next end.
-if [ "$is_ready" -eq 1 ] && ! pgrep -x bracefly >/dev/null; then
+if [ "$is_ready" -eq 1 ] && ! pgrep -x -U "$(id -u)" bracefly >/dev/null; then
     if mv "$2" "$work/old.app"; then
         mv "$work/new.app" "$2" || mv "$work/old.app" "$2"
         # The Finder and the Dock learn of a change by the time of the folder.

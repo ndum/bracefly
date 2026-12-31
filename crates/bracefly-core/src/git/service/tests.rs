@@ -244,7 +244,7 @@ fn what_a_server_says_of_itself_is_looked_at() {
         (r#"{"version":"17"}"#, None),
         (r#"{"version":"1a.6.1"}"#, None),
         (r#"{"version":"12345.6.1"}"#, None),
-        (r#"{}"#, None),
+        (r"{}", None),
     ] {
         assert_eq!(gitlab::version(&read(text)).as_deref(), version, "{text}");
     }
@@ -939,4 +939,45 @@ fn an_answer_has_its_bounds() {
     assert_eq!(requests::nodes(&node, "none").len(), 0);
     let node = read(r#"{"body":"a\u0007\tb\r\n\u001b[31mred\u009b\n"}"#);
     assert_eq!(requests::description(&node, "body"), "a\tb\nred\n");
+}
+
+/// A server that the user has signed in to can say anything.
+#[test]
+fn a_damaged_answer_is_taken_soon() {
+    const GITHUB: &str = r##"{"login":"mara","installed_version":"3.15","data":{"repository":{
+        "pullRequests":{"nodes":[{"number":12,"title":"Tides","isDraft":false,"headRefName":"a",
+        "baseRefName":"main","updatedAt":"1970-01-01T00:02:00Z","author":{"login":"mara"}}]},
+        "pullRequest":{"number":12,"title":"Tides","isDraft":false,"state":"MERGED","body":"# T\n",
+        "headRefName":"a","headRefOid":"7BA0E7E72DC296224CAF1C3EDC3059E69E34AEF9","baseRefName":"main",
+        "baseRef":{"target":{"oid":"1111111111111111111111111111111111111111"}},
+        "latestReviews":{"nodes":[{"state":"APPROVED","author":{"login":"ole"}}]},
+        "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team"}}]},
+        "commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE","contexts":{"nodes":[
+        {"__typename":"CheckRun","databaseId":5,"name":"build","status":"COMPLETED","conclusion":
+        "SUCCESS","startedAt":"2026-12-29T10:00:00Z","completedAt":"2026-12-29T10:01:12Z"}]}}}}]}}}}}"##;
+    const GITLAB: &str = r#"{"username":"mlund","version":"17.6.1-ee","scopes":["api"],"expires_at":
+        "2027-03-12","data":{"project":{"mergeRequests":{"nodes":[{"iid":"7","title":"One","draft":
+        false,"sourceBranch":"one","sourceProjectId":3,"targetProjectId":3,"targetBranch":"main"}]},
+        "mergeRequest":{"iid":"7","title":"One","draft":false,"state":"opened","description":"x",
+        "sourceBranch":"one","sourceProjectId":3,"targetProjectId":3,"targetBranch":"main",
+        "diffRefs":{"headSha":"7ba0e7e72dc296224caf1c3edc3059e69e34aef9","startSha":"11"},
+        "approvedBy":{"nodes":[{"username":"ole"}]},"reviewers":{"nodes":[{"username":"svea"}]},
+        "headPipeline":{"status":"FAILED","jobs":{"nodes":[{"id":"gid://gitlab/Ci::Build/5","name":
+        "build","status":"SUCCESS","duration":72,"allowFailure":false}]}}}}}}"#;
+    for (service, host, sample) in [
+        (Service::GitHub, "github.example.org", GITHUB),
+        (Service::GitLab, "git.example.org", GITLAB),
+    ] {
+        crate::testing::outlives(&[sample], 0x5E2, |text| {
+            let body = text.to_vec();
+            let asker: Asker = Arc::new(move |_: &Request| {
+                let body = body.clone();
+                Ok(Answer { status: 200, body })
+            });
+            let _ = found_at(&site(host), &asker);
+            let own = Account::new(service, site(host), mara(), asker);
+            let _ = (own.facts(), own.projects(), own.owners());
+            let _ = (own.requests("mara/tides"), own.request("mara/tides", 12));
+        });
+    }
 }

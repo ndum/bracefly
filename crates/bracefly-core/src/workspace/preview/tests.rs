@@ -1,5 +1,6 @@
 //! The preview of Markdown: its layout, and what the window does with it.
 
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::layout::{Fonts, Laid, Line, Shape, Sizes, Tone};
 use super::shelf::Shelf;
 use super::{LINE, Mode, SHORT};
-use crate::access::{Node, Role};
+use crate::access::{Node, Part, Role};
 use crate::frame::{Frame, Rect, Viewport};
 use crate::icons::Icon;
 use crate::markdown::read;
@@ -97,7 +98,7 @@ fn quotes_lie_in_each_other_only_so_deep() {
         let mut text = String::new();
         for level in 1..=deep {
             let marks = "> ".repeat(level);
-            text += &format!("{marks}{}\n{marks}\n", "<blockquote>".repeat(47));
+            let _ = write!(text, "{marks}{}\n{marks}\n", "<blockquote>".repeat(47));
         }
         text + &"> ".repeat(deep) + "end\n"
     };
@@ -305,6 +306,18 @@ fn code_stands_in_a_card_in_its_colours() {
         let last = line.pieces.last().expect("letters");
         assert!(last.x + last.width <= card.x + card.width);
     }
+}
+
+/// Such a line has no colours in the text either.
+#[test]
+fn a_very_long_line_of_code_has_no_colours() {
+    let tones = |letters: usize| {
+        let code = "pub(".repeat(letters / 4);
+        let own = laid(&format!("```rust\n{code}\n```\n"), 2_000.0);
+        own.runs.iter().map(|run| run.tone).collect::<Vec<_>>()
+    };
+    assert!(tones(400).contains(&Tone::Token(TokenKind::Keyword)));
+    assert_eq!(tones(20_004), [Tone::Token(TokenKind::Text)]);
 }
 
 #[test]
@@ -1402,6 +1415,7 @@ fn the_keys_go_from_link_to_link() {
 }
 
 /// Pixels of one colour for a picture of any kind.
+#[expect(clippy::unnecessary_wraps, reason = "as the one of a system answers")]
 fn decode(_: &[u8], _: Format, _: (u32, u32), (width, height): (u32, u32)) -> Option<Vec<u8>> {
     Some(vec![7; 4 * width as usize * height as usize])
 }
@@ -1931,13 +1945,19 @@ fn what_is_new_is_read_card_by_card() {
     assert_eq!(titles[0], "What’s New");
     let cards = parts.iter().filter(|node| node.part.role == Role::Group);
     let names: Vec<_> = cards.clone().map(|node| &*node.part.name).collect();
-    assert_eq!(
-        names[..3],
-        ["Folders and windows", "Editing", "Suggestions"]
-    );
+    // As the changelog has them, with the newest version first.
+    let changelog = include_str!("../../../../../CHANGELOG.md").lines();
+    let subjects = changelog.filter_map(|line| line.strip_prefix("### "));
+    let subjects: Vec<_> = subjects.take(names.len()).collect();
+    assert!(names.len() > 2);
+    assert_eq!(names, subjects);
     for card in cards {
         let own: Vec<_> = told.parts_of(card).map(|node| &node.part).collect();
-        assert!(own[0].role == Role::Heading && own[0].name == card.part.name);
-        assert!(own[1..].iter().all(|part| part.role == Role::Label));
+        // A long heading has two rows.
+        let is_heading = |part: &&Part| part.role == Role::Heading;
+        let rows = own.iter().filter(|part| is_heading(part)).count();
+        let heading: Vec<_> = own[..rows].iter().map(|part| &*part.name).collect();
+        assert_eq!(heading.join(" "), card.part.name);
+        assert!(own[rows..].iter().all(|part| part.role == Role::Label));
     }
 }

@@ -1,10 +1,10 @@
 //! What the messages of the mouse say: a point, and a turn of the wheel.
 
 use bracefly_core::ui::{Wheel, WheelUnit};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SystemParametersInfoW,
+
+use crate::win32::{
+    LPARAM, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SystemParametersInfoW, WPARAM,
 };
 
 /// The point of a mouse message, in physical pixels of the client area;
@@ -73,8 +73,8 @@ pub(crate) fn lines_of_a_notch(sideways: bool) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::wheel;
+    use crate::win32::WPARAM;
     use bracefly_core::ui::{Wheel, WheelUnit};
-    use windows::Win32::Foundation::WPARAM;
 
     #[test]
     fn the_wheel_turns_by_notches_and_their_parts() {

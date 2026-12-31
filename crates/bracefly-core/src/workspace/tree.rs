@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use super::bars::List;
 use super::edges::Edge;
 use super::editor::spelled;
-use super::following::Followed;
 use super::naming::Naming;
 use super::overlay::{beside_icon, row_height, text_in_row};
 use super::pointer::Spot;
@@ -23,7 +22,7 @@ use crate::access::{Part, Role};
 use crate::frame::{Frame, Mark, Quad, Rect, Viewport};
 use crate::icons::Icon;
 use crate::ignore::{ALWAYS_SKIPPED, HEAVY, Rules};
-use crate::near;
+use crate::near::{self, Followed};
 use crate::scroll::{Extent, Rest};
 use crate::spelling::composed;
 use crate::ui::{Key, Platform, Wheel};
@@ -59,6 +58,9 @@ pub(super) struct Tree {
     expanded: HashSet<PathBuf>,
     /// The links to other computers that the user has agreed to.
     pub(super) followed: Followed,
+    /// Whether the way to the root leads by another such link by now: a pull can put one in
+    /// the place of the folder. Nothing goes there until the user agrees.
+    pub(super) is_away: bool,
     /// The rows as shown, rebuilt when a folder opens or closes.
     pub(super) rows: Vec<Row>,
     /// The open folders among them that a link leads to or into: the watch of
@@ -135,12 +137,13 @@ fn entries(folder: &Path) -> Vec<Entry> {
 
 impl Tree {
     /// The tree of the folder at `root`, open at its first level, with or
-    /// without the ignored entries.
-    pub(super) fn new(root: PathBuf, shows_ignored: bool) -> Self {
+    /// without the ignored entries, where the user has agreed to the links `followed`.
+    pub(super) fn new(root: PathBuf, shows_ignored: bool, followed: Followed) -> Self {
         let mut tree = Self {
             expanded: HashSet::from([root.clone()]),
             real_root: final_path(&root),
             root,
+            followed,
             visible: true,
             hides_ignored: !shows_ignored,
             ..Self::default()
@@ -151,7 +154,7 @@ impl Tree {
 
     /// Has the next [`Self::rebuild`] show the ignored entries or leave them
     /// out; returns whether that differs from before.
-    pub(super) fn show_ignored(&mut self, shows_ignored: bool) -> bool {
+    pub(super) const fn show_ignored(&mut self, shows_ignored: bool) -> bool {
         let hides_ignored = !shows_ignored;
         std::mem::replace(&mut self.hides_ignored, hides_ignored) != hides_ignored
     }
@@ -163,8 +166,8 @@ impl Tree {
     }
 
     /// Reads the open folders again and lays out the rows; the chosen row
-    /// stays on its path where it can.
-    pub(super) fn rebuild(&mut self) {
+    /// stays on its path where it can. Returns whether there are other rows now.
+    pub(super) fn rebuild(&mut self) -> bool {
         let chosen = self.rows.get(self.chosen).map(|row| row.path.clone());
         let name = self.root.file_name().map_or_else(
             || self.root.display().to_string(),
@@ -178,7 +181,8 @@ impl Tree {
             ignored: false,
         }];
         let mut links = Links::default();
-        if self.expanded.contains(&self.root) {
+        self.is_away = !self.followed.reaches(&self.root);
+        if self.expanded.contains(&self.root) && !self.is_away {
             let rules = Rules::for_folder(&self.root);
             let place = (&*self.root, 1, false);
             self.add_rows(place, Some(&rules), &mut rows, &mut links);
@@ -186,12 +190,14 @@ impl Tree {
         for path in &links.away {
             self.expanded.remove(path);
         }
+        let is_other = self.rows != rows;
         self.rows = rows;
         self.behind_links = links.open;
         self.chosen = chosen
             .and_then(|path| self.rows.iter().position(|row| row.path == path))
             .unwrap_or(0)
             .min(self.rows.len().saturating_sub(1));
+        is_other
     }
 
     /// Adds the rows of a folder and of its open folders: the folder, how
@@ -273,9 +279,11 @@ impl Tree {
 
     /// Whether the folder of row `index` is open.
     fn is_open(&self, index: usize) -> bool {
-        self.rows
-            .get(index)
-            .is_some_and(|row| row.folder && self.expanded.contains(&row.path))
+        let is_open = |row: &Row| {
+            let is_there = !(self.is_away && row.path == self.root);
+            row.folder && is_there && self.expanded.contains(&row.path)
+        };
+        self.rows.get(index).is_some_and(is_open)
     }
 
     /// Chooses row `index`, kept in the `shown` rows.
@@ -305,6 +313,12 @@ impl Tree {
     /// How far the tree is scrolled; `None` when all of its rows show.
     pub(super) fn extent(&self, shown: usize) -> Option<Extent> {
         Extent::of_rows(self.first, shown, self.rows.len())
+    }
+
+    /// Keeps the last page full of which `shown` rows show, after rows went or the window
+    /// got higher.
+    fn settle(&mut self, shown: usize) {
+        self.first = self.first.min(self.rows.len().saturating_sub(shown));
     }
 }
 
@@ -352,8 +366,8 @@ impl Workspace {
         let path: PathBuf = spelled(path).components().collect();
         self.remember(&path);
         let shows_ignored = self.settings().shows_ignored_files();
-        self.tree = Some(Tree::new(path, shows_ignored));
-        self.take_followed();
+        self.tree = Some(Tree::new(path, shows_ignored, self.followed.clone()));
+        self.changes.is_open = false;
         self.chooser = None;
         self.recall = None;
         self.keys = Keys::Tree;
@@ -393,13 +407,19 @@ impl Workspace {
             return false;
         };
         if !row.folder {
-            return self.open_path(row.path, platform);
+            return self.open_path(&row.path, platform);
         }
+        let was_away = tree.is_away;
         if !tree.is_open(index) && !self.may_follow(&row.path, platform) {
             return true;
         }
         if let Some(tree) = &mut self.tree {
-            tree.toggle(index);
+            if was_away && row.path == tree.root {
+                // It was open all the time.
+                tree.rebuild();
+            } else {
+                tree.toggle(index);
+            }
         }
         true
     }
@@ -543,6 +563,13 @@ impl Workspace {
     pub(super) fn scroll_tree_to(&mut self, place: f64, viewport: &Viewport) -> bool {
         let shown = Self::tree_rows(viewport);
         self.tree.as_mut().is_some_and(|tree| tree.go(place, shown))
+    }
+
+    /// Keeps the last page of the tree full.
+    pub(super) fn settle_tree(&mut self, viewport: &Viewport) {
+        if let Some(tree) = &mut self.tree {
+            tree.settle(Self::tree_rows(viewport));
+        }
     }
 
     /// The wheel over the tree scrolls it.
@@ -820,7 +847,7 @@ impl Tree {
     pub(super) fn open_folders(&mut self, folders: &[PathBuf]) {
         let mut seen = HashSet::new();
         for folder in folders {
-            let far = self.followed.far_link(&self.root, folder, &mut seen);
+            let far = self.followed.far_link(folder, &mut seen);
             if folder.starts_with(&self.root) && far.is_none() && folder.is_dir() {
                 self.expanded.insert(folder.clone());
             }

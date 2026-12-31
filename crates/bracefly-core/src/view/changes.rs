@@ -31,6 +31,8 @@ pub(super) const LARGEST: usize = 4 * 1024 * 1024;
 /// another program writes a large file anew, the pieces that stayed would take
 /// more memory than the texts, and a place keeps its distance from the start.
 const PAIRED: usize = 64 * 1024 * 1024;
+/// The most lines of both texts together that are paired. Each takes a hundred bytes for that.
+const LINES: usize = 2_000_000;
 
 /// How often lines are looked for between those found before.
 const ROUNDS: usize = 8;
@@ -129,6 +131,9 @@ impl Shift {
     }
 }
 
+/// Where the number of the text begins in the numbers of its versions.
+const TEXT: u32 = 40;
+
 /// The changes of a text: how many there were, and the latest of them.
 #[derive(Clone, Debug)]
 pub(crate) struct Changes {
@@ -149,7 +154,7 @@ impl Default for Changes {
         // one text is never taken for one of another.
         static TEXTS: AtomicU64 = AtomicU64::new(1);
         Self {
-            count: TEXTS.fetch_add(1, Ordering::Relaxed) << 40,
+            count: TEXTS.fetch_add(1, Ordering::Relaxed) << TEXT,
             latest: VecDeque::new(),
             pieces: 0,
             rewritten: 0,
@@ -163,6 +168,11 @@ impl Changes {
     /// the text from another.
     pub(super) const fn count(&self) -> u64 {
         self.count
+    }
+
+    /// The number of the text, which no other one of this run has.
+    pub(super) const fn text(&self) -> u64 {
+        self.count >> TEXT
     }
 
     /// An edit begins: what lies long before it leaves the record, which
@@ -315,7 +325,8 @@ pub(super) fn kept_lines<'a>(
     inserted: &'a str,
     looked_at: usize,
 ) -> Box<[Piece]> {
-    if looked_at > PAIRED {
+    let count = |text: &str| text.bytes().filter(|byte| *byte == b'\n').count();
+    if looked_at > PAIRED || count(removed) + count(inserted) > LINES {
         return Box::default();
     }
     let lines = |text| str::split_inclusive(text, '\n').collect::<Vec<&str>>();
@@ -652,6 +663,15 @@ mod tests {
     /// The change that takes the line two away and writes another one anew.
     fn change_of_two() -> Shift {
         change("one\ntwo\nthree\n", "ONE\nthree\n")
+    }
+
+    /// A text can have nothing but line feeds, and each of them is a line.
+    #[test]
+    fn an_edit_with_very_many_lines_pairs_none() {
+        let lines = |count: usize| "\n".repeat(count);
+        assert!(!kept_lines(&lines(1_000), &lines(1_001), 0).is_empty());
+        let half = super::LINES / 2;
+        assert!(kept_lines(&lines(half), &lines(half + 1), LARGEST + 1).is_empty());
     }
 
     #[test]

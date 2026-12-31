@@ -7,6 +7,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use crate::ignore::{ALWAYS_SKIPPED, HEAVY};
+use crate::near::Followed;
 use crate::ui::Event;
 
 /// A folder that is watched.
@@ -16,6 +17,9 @@ pub struct Watch {
     pub folder: PathBuf,
     /// What counts in it.
     pub scope: Scope,
+    /// The links to other computers that the user has agreed to; `None` for a folder of the
+    /// user's own, wherever that lies.
+    followed: Option<Followed>,
 }
 
 /// What counts in a watched folder.
@@ -38,6 +42,40 @@ pub enum Scope {
 }
 
 impl Watch {
+    /// The one of `folder`, in which `scope` counts. Nobody goes there by a link to another
+    /// computer.
+    #[must_use]
+    pub fn new(folder: PathBuf, scope: Scope) -> Self {
+        let followed = Some(Followed::default());
+        Self {
+            folder,
+            scope,
+            followed,
+        }
+    }
+
+    /// The same, where the user has agreed to those `followed`.
+    pub(crate) fn by(self, followed: &Followed) -> Self {
+        let followed = Some(followed.clone());
+        Self { followed, ..self }
+    }
+
+    /// The same for a folder of the user's own, wherever that lies.
+    pub(crate) fn of_user(self) -> Self {
+        Self {
+            followed: None,
+            ..self
+        }
+    }
+
+    /// Whether the folder can be opened: a link can have come into the way since somebody
+    /// wanted it watched, which leads to another computer and which nobody has agreed to.
+    #[must_use]
+    pub fn is_free(&self) -> bool {
+        let mut followed = self.followed.iter();
+        followed.all(|links| links.reaches(&self.folder))
+    }
+
     /// Whether a change of `relative`, a path from the folder, counts.
     #[must_use]
     pub fn counts(&self, relative: &Path) -> bool {
@@ -62,11 +100,16 @@ impl Watch {
         matches!(self.scope, Scope::Tree | Scope::Repository)
     }
 
-    /// Whether the window is told once when the watch begins, because what it
-    /// waits for can have come since the window looked last.
+    /// What the window is told once when the watch begins, because something
+    /// can have come since the window looked last. The state of a repository is read when
+    /// its watch begins.
     #[must_use]
-    pub const fn tells_its_start(&self) -> bool {
-        matches!(self.scope, Scope::Entry(_) | Scope::Own)
+    pub const fn first_event(&self) -> Option<Event> {
+        match self.scope {
+            Scope::Tree | Scope::Entries => Some(Event::Watched),
+            Scope::Entry(_) | Scope::Own => Some(Event::SettingsChanged),
+            Scope::Repository => None,
+        }
     }
 
     /// What the window is told of changes that count.
@@ -153,10 +196,7 @@ mod tests {
 
     #[test]
     fn each_scope_counts_what_is_its_own() {
-        let of = |scope| Watch {
-            folder: PathBuf::from("/work"),
-            scope,
-        };
+        let of = |scope| Watch::new(PathBuf::from("/work"), scope);
         let paths = [
             "",
             "a.txt",
@@ -177,13 +217,14 @@ mod tests {
         let entry = of(Scope::Entry("settings.toml".into()));
         let own = [false, false, true, true, true, false, false, false];
         assert_eq!(counted(&entry), own);
-        for (watch, is_told, is_deep, event) in [
-            (tree, false, true, Event::FilesChanged),
-            (entries, false, false, Event::FilesChanged),
-            (entry, true, false, Event::SettingsChanged),
-            (of(Scope::Repository), false, true, Event::RepositoryChanged),
+        let settings = Event::SettingsChanged;
+        for (watch, first, is_deep, event) in [
+            (tree, Some(Event::Watched), true, Event::FilesChanged),
+            (entries, Some(Event::Watched), false, Event::FilesChanged),
+            (entry, Some(settings.clone()), false, settings),
+            (of(Scope::Repository), None, true, Event::RepositoryChanged),
         ] {
-            assert_eq!(watch.tells_its_start(), is_told, "{watch:?}");
+            assert_eq!(watch.first_event(), first, "{watch:?}");
             assert_eq!(watch.is_deep(), is_deep, "{watch:?}");
             assert_eq!(watch.event(), event, "{watch:?}");
         }
@@ -191,10 +232,7 @@ mod tests {
 
     #[test]
     fn of_a_repository_only_its_state_counts() {
-        let watch = Watch {
-            folder: PathBuf::from("/work/.git"),
-            scope: Scope::Repository,
-        };
+        let watch = Watch::new(PathBuf::from("/work/.git"), Scope::Repository);
         for path in [
             "HEAD",
             "index",

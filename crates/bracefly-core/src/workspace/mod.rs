@@ -11,6 +11,8 @@
 //! active tab ([`Workspace::handle_event`]).
 
 mod about;
+#[cfg(test)]
+mod any_use_tests;
 mod bars;
 mod bindings;
 mod breakpoints;
@@ -25,6 +27,8 @@ mod controls;
 #[cfg(test)]
 mod conventions_tests;
 mod copies;
+#[cfg(test)]
+mod damaged_tests;
 mod describing;
 #[cfg(test)]
 mod describing_tests;
@@ -114,12 +118,14 @@ mod wrapping_tests;
 
 use std::cell::{Ref, RefCell};
 use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::composition::Composition;
 use crate::frame::{Frame, Glyph, Viewport};
+use crate::near::Followed;
 use crate::ui::{App, Command, Event, Language, Platform, PointerShape, Style, TitlePart};
 use crate::view::TextView;
 use crate::watch::Watch;
@@ -198,6 +204,8 @@ pub struct Workspace {
     editor: SharedEditor,
     /// The number of the window in the editor.
     id: u64,
+    /// The links to other computers that the user has agreed to, in any window.
+    followed: Followed,
     /// The open files, and which of them show.
     tabs: Tabs,
     /// The tabs that closed while their texts are still being written.
@@ -319,18 +327,20 @@ impl Workspace {
     /// A window without tabs among the windows of `editor`.
     #[must_use]
     pub(crate) fn with_editor(editor: SharedEditor) -> Self {
-        let (id, moves, sizes, language) = {
+        let (id, moves, sizes, language, followed) = {
             let mut shared = editor.borrow_mut();
             let (id, sizes) = (shared.next_id(), shared.sizes());
             shared.opened(id);
-            (id, shared.moves.len(), sizes, shared.language)
+            let followed = shared.followed.clone();
+            (id, shared.moves.len(), sizes, shared.language, followed)
         };
         Self {
             editor,
             id,
+            followed,
+            language,
             moves,
             sizes,
-            language,
             ..Self::default()
         }
     }
@@ -345,6 +355,7 @@ impl Workspace {
         let mut workspace = Self::new();
         let mut conventions = workspace.conventions();
         for path in paths {
+            workspace.follow_chosen(path);
             // A folder opens in the window; files open as tabs.
             if path.is_dir() {
                 workspace.open_folder(path);
@@ -374,7 +385,13 @@ impl Workspace {
         workspace.running.starts.choice.clone_from(&record.start);
         workspace.changes.begin_with(&record.message);
         let folder = record.folder.as_ref();
-        if let Some(folder) = folder.filter(|folder| !reach.has(folder)) {
+        // One that a link leads to another computer by now waits as well.
+        let mut seen = HashSet::new();
+        let mut leads_away = |path: &Path| {
+            let followed = &editor.borrow().followed;
+            followed.far_link(path, &mut seen).is_some()
+        };
+        if let Some(folder) = folder.filter(|folder| !reach.has(folder) || leads_away(folder)) {
             workspace.unreached.folder = Some(folder.clone());
             workspace
                 .unreached
@@ -390,12 +407,14 @@ impl Workspace {
         let (mut active, mut beside, mut left) = (None, None, 0);
         let mut conventions = workspace.conventions();
         for (index, tab) in record.tabs.iter().enumerate() {
+            // With a copy, that waits, too.
+            let is_away = leads_away(&tab.path);
             // Another program may have changed the case of a name meanwhile.
-            let has_copy = workspace.editor.borrow().copies.has(&tab.path);
-            // One that a link leads to another computer by now waits as well, with
-            // its copy.
-            let is_near = has_copy || reach.has(&tab.path);
-            if !is_near || workspace.leads_away(&tab.path) {
+            let has_copy = !is_away && {
+                let copies = &editor.borrow().copies;
+                copies.has(&tab.path, &workspace.followed)
+            };
+            if is_away || !has_copy && !reach.has(&tab.path) {
                 workspace.unreached.tabs.push((index, tab.clone()));
                 continue;
             }
@@ -480,7 +499,7 @@ impl Workspace {
 
     /// Register and Unregister: the platform changes the user's settings, and a
     /// box says what changed or what failed.
-    fn register(&mut self, on: bool, platform: &mut dyn Platform) -> bool {
+    fn register(&self, on: bool, platform: &mut dyn Platform) -> bool {
         let language = self.language;
         match (platform.register(on), on) {
             // The user cancelled the system's question; nothing changed.
@@ -541,14 +560,23 @@ impl Workspace {
 
     /// Quit (⌘ Q, on Windows the palette): every window closes, after its
     /// questions, and all of them stay in the session.
-    fn quit(&mut self, platform: &mut dyn Platform) -> bool {
+    fn quit(&self, platform: &mut dyn Platform) -> bool {
         self.begin_quitting(platform);
         platform.quit();
         false
     }
 
+    /// Writes the settings and the session as they are now.
+    fn keep_for_the_next_start(&self, platform: &dyn Platform) {
+        self.remember_open_searches();
+        self.update_record(platform);
+        let mut editor = self.editor.borrow_mut();
+        editor.write_settings_now(platform);
+        editor.write_session_now(platform);
+    }
+
     /// From now on a window that closes stays in the session.
-    fn begin_quitting(&mut self, platform: &mut dyn Platform) {
+    fn begin_quitting(&self, platform: &dyn Platform) {
         self.remember_open_searches();
         self.update_record(platform);
         let mut editor = self.editor.borrow_mut();
@@ -580,11 +608,7 @@ impl Workspace {
             tabs,
             active: active.unwrap_or(0),
             beside,
-            open_folders: self
-                .tree
-                .as_ref()
-                .map(Tree::open_folder_list)
-                .unwrap_or_default(),
+            open_folders: self.tree.as_ref().map_or_default(Tree::open_folder_list),
             sizes: self.sizes,
             start: self.running.starts.choice.clone(),
             message: self.changes.draft(),
@@ -704,6 +728,10 @@ impl App for Workspace {
     /// The files that are being written for a replacing are waited for to the
     /// end. The programs in the terminals end with the session like all others.
     fn may_session_end(&mut self, platform: &mut dyn Platform) -> bool {
+        // While a question is open the system can end the program, and nobody hears of
+        // that. So what brings everything back is written before.
+        self.copy_at_once(platform);
+        self.keep_for_the_next_start(platform);
         self.settle_own(None, platform);
         self.is_decided = self.may_close_window(false, platform);
         self.is_decided
@@ -738,16 +766,13 @@ impl App for Workspace {
     /// although a question was cancelled or is still open, the texts come back
     /// at the next start.
     fn session_ends(&mut self, platform: &mut dyn Platform) {
-        self.remember_open_searches();
         if self.is_decided {
             self.drop_copies();
         }
-        self.update_record(platform);
+        self.keep_for_the_next_start(platform);
         // A debugger can go on without the editor.
         self.running.end();
         let mut editor = self.editor.borrow_mut();
-        editor.write_settings_now(platform);
-        editor.write_session_now(platform);
         // An installer closes the windows after it has said this.
         editor.quitting = true;
         editor.updates.system_ends = true;

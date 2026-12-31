@@ -34,6 +34,10 @@ pub(crate) mod toml;
 pub(crate) mod words;
 pub(crate) mod yaml;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::{BuildHasher as _, RandomState};
+
 use crate::lang::{Language, Lexer};
 use crate::rope::Rope;
 use crate::theme::TokenKind;
@@ -56,6 +60,14 @@ impl Default for Limits {
             text: 20 * 1024 * 1024,
             line: 20_000,
         }
+    }
+}
+
+impl Limits {
+    /// Whether the line `content` is short enough to be lexed. A look at its bytes comes
+    /// first: it has at least as many of them as characters.
+    pub(crate) fn have_room_for(&self, content: &str) -> bool {
+        content.len() <= self.line || content.chars().count() <= self.line
     }
 }
 
@@ -237,6 +249,25 @@ pub(crate) fn lex_part(
     }
 }
 
+/// From how many bytes on the tokens of a line are kept from one frame to the next, and of how
+/// many tokens. The window asks for the lines in sight each time, and a line of usual code
+/// takes a few microseconds.
+const LONG: usize = 1_000;
+const KEPT: usize = 4_000_000;
+
+/// The tokens of long lines, each as long as its text and the state at its start are the same.
+#[derive(Clone, Debug, Default)]
+struct KeptLines {
+    lines: HashMap<usize, (u64, State, Box<[Token]>)>,
+    /// How many tokens they have together.
+    count: usize,
+    /// How the text of a line becomes a number.
+    hasher: RandomState,
+    /// How many were lexed.
+    #[cfg(test)]
+    lexed: usize,
+}
+
 /// The states of the lines of a text and its language.
 #[derive(Clone, Debug, Default)]
 pub struct Highlight {
@@ -250,10 +281,11 @@ pub struct Highlight {
     /// number 0 and not in the table.
     table: Vec<State>,
     /// The number of each state of `table`.
-    numbers: std::collections::HashMap<State, u32>,
+    numbers: HashMap<State, u32>,
     limits: Limits,
     /// Whether the text is too large to be lexed.
     too_large: bool,
+    kept: RefCell<KeptLines>,
     /// How many lines `prepare` lexed, for the tests.
     #[cfg(test)]
     lexed: usize,
@@ -299,6 +331,7 @@ impl Highlight {
         self.states.forget_from(0);
         self.table.clear();
         self.numbers.clear();
+        self.kept.take();
     }
 
     /// The number of `state`, which joins the table if it is new.
@@ -444,7 +477,7 @@ impl Highlight {
         let mut state = self.state_at(line)?;
         let line_text = text.slice_to_string(text.line_range(line));
         let content = line_text.trim_end_matches(['\n', '\r']);
-        if self.is_too_long(content) {
+        if !self.limits.have_room_for(content) {
             return None;
         }
         let offset = (at - text.line_to_byte(line)).min(content.len());
@@ -486,21 +519,41 @@ impl Highlight {
         };
         let line_text = text.slice_to_string(text.line_range(line));
         let mut state = self.state(state);
-        self.lex_whole_line(&line_text, &mut state, out);
+        if line_text.len() < LONG {
+            self.lex_whole_line(&line_text, &mut state, out);
+            return;
+        }
+        let mut kept = self.kept.borrow_mut();
+        let own = kept.hasher.hash_one(&line_text);
+        if let Some((known, before, tokens)) = kept.lines.get(&line)
+            && (*known, *before) == (own, state)
+        {
+            out.extend_from_slice(tokens);
+            return;
+        }
+        let before = state;
+        let mut tokens = Vec::new();
+        self.lex_whole_line(&line_text, &mut state, &mut tokens);
+        out.extend_from_slice(&tokens);
+        #[cfg(test)]
+        {
+            kept.lexed += 1;
+        }
+        if kept.count + tokens.len() > KEPT {
+            kept.lines.clear();
+            kept.count = 0;
+        }
+        kept.count += tokens.len();
+        let last = kept.lines.insert(line, (own, before, tokens.into()));
+        kept.count -= last.map_or(0, |(_, _, tokens)| tokens.len());
     }
 
     /// Lexes a whole line with its ending, unless it is too long.
     fn lex_whole_line(&self, line: &str, state: &mut State, out: &mut Vec<Token>) {
         let content = line.trim_end_matches(['\n', '\r']);
-        if !self.is_too_long(content) {
+        if self.limits.have_room_for(content) {
             lex_line(self.language, content, state, out);
         }
-    }
-
-    /// Whether a line with `content` is too long to be lexed. A look at its
-    /// bytes comes first: it has at least as many of them as characters.
-    fn is_too_long(&self, content: &str) -> bool {
-        content.len() > self.limits.line && content.chars().count() > self.limits.line
     }
 }
 
@@ -537,6 +590,8 @@ impl<'a, I: Iterator<Item = &'a str>> LineReader<'a, I> {
 
 #[cfg(test)]
 mod language_tests;
+#[cfg(test)]
+pub(crate) mod long_line_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

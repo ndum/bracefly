@@ -86,6 +86,7 @@ impl Workspace {
         self.follow_readings();
         self.follow_wanted(viewport);
         self.follow_rows(viewport);
+        self.settle_tree(viewport);
         self.follow_page(viewport);
         self.follow_previews(viewport, None);
         let islands: Vec<Island> = self.text_islands(viewport).collect();

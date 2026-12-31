@@ -69,12 +69,12 @@ impl Replacements {
     }
 
     /// The number of places.
-    pub(crate) fn len(&self) -> usize {
+    pub(crate) const fn len(&self) -> usize {
         self.ranges.len()
     }
 
     /// Whether there is no place.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub(crate) const fn is_empty(&self) -> bool {
         self.ranges.is_empty()
     }
 

@@ -7,7 +7,7 @@
 //! renderer, and an emoji as layers of one colour each, which the core puts
 //! together.
 
-use std::mem::ManuallyDrop;
+use std::io::{Error, Result};
 use std::sync::OnceLock;
 
 use bracefly_core::fonts::{CODE_FONT, DesignMetrics, Widths};
@@ -16,22 +16,20 @@ use bracefly_core::render::{
     Face, FontList, Fonts, GlyphBitmap, LoadedFont, Pixels, PlacedGlyph, ShapedText,
 };
 use bracefly_core::ui::Style;
-use windows::Win32::Foundation::E_FAIL;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_COLOR_GLYPH_RUN, DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_METRICS,
+
+use crate::shape::{Shaper, installed_fonts};
+use crate::wide;
+use crate::win32::{
+    BOOL, DWRITE_COLOR_GLYPH_RUN, DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_METRICS,
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC,
     DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_BOLD,
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_GLYPH_METRICS,
     DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN, DWRITE_GRID_FIT_MODE_DEFAULT,
     DWRITE_MEASURING_MODE_NATURAL, DWRITE_NO_PALETTE_INDEX,
     DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-    DWRITE_TEXTURE_ALIASED_1x1, DWriteCreateFactory, IDWriteFactory2, IDWriteFactory5,
-    IDWriteFont3, IDWriteFontFace, IDWriteFontFace2, IDWriteFontFamily,
+    DWRITE_TEXTURE_ALIASED_1x1, DWriteCreateFactory, E_FAIL, IDWriteFactory2, IDWriteFont3,
+    IDWriteFontFace, IDWriteFontFace2, IDWriteFontFamily, Interface, PCWSTR, w,
 };
-use windows::core::{BOOL, Error, Interface, PCWSTR, Result, w};
-
-use crate::shape::{Shaper, installed_fonts};
-use crate::wide;
 
 /// The families for the interface: that of Windows 11 in its cut for texts, and
 /// that of the versions before.
@@ -59,7 +57,7 @@ impl Loaded {
         // SAFETY: plain queries; the place for the measures lives for the
         // call.
         let (face, has_colors) = unsafe {
-            let face: IDWriteFontFace = (**font).CreateFontFace()?;
+            let face = font.CreateFontFace()?;
             face.GetMetrics(&raw mut metrics);
             let colors = face.cast::<IDWriteFontFace2>();
             (face, colors.is_ok_and(|face| face.IsColorFont().as_bool()))
@@ -160,7 +158,7 @@ impl LoadedFont for Loaded {
 
 /// The factory that every part of the program shares. Windows allows its use
 /// from any thread.
-fn factory() -> Result<IDWriteFactory5> {
+fn factory() -> Result<IDWriteFactory2> {
     // SAFETY: a plain call.
     unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) }
 }
@@ -213,8 +211,7 @@ fn of_interface(factory: &IDWriteFactory2) -> Option<Loaded> {
 /// What the bold cut of that font measures, which is asked once, for the first
 /// window that shows a heading.
 fn measure_bold(characters: &[u32]) -> Vec<(u16, f32)> {
-    let factory = factory().and_then(|factory| factory.cast());
-    let font = factory.ok().and_then(|factory| of_interface(&factory));
+    let font = factory().ok().and_then(|factory| of_interface(&factory));
     let bold = font.and_then(|font| font.cut(FontUse::HEADING));
     bold.map_or_else(Vec::new, |bold| bold.glyphs(characters))
 }
@@ -261,8 +258,7 @@ pub(crate) fn fonts_of_one_width() -> Vec<String> {
         let font = regular(family).and_then(Loaded::new);
         font.is_ok_and(|font| font.of_one_width().is_some())
     };
-    let factory = factory().and_then(|factory| factory.cast());
-    factory.map_or_else(|_| Vec::new(), |factory| family_names(&factory, fits))
+    factory().map_or_else(|_| Vec::new(), |factory| family_names(&factory, fits))
 }
 
 /// The fonts of a window: that of the interface, those that the text and the
@@ -277,7 +273,7 @@ impl WindowFonts {
     /// Finds the font of the interface and that in which the text and the terminals
     /// show until [`choose`](Self::choose) names other ones.
     pub(crate) fn new() -> Result<Self> {
-        let factory: IDWriteFactory2 = factory()?.cast()?;
+        let factory = factory()?;
         let code = CODE.iter().find_map(|name| {
             let mut font = installed(&factory, name)?;
             font.design = font.of_one_width()?;
@@ -464,8 +460,8 @@ impl Fonts for WindowFonts {
                 ascenderOffset: glyph.y - first.y,
             })
             .collect();
-        let mut run = DWRITE_GLYPH_RUN {
-            fontFace: ManuallyDrop::new(Some(loaded.face.clone())),
+        let run = DWRITE_GLYPH_RUN {
+            fontFace: loaded.face.as_raw(),
             fontEmSize: size,
             glyphCount: u32::try_from(glyphs.len()).unwrap_or(0),
             glyphIndices: indices.as_ptr(),
@@ -475,17 +471,14 @@ impl Fonts for WindowFonts {
             bidiLevel: 0,
         };
         let origin = (first.x, -first.y);
-        // SAFETY: the glyph run points to lists of its length that live until
-        // the bitmap is made; the reference to the font face it holds is
-        // released right after.
+        // SAFETY: the glyph run points to a font face and to lists of its length
+        // that live until the bitmap is made.
         let bitmap = unsafe {
-            let bitmap = if in_color && loaded.has_colors {
+            if in_color && loaded.has_colors {
                 self.colors(&raw const run, origin)
             } else {
                 self.coverage(&raw const run, origin)
-            };
-            ManuallyDrop::drop(&mut run.fontFace);
-            bitmap
+            }
         };
         bitmap.unwrap_or_else(|error| {
             bracefly_core::report!("bracefly: a glyph cannot be drawn: {error}");

@@ -24,6 +24,8 @@ const STEP: f32 = 26.0;
 /// The side of a small button, and the room between buttons.
 const BUTTON: f32 = 28.0;
 const BETWEEN: f32 = 4.0;
+/// The width that a button with words has at least. One with less room is left out.
+const WORDS: f32 = 72.0;
 /// The strip between two columns, and the arrow in it that brings a place back.
 const STRIP: f32 = 30.0;
 const ARROW: (f32, f32) = (24.0, 19.0);
@@ -127,7 +129,11 @@ impl Layout {
         let wished = (cells * font.cell_width).round();
         let from = next.x + side + scaled(EDGE);
         let end = width - scaled(EDGE);
-        let wished = wished.min((end - from).max(0.0));
+        let wished = match end - from {
+            room if room >= wished => wished,
+            room if room >= scaled(WORDS) => room,
+            _ => 0.0,
+        };
         let whole = button(end - wished, wished);
         let heads = Rect {
             y: tools.height + thin,

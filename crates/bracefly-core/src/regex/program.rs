@@ -431,13 +431,13 @@ impl Alphabet {
     }
 
     /// How many classes there are.
-    pub(super) fn count(&self) -> usize {
+    pub(super) const fn count(&self) -> usize {
         self.representatives.len()
     }
 
     /// The class of an ASCII byte.
     #[inline]
-    pub(super) fn ascii(&self, byte: u8) -> usize {
+    pub(super) const fn ascii(&self, byte: u8) -> usize {
         self.ascii[byte as usize & 0x7F] as usize
     }
 

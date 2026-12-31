@@ -10,7 +10,7 @@
 //! above the text, with a way to the line.
 
 use std::cell::{LazyCell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
@@ -21,7 +21,7 @@ use super::own_files::Described;
 use super::running::start_with_pipes;
 use super::slot::Slot;
 use crate::file::LineEnding;
-use crate::formatting::choice::{self, Choice, Foreign, Known, Order, Subject};
+use crate::formatting::choice::{self, By, Choice, Foreign, Known, Order, Subject};
 use crate::formatting::run::{self, Reason, Trouble};
 use crate::formatting::tools::Tool;
 use crate::formatting::{json, tools};
@@ -185,6 +185,10 @@ impl Workspace {
         if document.borrow_mut().refuses() {
             return true;
         }
+        let path = document.borrow().view.path.clone();
+        if path.is_some_and(|path| !self.may_follow(&path, platform)) {
+            return true;
+        }
         self.begin_format(&document, true, false, platform);
         false
     }
@@ -217,7 +221,9 @@ impl Workspace {
         for document in documents {
             let is_meant = {
                 let doc = document.borrow();
-                let has_file = doc.view.path.is_some() && doc.outside.is_none();
+                let path = doc.view.path.as_deref();
+                let has_file = path.is_some_and(|path| !self.leads_away(path));
+                let has_file = has_file && doc.outside.is_none();
                 let is_free = doc.is_text() && doc.locked().is_none();
                 has_file && is_free && self.knows_formatter(doc.view.language())
             };
@@ -264,14 +270,14 @@ impl Workspace {
     /// counts as one in the folder of the window or in that of the user.
     fn subject(&self, doc: &Document) -> Subject {
         let definition = doc.view.language().definition();
-        let folder = self.tree.as_ref().map(|tree| tree.root.clone());
+        let folder = self.folder().map(Path::to_path_buf);
         let file = doc.view.path.clone().unwrap_or_else(|| {
             let folder = folder.clone().or_else(std::env::home_dir);
             let name = PathBuf::from("untitled");
             let name = name.with_extension(definition.extensions.first().unwrap_or(&""));
             folder.unwrap_or_default().join(name)
         });
-        let beside = || file.parent().map(PathBuf::from).unwrap_or_default();
+        let beside = || file.parent().map_or_default(PathBuf::from);
         let root = folder.filter(|folder| file.starts_with(folder));
         Subject {
             language: definition.id,
@@ -532,13 +538,12 @@ impl Workspace {
         // A folder can have been called anything by whoever made it.
         let folder = brief(&folder, SIGNS);
         let path = brief(&foreign.path.to_string_lossy(), SIGNS);
-        let (english, german) = if foreign.is_tool {
-            (
+        let (english, german) = match foreign.by {
+            By::Tool => (
                 format!("{name} is part of this project:\n{path}"),
                 format!("{name} ist Teil dieses Projekts:\n{path}"),
-            )
-        } else {
-            (
+            ),
+            By::Programs => (
                 format!(
                     "This configuration file of the project can make {name} run programs:\n\
                      {path}"
@@ -547,7 +552,19 @@ impl Workspace {
                     "Über diese Konfigurationsdatei des Projekts kann {name} Programme ausführen:\n\
                      {path}"
                 ),
-            )
+            ),
+            By::Paths => (
+                format!(
+                    "This configuration file of the project can make {name} contact another \
+                     computer:\n\
+                     {path}"
+                ),
+                format!(
+                    "Über diese Konfigurationsdatei des Projekts kann {name} auf einen anderen \
+                     Computer zugreifen:\n\
+                     {path}"
+                ),
+            ),
         };
         let english = format!(
             "Allow the formatters of this folder?\n\

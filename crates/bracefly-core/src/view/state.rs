@@ -119,10 +119,10 @@ impl TextView {
             spot.cursor = cursor;
             spot.anchor = spot.anchor.and_then(moved);
         } else {
-            let cursor = self.settle(spot.cursor);
+            let cursor = self.settle_strange(spot.cursor);
             if self.text.byte_to_line(cursor) == spot.line {
                 spot.cursor = cursor;
-                spot.anchor = spot.anchor.map(|anchor| self.settle(anchor));
+                spot.anchor = spot.anchor.map(|anchor| self.settle_strange(anchor));
             } else {
                 let last = self.text.len_lines().saturating_sub(1);
                 spot.cursor = self.text.line_to_byte(spot.line.min(last));
@@ -219,7 +219,7 @@ impl TextView {
             .chain(others)
             .map(|at| {
                 self.moved(at, state.version)
-                    .unwrap_or_else(|| self.settle(at))
+                    .unwrap_or_else(|| self.settle_strange(at))
             })
             .collect()
     }
@@ -230,7 +230,7 @@ impl TextView {
         let since = state.version;
         let at = |position: usize| -> usize {
             self.moved(position, since)
-                .unwrap_or_else(|| self.settle(position))
+                .unwrap_or_else(|| self.settle_strange(position))
         };
         let mut top = self.top_of(&state.scroll);
         // A window at the top of the text stays there.
@@ -277,14 +277,54 @@ impl TextView {
             position
         }
     }
+
+    /// The same for a `position` of another text, such as the one that the file had when the
+    /// editor ended: at the start of the grapheme cluster that it is in now.
+    fn settle_strange(&self, position: usize) -> usize {
+        let position = self.settle(position);
+        if position == self.text.len_bytes() {
+            return position;
+        }
+        self.previous_cluster(self.next_boundary(position))
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Scroll, ViewState};
+    use super::{Scroll, Spot, ViewState};
     use crate::rope::Rope;
     use crate::ui::App;
     use crate::view::TextView;
+
+    /// Another program can have changed the file since the session was written, and so any
+    /// number can stand there.
+    #[test]
+    fn a_place_from_elsewhere_is_never_within_a_character() {
+        let emoji = "\u{1F469}\u{200D}\u{1F4BB}";
+        let text = format!("a\r\n{emoji}e\u{301}\u{FC}\n\nb");
+        let mut view = TextView::new(Rope::from(text.as_str()));
+        let places: Vec<usize> = (0..=text.len() + 2)
+            .map(|at| {
+                view.swap_state(&mut ViewState::at(at, None, Scroll::default()));
+                view.cursor
+            })
+            .collect();
+        let mut expected = vec![0, 1, 1];
+        expected.extend([3; 11]);
+        expected.extend([14, 14, 14, 17, 17, 19, 20, 21, 22, 22, 22]);
+        assert_eq!(places, expected);
+        view.swap_state(&mut ViewState::at(7, Some(15), Scroll::default()));
+        assert_eq!((view.cursor, view.anchor), (3, Some(14)));
+        // One that Back returns to comes from the file before it closed.
+        let mut spot = Spot {
+            version: u64::MAX,
+            cursor: 7,
+            anchor: Some(15),
+            line: 1,
+        };
+        view.follow(&mut spot);
+        assert_eq!((spot.cursor, spot.anchor), (3, Some(14)));
+    }
 
     #[test]
     fn a_window_that_was_away_finds_its_cursor_moved_with_the_text() {
@@ -317,6 +357,26 @@ mod tests {
         view.swap_state(&mut b);
         assert_eq!(view.cursor, 4);
         assert_eq!(b.cursor, 0);
+    }
+
+    /// A bracket around a selection comes in at its two ends, and a cursor that another
+    /// window has in it stays between its letters.
+    #[test]
+    fn a_pair_around_a_selection_leaves_the_other_cursors_between_their_letters() {
+        let mut view = TextView::new(Rope::from("a word b"));
+        view.cursor = 4;
+        let mut b = ViewState::default();
+        view.swap_state(&mut b);
+        (view.cursor, view.anchor) = (6, Some(2));
+        view.handle(
+            &crate::ui::Event::Text("(".to_owned()),
+            &crate::testing::viewport(160),
+            &mut crate::testing::TestPlatform::default(),
+        );
+        assert_eq!(view.text.to_string(), "a (word) b");
+        assert_eq!((view.cursor, view.anchor), (7, Some(3)));
+        view.swap_state(&mut b);
+        assert_eq!(view.cursor, 5);
     }
 
     #[test]

@@ -8,11 +8,12 @@ use std::ops::Range;
 
 use bracefly_core::composition::Composition;
 use bracefly_core::ui::Event;
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::UI::Input::Ime::{
+
+use crate::win32::{
     ATTR_TARGET_CONVERTED, ATTR_TARGET_NOTCONVERTED, CPS_COMPLETE, CS_NOMOVECARET, GCS_COMPATTR,
-    GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, IME_COMPOSITION_STRING, ISC_SHOWUICOMPOSITIONWINDOW,
-    ImmGetCompositionStringW, ImmGetContext, ImmNotifyIME, ImmReleaseContext, NI_COMPOSITIONSTR,
+    GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, HWND, IME_COMPOSITION_STRING,
+    ISC_SHOWUICOMPOSITIONWINDOW, ImmGetCompositionStringW, ImmGetContext, ImmNotifyIME,
+    ImmReleaseContext, LPARAM, NI_COMPOSITIONSTR,
 };
 
 /// The `lparam` of a `WM_IME_SETCONTEXT` that leaves everything to Windows but the window
@@ -124,14 +125,13 @@ pub(crate) fn complete(window: HWND) {
 mod tests {
     use super::{chosen, complete, events, told, without_own_window};
     use crate::hidden::HiddenWindow;
+    use crate::win32::{
+        COMPOSITIONSTRING, CS_NOMOVECARET, GCS_COMPATTR, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR,
+        HWND, IME_COMPOSITION_STRING, ImmGetContext, ImmLockIMC, ImmLockIMCC, ImmReSizeIMCC,
+        ImmReleaseContext, ImmUnlockIMC, ImmUnlockIMCC, LPARAM,
+    };
     use bracefly_core::composition::Composition;
     use bracefly_core::ui::Event;
-    use windows::Win32::Foundation::{HWND, LPARAM};
-    use windows::Win32::UI::Input::Ime::{
-        COMPOSITIONSTRING, CS_NOMOVECARET, GCS_COMPATTR, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR,
-        IME_COMPOSITION_STRING, ImmGetContext, ImmLockIMC, ImmLockIMCC, ImmReSizeIMCC,
-        ImmReleaseContext, ImmUnlockIMC, ImmUnlockIMCC,
-    };
 
     /// What comes of `new` with `typed` as the part that is done and `composed` as the rest,
     /// whose units have the `attributes`.

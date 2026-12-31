@@ -2,21 +2,21 @@
 //! the ligatures of the font and the places of its marks, and the font in which
 //! the system shows a character that another one lacks.
 
+use std::io::{Error, Result};
 use std::sync::{Arc, OnceLock};
 
 use bracefly_core::render::{PlacedGlyph, ShapedText};
-use windows::Win32::Foundation::E_FAIL;
-use windows::Win32::Globalization::GetUserDefaultLocaleName;
-use windows::Win32::Graphics::DirectWrite::{
+
+use crate::win32::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL,
     DWRITE_GLYPH_OFFSET, DWRITE_LINE_BREAKPOINT, DWRITE_READING_DIRECTION,
     DWRITE_READING_DIRECTION_LEFT_TO_RIGHT, DWRITE_SCRIPT_ANALYSIS,
-    DWRITE_SHAPING_GLYPH_PROPERTIES, DWRITE_SHAPING_TEXT_PROPERTIES, IDWriteFactory2, IDWriteFont,
-    IDWriteFont3, IDWriteFontCollection, IDWriteFontFace, IDWriteFontFallback,
-    IDWriteNumberSubstitution, IDWriteTextAnalysisSink, IDWriteTextAnalysisSink_Impl,
-    IDWriteTextAnalysisSource, IDWriteTextAnalysisSource_Impl, IDWriteTextAnalyzer,
+    DWRITE_SHAPING_GLYPH_PROPERTIES, DWRITE_SHAPING_TEXT_PROPERTIES, E_FAIL,
+    GetUserDefaultLocaleName, IDWriteFactory2, IDWriteFont, IDWriteFont3, IDWriteFontCollection,
+    IDWriteFontFace, IDWriteFontFallback, IDWriteNumberSubstitution, IDWriteTextAnalysisSink,
+    IDWriteTextAnalysisSink_Impl, IDWriteTextAnalysisSource, IDWriteTextAnalysisSource_Impl,
+    IDWriteTextAnalyzer, Interface, PCWSTR, found, objects, w,
 };
-use windows::core::{ComObject, Error, Interface, OutRef, PCWSTR, Ref, Result, implement_decl, w};
 
 /// The fonts of Windows with the emoji and with the other signs. The first one
 /// is asked first for what is to have colours, because a digit in a key, for
@@ -29,13 +29,15 @@ const SIGNS: PCWSTR = w!("Segoe UI Symbol");
 /// A text that DirectWrite asks about itself, and that keeps the script it
 /// finds for the start of the text.
 struct Text {
-    units: Vec<u16>,
+    units: Arc<[u16]>,
     /// The language and the region of the user, closed by a null.
     locale: Arc<[u16]>,
-    script: OnceLock<DWRITE_SCRIPT_ANALYSIS>,
+    script: Arc<OnceLock<DWRITE_SCRIPT_ANALYSIS>>,
 }
 
-implement_decl! { impl Text as Text_Impl: [IDWriteTextAnalysisSource, IDWriteTextAnalysisSink] }
+objects! {
+    Text: IDWriteTextAnalysisSource, IDWriteTextAnalysisSink;
+}
 
 /// Where `units` begin and how many they are, as DirectWrite takes an answer;
 /// null for none.
@@ -53,7 +55,7 @@ fn count<T>(items: &[T]) -> u32 {
     u32::try_from(items.len()).unwrap_or(u32::MAX)
 }
 
-impl IDWriteTextAnalysisSource_Impl for Text_Impl {
+impl IDWriteTextAnalysisSource_Impl for Text {
     fn GetTextAtPosition(
         &self,
         position: u32,
@@ -96,15 +98,14 @@ impl IDWriteTextAnalysisSource_Impl for Text_Impl {
         &self,
         position: u32,
         length: *mut u32,
-        substitution: OutRef<IDWriteNumberSubstitution>,
-    ) -> Result<()> {
+    ) -> Result<Option<IDWriteNumberSubstitution>> {
         // SAFETY: as above.
         unsafe { *length = count(&self.units).saturating_sub(position) };
-        substitution.write(None)
+        Ok(None)
     }
 }
 
-impl IDWriteTextAnalysisSink_Impl for Text_Impl {
+impl IDWriteTextAnalysisSink_Impl for Text {
     fn SetScriptAnalysis(
         &self,
         _position: u32,
@@ -135,7 +136,7 @@ impl IDWriteTextAnalysisSink_Impl for Text_Impl {
         &self,
         _position: u32,
         _length: u32,
-        _substitution: Ref<IDWriteNumberSubstitution>,
+        _substitution: Option<&IDWriteNumberSubstitution>,
     ) -> Result<()> {
         Ok(())
     }
@@ -166,19 +167,20 @@ impl Shaper {
         }
     }
 
-    fn text(&self, text: &str) -> ComObject<Text> {
-        ComObject::new(Text {
+    fn text(&self, text: &str) -> Text {
+        Text {
             units: text.encode_utf16().collect(),
             locale: Arc::clone(&self.locale),
-            script: OnceLock::new(),
-        })
+            script: Arc::default(),
+        }
     }
 
     /// Sets `text`, a cluster or a word, in the font `face`, with the features
     /// that the font wants for every text, such as its ligatures.
     pub(crate) fn shape(&mut self, face: &IDWriteFontFace, text: &str) -> Result<ShapedText> {
         let text = self.text(text);
-        let length = count(&text.units);
+        let (units, script) = (Arc::clone(&text.units), Arc::clone(&text.script));
+        let length = count(&units);
         // The room that the documentation of `GetGlyphs` proposes.
         let most = length.saturating_mul(3) / 2 + 16;
         let mut clusters = vec![0_u16; length as usize];
@@ -196,11 +198,10 @@ impl Shaper {
                 Some(analyzer) => analyzer,
                 None => self.analyzer.insert(self.factory.CreateTextAnalyzer()?),
             };
-            let source: IDWriteTextAnalysisSource = text.to_interface();
-            let sink: IDWriteTextAnalysisSink = text.to_interface();
-            analyzer.AnalyzeScript(&source, 0, length, &sink)?;
-            let script = text.script.get().copied().unwrap_or_default();
-            let units = PCWSTR(text.units.as_ptr());
+            let source = IDWriteTextAnalysisSource::from(text);
+            analyzer.AnalyzeScript(&source, 0, length, &source.cast()?)?;
+            let script = script.get().copied().unwrap_or_default();
+            let units = PCWSTR(units.as_ptr());
             analyzer.GetGlyphs(
                 units,
                 length,
@@ -261,8 +262,8 @@ impl Shaper {
     /// font has it.
     pub(crate) fn font_for(&mut self, text: &str, in_color: bool) -> Result<Option<IDWriteFont3>> {
         let text = self.text(text);
-        let source: IDWriteTextAnalysisSource = text.to_interface();
         let length = count(&text.units);
+        let source = IDWriteTextAnalysisSource::from(text);
         let mut font = None::<IDWriteFont>;
         // SAFETY: the text and the places for the answers live for the calls.
         unsafe {
@@ -278,19 +279,21 @@ impl Shaper {
             // chooses by itself.
             for first in [if in_color { EMOJI } else { SIGNS }, PCWSTR::null()] {
                 let (mut mapped, mut scale) = (0, 0.0);
-                fallback.MapCharacters(
-                    &source,
-                    0,
-                    length,
-                    collection,
-                    first,
-                    DWRITE_FONT_WEIGHT_NORMAL,
-                    DWRITE_FONT_STYLE_NORMAL,
-                    DWRITE_FONT_STRETCH_NORMAL,
-                    &raw mut mapped,
-                    &raw mut font,
-                    &raw mut scale,
-                )?;
+                font = found(|font| {
+                    fallback.MapCharacters(
+                        &source,
+                        0,
+                        length,
+                        Some(collection),
+                        first,
+                        DWRITE_FONT_WEIGHT_NORMAL,
+                        DWRITE_FONT_STYLE_NORMAL,
+                        DWRITE_FONT_STRETCH_NORMAL,
+                        &raw mut mapped,
+                        font,
+                        &raw mut scale,
+                    )
+                })?;
                 if mapped == length {
                     break;
                 }
@@ -303,8 +306,7 @@ impl Shaper {
 /// The fonts that are installed. Windows learns of a new one by itself, a
 /// little later; asking it to look costs a tenth of a second.
 pub(crate) fn installed_fonts(factory: &IDWriteFactory2) -> Result<IDWriteFontCollection> {
-    let mut collection = None;
     // SAFETY: the place for the answer lives for the call.
-    unsafe { factory.GetSystemFontCollection(&raw mut collection, false)? };
+    let collection = found(|place| unsafe { factory.GetSystemFontCollection(place, false) })?;
     collection.ok_or_else(|| Error::from(E_FAIL))
 }

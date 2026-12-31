@@ -82,7 +82,7 @@ pub(super) struct Search {
 
 impl Search {
     /// Whether nothing was searched for yet.
-    pub(super) fn is_unused(&self) -> bool {
+    pub(super) const fn is_unused(&self) -> bool {
         self.input.is_empty()
     }
 
@@ -362,7 +362,7 @@ impl Workspace {
         let view = doc.view_of(*id);
         // The next frame finds the matches of a small text.
         let is_large = is_large(view, self.search.options);
-        if !has_wishes && !(is_open && is_large) {
+        if !(has_wishes || is_open && is_large) {
             return false;
         }
         if is_locked {

@@ -200,6 +200,9 @@ pub enum Event {
     /// Something changed in the folders watched through [`Platform::watch`], or
     /// changes were lost.
     FilesChanged,
+    /// Folders are watched from now on through [`Platform::watch`]. What changed in them
+    /// before, since the window looked at them, nobody told.
+    Watched,
     /// Files of a replacing in the folder were written or looked at, or it is
     /// this window's turn to go on with one.
     Replaced,
@@ -328,6 +331,21 @@ impl Event {
         Some(moved)
     }
 
+    /// Where the mouse presses its button or turns its wheel, and whether it is the
+    /// former; `None` for every other event.
+    pub(crate) const fn press_or_wheel(&self) -> Option<(f32, f32, bool)> {
+        match self {
+            Self::Mouse {
+                action: MouseAction::Press { .. },
+                x,
+                y,
+                ..
+            } => Some((*x, *y, true)),
+            Self::Scroll { x, y, .. } => Some((*x, *y, false)),
+            _ => None,
+        }
+    }
+
     /// The event again when it has a point of the window; the others can hold
     /// long lists.
     fn clone_with_point(&self) -> Option<Self> {
@@ -375,6 +393,7 @@ impl Event {
             | Self::Fonts(_)
             | Self::Found { .. }
             | Self::FilesChanged
+            | Self::Watched
             | Self::Replaced
             | Self::TextsChanged
             | Self::Terminal(_)

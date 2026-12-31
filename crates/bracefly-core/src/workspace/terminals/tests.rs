@@ -10,7 +10,8 @@ use super::*;
 use crate::settings::{Edit, SETTINGS};
 use crate::testing::{self, LONGEST};
 use crate::toml::Value;
-use crate::ui::{App, Language};
+use crate::ui::{App, Binding, Command, Key, Language, MenuEntry, Modifiers};
+use crate::workspace::describing_tests::described;
 use crate::workspace::driven::{
     Driven, FILE, assert_files, empty_window, saved, three_files, whole_window,
 };
@@ -404,6 +405,20 @@ fn a_window_without_room_for_the_terminal_types_into_no_file() {
     }
     assert_eq!(driven.whole_text(), before);
     assert_eq!(driven.says(0, ""), "x\r\x1B[3~\x1B[5~");
+}
+
+/// Without a folder New File opens an empty text, and what one types then is for that.
+#[test]
+fn a_new_file_takes_the_keys_from_the_terminal() {
+    let mut driven = Driven::of(Workspace::new());
+    driven.workspace.has_focus = true;
+    assert!(driven.run(Command::NewTerminal));
+    driven.typed("ls");
+    assert_eq!(driven.says(0, ""), "ls");
+    driven.run(Command::NewFile);
+    driven.typed("one");
+    assert_eq!(driven.says(0, ""), "");
+    assert_eq!(driven.whole_text(), "one");
 }
 
 #[test]
@@ -907,4 +922,20 @@ fn a_window_that_waits_for_its_files_hides_the_terminals() {
     driven.workspace.close_later(goes, &mut driven.platform);
     assert!(driven.workspace.shows(Lower::Search));
     assert!(!driven.workspace.shows(Lower::Terminals));
+}
+
+/// A program can put its cursor on the second half of a wide character. A screen reader is at
+/// that character then, and not behind it.
+#[test]
+fn the_cursor_on_a_wide_character_is_told_at_that_one() {
+    let (_place, mut driven) = Driven::with_terminal("half");
+    let mut at = |column: usize| {
+        let text = format!("\x1B[2J\x1B[Ha\u{6F22}b\x1B[1;{column}H");
+        driven.says(0, &text);
+        let told = described(&mut driven.workspace, &whole_window());
+        let text = told.focus().part.text.as_ref().expect("the terminal");
+        text.cursor()
+    };
+    let places = [1, 2, 3, 4, 5].map(&mut at);
+    assert_eq!(places, [0, 1, 1, 4, 5].map(Some));
 }

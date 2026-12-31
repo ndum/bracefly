@@ -142,7 +142,7 @@ fn words_in(answer: &Json) -> Vec<String> {
         }
         match answer {
             Json::Text(text) => {
-                let field = field.map(|field| format!("{field} ")).unwrap_or_default();
+                let field = field.map_or_default(|field| format!("{field} "));
                 let words = field.chars().chain(text.chars());
                 let words: String = words.take(LONGEST).collect();
                 if !told.contains(&words) {
@@ -302,7 +302,7 @@ impl Account {
         let body = String::from_utf8_lossy(&answer.body);
         let body = Json::read(body.trim());
         let told = || {
-            let words = body.as_ref().map(words_in).unwrap_or_default();
+            let words = body.as_ref().map_or_default(words_in);
             if words.is_empty() {
                 format!("HTTP {}", answer.status)
             } else {
@@ -349,7 +349,7 @@ impl Account {
             let version = self.ask("/version", None).ok();
             facts.version = version.as_ref().and_then(gitlab::version);
         }
-        if !matches!(self.site.host(), "github.com" | "gitlab.com") {
+        if !Service::is_usual(self.site.host()) {
             facts.shell = self.host_of_shell();
         }
         Ok(facts)
@@ -365,8 +365,7 @@ impl Account {
         let answer = self.ask(&path, None).ok()?;
         let project = Project::of(answer.items().first()?.get(field).as_text()?)?;
         let name = project.site.name();
-        // Nobody else speaks for the two that everybody knows.
-        let is_other = !matches!(name, "github.com" | "gitlab.com") && name != self.site.name();
+        let is_other = !Service::is_usual(name) && name != self.site.name();
         is_other.then(|| name.to_owned())
     }
 

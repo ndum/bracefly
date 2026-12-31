@@ -4,6 +4,7 @@
 //! would type it.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use super::projects::{self, Around};
 use super::start::{Start, first_line};
@@ -270,8 +271,7 @@ impl Draft {
                 language: self
                     .language
                     .or(language)
-                    .map(Language::id)
-                    .unwrap_or_default()
+                    .map_or_default(Language::id)
                     .to_owned(),
                 ..Start::default()
             }
@@ -295,6 +295,11 @@ impl Draft {
         Ok(start)
     }
 }
+
+/// The most entries that are read, and the most lines that are told of.
+const MOST: usize = 500;
+/// How long they are read: for each file that one names all projects around it are looked at.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(debug_assertions) { 60 } else { 5 });
 
 /// Reads the file with `text` of the folder `root`: what it starts, and the
 /// lines that do not count.
@@ -323,11 +328,16 @@ pub(crate) fn read(text: &str, root: &Path) -> Result<(Vec<Start>, Vec<Problem>)
             }
         }
     };
-    let mut is_inside = false;
+    let (mut is_inside, mut count) = (false, 0);
+    let begun = Instant::now();
     for entry in entries {
         let header = entry.is_header().then_some(entry.key.as_slice());
         if header.is_some_and(|name| name == ["run"]) {
             close(open.take(), &mut problems);
+            count += 1;
+            if count > MOST || begun.elapsed() > PATIENCE {
+                break;
+            }
             open = runs.next().map(|run| (entry.line, run, Draft::default()));
             is_inside = false;
             continue;
@@ -346,7 +356,7 @@ pub(crate) fn read(text: &str, root: &Path) -> Result<(Vec<Start>, Vec<Problem>)
             let field = FIELDS.iter().find(|field| field.name == name)?;
             Some((field.set)(draft, toml::get(run, &name)?))
         };
-        if set() != Some(true) {
+        if set() != Some(true) && problems.len() < MOST {
             problems.push(described::problem(&FIELDS, entry.line, &name));
         }
     }
@@ -408,7 +418,7 @@ pub(crate) fn new_file(start: Option<&Start>, root: &Path, language: ui::Languag
 
 #[cfg(test)]
 mod tests {
-    use super::{ARGUMENTS, FIELDS, PathBuf, new_file, of_front, read};
+    use super::{ARGUMENTS, FIELDS, MOST, PathBuf, new_file, of_front, read};
     use crate::debug::start::Start;
     use crate::lang::Language;
     use crate::programs::command::shown;
@@ -418,6 +428,51 @@ mod tests {
 
     fn runs(start: &Start) -> Vec<String> {
         start.run.iter().map(|words| shown(words)).collect()
+    }
+
+    /// Whoever wrote the file wrote what some names in braces stand for as well.
+    #[test]
+    fn a_command_shows_with_what_the_file_puts_into_it() {
+        let place = Place::new("runs-told");
+        place.write("work/package.json", "{}");
+        let root = place.join("work");
+        let text = "[[run]]\nname = \"x & calc\"\nfolder = \"app\"\nprogram = \"a {name}\"\n\
+                    command = \"cmd /c echo {name} {program} {folder} {project} {PATH}\"\n\
+                    [[run]]\nprogram = \"{program} {name}\"\ncommand = \"run {program}\"\n";
+        let (starts, problems) = read(text, &root).expect("TOML");
+        assert_eq!((starts.len(), problems.len()), (2, 0));
+        let told = starts[0].told(&root);
+        let folder = root.join("app").to_string_lossy().into_owned();
+        assert_eq!(told.len(), 1);
+        for part in [
+            "x & calc",
+            "a x & calc",
+            &folder,
+            &*root.to_string_lossy(),
+            "{PATH}",
+        ] {
+            assert!(told[0].contains(part), "{part}: {told:?}");
+        }
+        assert!(!told[0].contains("{name}"), "{told:?}");
+        // A program that names itself stands for nothing, and does not go on without end.
+        assert!(starts[1].told(&root)[0].contains("{program}"));
+    }
+
+    /// Whoever wrote the file can write as much as they want.
+    #[test]
+    fn a_file_with_very_many_entries_ends_soon() {
+        for (entry, count) in [
+            ("[[run]]\ncommand = \"a\"\n", (MOST, 0)),
+            ("[[run]]\n", (0, MOST)),
+            ("[[run]]\nnone = 1\n", (0, 2 * MOST)),
+        ] {
+            let text = entry.repeat(40_000);
+            let (starts, problems) = read(&text, Path::new("/work")).expect("TOML");
+            assert!(
+                starts.len() == count.0 && problems.len() <= count.1,
+                "{entry}"
+            );
+        }
     }
 
     #[test]
@@ -647,5 +702,17 @@ mod tests {
         assert_eq!(problems, []);
         assert_eq!(starts[0].name, start.name);
         assert_eq!(starts[0].run[0][..2], start.run[0]);
+    }
+
+    /// Any folder can have one.
+    #[test]
+    fn a_damaged_file_with_runs_is_read_soon() {
+        let place = Place::new("runs-damaged");
+        place.write("app/a.txt", "");
+        let sample = "[[run]]\nname = \"Serve\"\ncommand = \"python a.py {name} {project}\"\nfolder = \"app\"\n\
+                      environment = { MODE = \"{name}\", B = \"2\" }\n\n[[run]]\nname = \"All\"\nruns = [\"Serve\"]\n";
+        crate::testing::outlives(&[sample], 0x2017, |text| {
+            let _ = read(&String::from_utf8_lossy(text), &place).is_ok();
+        });
     }
 }

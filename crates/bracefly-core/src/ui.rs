@@ -366,6 +366,23 @@ mod tests {
     }
 
     #[test]
+    fn switzerland_writes_ss_but_in_names() {
+        let swiss = |english, german| Language::SwissGerman.pick(english, german);
+        assert_eq!(swiss("Close", "Schließen"), "Schliessen");
+        let english = "Close Große Straße.txt?\n\nThe size counts.";
+        let german = "Große Straße.txt schließen?\n\nDie Größe zählt, heißt es: „groß“.";
+        assert_eq!(
+            swiss(english, german),
+            "Große Straße.txt schliessen?\n\nDie Grösse zählt, heisst es: „gross“."
+        );
+        assert_eq!(Language::German.pick(english, german), german);
+        // What goes on has its name from there, too.
+        let loading = swiss("Loading Maß.txt", "Maß.txt wird geladen, bis es heißt");
+        let expected = "Maß.txt wird geladen, bis es heisst \u{2026}";
+        assert_eq!(Language::SwissGerman.going_on(&loading), expected);
+    }
+
+    #[test]
     fn each_language_has_its_quotation_marks() {
         let quoted = |language: Language| language.quoted("Straße");
         assert_eq!(quoted(Language::English), "\u{201C}Straße\u{201D}");

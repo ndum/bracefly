@@ -591,7 +591,7 @@ mod tests {
         // The ends of a prompt reach from the top to the bottom.
         let end = pixels('\u{E0B0}', 8, 16);
         assert!(end[8][0] == ALL && end[8][6] > 200 && end[0][5] == 0);
-        assert!(pixels('\u{E0B6}', 8, 16)[8][7] == ALL);
+        assert_eq!(pixels('\u{E0B6}', 8, 16)[8][7], ALL);
         assert!(CellSign::new('a', 8.0, 16.0).is_none());
         assert!(CellSign::new('\u{2500}', 0.2, 16.0).is_none());
     }

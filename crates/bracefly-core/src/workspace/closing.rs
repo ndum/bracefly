@@ -503,7 +503,7 @@ impl Workspace {
                 continue;
             }
             let is_open = self.find(&self.spelled(&tab.path)).is_some();
-            let opened = self.open_path(tab.path.clone(), platform);
+            let opened = self.open_path(&tab.path, platform);
             // One that could not be read, or was open, is not tried again.
             self.closed.retain(|closed| closed.path != tab.path);
             if opened && !is_open {

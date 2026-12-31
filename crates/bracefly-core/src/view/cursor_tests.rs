@@ -4,6 +4,7 @@
 
 use super::TextView;
 use super::tests::{TestPlatform, click, command, command_on, press, press_with, typed, viewport};
+use crate::file::LineEnding;
 use crate::history::Caret;
 use crate::lang::Language;
 use crate::rope::Rope;
@@ -514,6 +515,18 @@ fn escape_keeps_the_oldest_cursor_without_its_selection() {
     ));
 }
 
+/// The cursor that stays can be out of sight, and the window goes to it.
+#[test]
+fn escape_shows_the_cursor_that_stays() {
+    let text = vec!["line"; 60].join("\n");
+    let mut view = TextView::new(Rope::from(text));
+    view.scroll_to_line(40);
+    view.add_cursor(45 * 5, None);
+    assert_eq!((view.first_line(), places(&view)), (40, vec![0, 45 * 5]));
+    press(&mut view, Key::Escape);
+    assert_eq!((view.first_line(), places(&view)), (0, vec![0]));
+}
+
 #[test]
 fn several_cursors_copy_and_paste_one_line_each() {
     let mut view = TextView::new(Rope::from("one\ntwo\nthree"));
@@ -611,6 +624,138 @@ fn the_commands_on_lines_work_on_the_lines_of_every_cursor() {
     assert_eq!(view.text.to_string(), "a\n    b\nc");
     press(&mut view, Key::Tab);
     assert_eq!(view.text.to_string(), "    a\n    b\n    c");
+}
+
+/// The view of `text` with `cursors`, each with the other end of its selection.
+fn with_cursors(text: &str, cursors: &[(usize, Option<usize>)]) -> TextView {
+    let mut view = TextView::new(Rope::from(text));
+    let (first, rest) = cursors.split_first().expect("a cursor");
+    (view.cursor, view.anchor) = *first;
+    for (cursor, anchor) in rest {
+        view.add_cursor(*cursor, *anchor);
+    }
+    view
+}
+
+/// A selection of whole lines, as a triple click makes one, ends at the start of the line
+/// below them. It stays on its lines however often they move.
+#[test]
+fn a_selection_of_whole_lines_moves_with_them() {
+    let text = "zero\none\ntwo\nthree\nfour";
+    for backwards in [false, true] {
+        let turned = |cursor: (usize, Option<usize>)| match cursor {
+            (cursor, Some(anchor)) if backwards => (anchor, Some(cursor)),
+            own => own,
+        };
+        let mut view = with_cursors(text, &[turned((13, Some(9)))]);
+        assert!(command(&mut view, Command::MoveLineUp));
+        assert_eq!(view.text.to_string(), "zero\ntwo\none\nthree\nfour");
+        assert_eq!(cursors(&view), [turned((9, Some(5)))]);
+        assert!(command(&mut view, Command::MoveLineUp));
+        assert_eq!(view.text.to_string(), "two\nzero\none\nthree\nfour");
+        assert_eq!(cursors(&view), [turned((4, Some(0)))]);
+        assert!(!command(&mut view, Command::MoveLineUp));
+        for _ in 0..2 {
+            assert!(command(&mut view, Command::MoveLineDown));
+        }
+        assert_eq!(view.text.to_string(), text);
+        assert_eq!(cursors(&view), [turned((13, Some(9)))]);
+    }
+    // The line that moves up right below it leaves its end alone.
+    let mut view = with_cursors(text, &[(9, Some(5)), (13, None)]);
+    assert!(command(&mut view, Command::MoveLineUp));
+    assert_eq!(view.text.to_string(), "one\nzero\nthree\ntwo\nfour");
+    assert_eq!(cursors(&view), [(4, Some(0)), (9, None)]);
+    // The last line has no ending, and the end of its selection is on it.
+    let mut view = with_cursors("one\ntwo", &[(7, Some(4))]);
+    assert!(command(&mut view, Command::MoveLineUp));
+    assert_eq!(view.text.to_string(), "two\none");
+    assert_eq!(cursors(&view), [(3, Some(0))]);
+}
+
+#[test]
+fn a_line_that_goes_leaves_nothing_selected() {
+    let mut view = with_cursors("abcdef\nghijkl\n", &[(3, Some(0))]);
+    assert!(command(&mut view, Command::DeleteLine));
+    assert_eq!(view.text.to_string(), "ghijkl\n");
+    assert_eq!(cursors(&view), [(3, None)]);
+    // Undo brings the selection back with the line.
+    command(&mut view, Command::Undo);
+    assert_eq!(cursors(&view), [(3, Some(0))]);
+}
+
+/// Cut takes the line ending before the line only where it has none of its own.
+#[test]
+fn cut_without_a_selection_takes_the_line_with_its_own_ending() {
+    for (text, cursor, left, back) in [
+        ("a\nb\n", 2, "a\n", "a\nb\n"),
+        ("a\r\nb\r\n", 3, "a\r\n", "a\r\nb\r\n"),
+        ("a\nb", 2, "a", "b\na"),
+        ("a\n\n", 2, "a\n", "a\n\n"),
+        ("b\n", 0, "", "b\n"),
+    ] {
+        let mut view = with_cursors(text, &[(cursor, None)]);
+        if text.contains('\r') {
+            view.line_ending = LineEnding::CrLf;
+        }
+        let mut platform = TestPlatform::default();
+        assert!(
+            command_on(&mut view, Command::Cut, &mut platform),
+            "{text:?}"
+        );
+        assert_eq!(view.text.to_string(), left, "{text:?}");
+        command_on(&mut view, Command::Paste, &mut platform);
+        assert_eq!(view.text.to_string(), back, "{text:?}");
+    }
+}
+
+/// What stood between a CR and an LF can go, and the two are one line ending then: the
+/// cursor stands before it, and the next key finds a place that is one.
+#[test]
+fn no_cursor_stays_between_the_halves_of_a_line_ending() {
+    let next = [
+        (Key::Right, true),
+        (Key::Left, true),
+        (Key::Delete, true),
+        (Key::Backspace, true),
+        (Key::Enter, false),
+        (Key::Right, false),
+    ];
+    for (key, control) in next {
+        for deletes in [Key::Backspace, Key::Delete] {
+            let mut view = TextView::new(Rope::from("10%\rdone\n    end\n"));
+            view.cursor = if deletes == Key::Delete { 4 } else { 8 };
+            let modifiers = Modifiers {
+                control: true,
+                ..Modifiers::default()
+            };
+            let mut platform = TestPlatform::default();
+            let mut send = |view: &mut TextView, event: &Event| {
+                view.handle(event, &viewport(160), &mut platform);
+            };
+            send(
+                &mut view,
+                &Event::Key {
+                    key: deletes,
+                    modifiers,
+                },
+            );
+            assert_eq!(view.text.to_string(), "10%\r\n    end\n");
+            assert_eq!(cursors(&view), [(3, None)]);
+            let modifiers = Modifiers {
+                control,
+                ..Modifiers::default()
+            };
+            send(&mut view, &Event::Key { key, modifiers });
+            send(&mut view, &Event::Command(Command::ExtendSelection));
+            send(&mut view, &Event::Text(" ".to_owned()));
+        }
+    }
+    // The last line gets an ending when it goes up, which its CR becomes a part of.
+    let mut view = with_cursors("one\ntwo\r", &[(8, None)]);
+    assert!(command(&mut view, Command::MoveLineUp));
+    assert_eq!(view.text.to_string(), "two\r\none");
+    assert_eq!(cursors(&view), [(3, None)]);
 }
 
 #[test]

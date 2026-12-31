@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use super::document::Tab;
+#[cfg(windows)]
+use super::driven::started;
 use super::driven::{Driven, folder};
 use super::editor;
 #[cfg(windows)]
@@ -11,6 +13,8 @@ use super::outside::Outside;
 #[cfg(windows)]
 use super::reach::Reach;
 use crate::testing::Place;
+#[cfg(windows)]
+use crate::ui::Language;
 use crate::ui::{App, Command, Event, Key};
 use crate::watch::{Scope, Watch};
 
@@ -54,14 +58,8 @@ fn a_save_goes_into_the_file_behind_a_link() {
 #[test]
 fn a_change_of_the_file_behind_a_link_is_noticed() {
     let (place, mut driven) = linked("watch");
-    let entries = |folder: PathBuf| Watch {
-        folder,
-        scope: Scope::Entries,
-    };
-    let tree = Watch {
-        folder: place.join("app"),
-        scope: Scope::Tree,
-    };
+    let entries = |folder: PathBuf| Watch::new(folder, Scope::Entries);
+    let tree = Watch::new(place.join("app"), Scope::Tree);
     driven.send(&Event::Focus(true));
     let other = entries(real(&place, "other"));
     assert_eq!(driven.platform.watches, [tree.clone(), other.clone()]);
@@ -324,9 +322,11 @@ fn a_folder_behind_a_link_opens_in_the_tree_and_is_watched() {
     };
     // It stands among the folders.
     assert_eq!(rows(&driven), named(&[("far", true), ("a.txt", false)]));
-    let watch = |name: &str, scope: Scope| Watch {
-        folder: place.join(name).components().collect(),
-        scope,
+    let tree = driven.workspace.tree.as_ref().expect("a tree");
+    let followed = tree.followed.clone();
+    let watch = |name: &str, scope: Scope| {
+        let folder = place.join(name).components().collect();
+        Watch::new(folder, scope).by(&followed)
     };
     driven.send(&Event::Tick);
     let tree = watch("app", Scope::Tree);
@@ -373,10 +373,7 @@ fn a_folder_that_is_a_link_itself_is_watched_once() {
     drop(driven.workspace.tabs.take_all());
     driven.open(&place, "away/sub/a.txt");
     driven.send(&Event::Tick);
-    let watch = Watch {
-        folder: place.join("app"),
-        scope: Scope::Tree,
-    };
+    let watch = Watch::new(place.join("app"), Scope::Tree);
     assert_eq!(driven.platform.watches, [watch]);
 }
 
@@ -556,6 +553,20 @@ fn a_link_that_comes_later_is_followed_only_when_the_user_agrees() {
     assert_eq!(rows(&driven), ["sub", "b.txt"]);
     assert_eq!(outside(&driven), Some(Outside::Gone));
     assert_eq!(driven.whole_text(), "xone\n");
+    {
+        // Neither does a check that had to wait, nor the look where the path leads.
+        let mut doc = driven.workspace.tabs[index].doc_mut();
+        (doc.outside, doc.recheck) = (None, true);
+        assert!(super::outside::check_again(&mut doc));
+        assert_eq!(doc.outside, Some(Outside::Gone));
+        doc.look_behind();
+        assert_eq!((doc.key(), doc.behind.clone()), (None, None));
+        doc.view.path = Some(place.join("app/b.txt"));
+        doc.look_behind();
+        assert!(doc.key().is_some());
+        doc.view.path = Some(place.join("app/sub/a.txt"));
+        doc.look_behind();
+    }
     let properties = *driven.workspace.tabs[index].doc().view.properties();
     assert_eq!(properties, before, "it takes no conventions from there");
     assert_eq!(driven.platform.questions, []);
@@ -591,7 +602,9 @@ fn a_link_that_comes_later_is_followed_only_when_the_user_agrees() {
     let agreed = driven.workspace.editor.borrow().approved.clone();
     assert_eq!(agreed.len(), 1);
     let mut next = Driven::default();
-    next.workspace.editor.borrow_mut().approved = agreed;
+    for word in agreed {
+        next.workspace.editor.borrow_mut().approve(word);
+    }
     next.workspace.open_folder(&place.join("app"));
     assert!(!next.workspace.leads_away(&path));
     place.write("other/a.txt", "other\n");
@@ -641,4 +654,144 @@ fn a_session_does_not_go_where_a_link_leads_away() {
     // It stays in the session for the next time.
     let kept = next.workspace.record(&next.platform);
     assert_eq!(kept.unreached.tabs.len(), 1);
+}
+
+/// The folder of a window can lie in one of somebody else, and a pull there can put a link to
+/// another computer in its place.
+#[test]
+#[cfg(windows)]
+fn the_folder_of_a_window_can_become_a_link_to_another_computer() {
+    let files = [
+        ("repo/sub/a.txt", "one\n"),
+        ("repo/sub/deep/b.txt", "two\n"),
+        ("home/a.txt", "far\n"),
+        ("home/c.txt", "far\n"),
+    ];
+    let place = folder("links-root", &files);
+    let session = place.join("own/session.toml");
+    let begin = |paths: &[PathBuf]| {
+        let session = Some(session.clone());
+        let mut windows = started(&place, session, paths, Language::English);
+        assert_eq!(windows.len(), 1);
+        windows.pop().expect("a window")
+    };
+    let rows = |driven: &Driven| {
+        let tree = driven.workspace.tree.as_ref().expect("a tree");
+        let rows = tree.rows.iter().map(|row| row.name.clone());
+        rows.collect::<Vec<_>>()
+    };
+    let mut driven = begin(&[place.join("repo/sub"), place.join("repo/sub/a.txt")]);
+    assert_eq!(rows(&driven), ["sub", "deep", "a.txt"]);
+    driven.typed("x");
+    std::fs::rename(place.join("repo/sub"), place.join("kept")).expect("it goes");
+    if !place.link_away("repo/sub", "home") {
+        return;
+    }
+    driven.send(&Event::FilesChanged);
+    assert_eq!(rows(&driven), ["sub"]);
+    let outside = |driven: &Driven| driven.workspace.tabs[0].doc().outside;
+    assert_eq!(outside(&driven), Some(Outside::Gone));
+    assert_eq!(driven.workspace.folder(), None);
+    assert_eq!(driven.whole_text(), "xone\n");
+    driven.a_second_passes();
+    driven.run(Command::QuickOpen);
+    driven.typed("c.txt");
+    assert_eq!(driven.workspace.gathered.count(), 0);
+    driven.key(Key::Escape);
+    assert_eq!(text(&place, "home/a.txt"), "far\n");
+    // Neither does the next start go there.
+    driven.workspace.closed(&mut driven.platform);
+    let mut next = begin(&[]);
+    assert!(next.workspace.tree.is_none());
+    assert_eq!((next.workspace.tab_count(), next.errors().len()), (0, 0));
+    assert_eq!(driven.platform.questions, []);
+    // It stays in the session for as long as that, and comes back with its place.
+    next.workspace.closed(&mut next.platform);
+    std::fs::remove_dir(place.join("repo/sub")).expect("the link goes");
+    std::fs::rename(place.join("kept"), place.join("repo/sub")).expect("it comes back");
+    let mut next = begin(&[]);
+    assert_eq!(rows(&next), ["sub", "deep", "a.txt"]);
+    assert_eq!(next.row(), ["[a.txt]"]);
+    // With the word of the user it is a folder like any other.
+    std::fs::rename(place.join("repo/sub"), place.join("kept")).expect("it goes");
+    assert!(place.link_away("repo/sub", "home"));
+    next.send(&Event::FilesChanged);
+    assert_eq!(rows(&next), ["sub"]);
+    next.platform.cancels = true;
+    next.choose_in_tree("sub");
+    next.key(Key::Enter);
+    assert_eq!((rows(&next).len(), next.platform.questions.len()), (1, 1));
+    next.platform.cancels = false;
+    next.key(Key::Enter);
+    assert_eq!(rows(&next), ["sub", "a.txt", "c.txt"]);
+    next.workspace.closed(&mut next.platform);
+    let next = begin(&[]);
+    assert_eq!(rows(&next), ["sub", "a.txt", "c.txt"]);
+}
+
+/// The same for a file that is open without a folder, and what the user names themself is
+/// opened without a question.
+#[test]
+#[cfg(windows)]
+fn a_link_above_a_single_file_is_followed_only_when_the_user_names_it() {
+    let files = [("repo/sub/a.txt", "one\n"), ("home/a.txt", "far\n")];
+    let place = folder("links-single", &files);
+    let file = place.join("repo/sub/a.txt");
+    let mut driven = Driven::default();
+    driven.open(&place, "repo/sub/a.txt");
+    driven.typed("x");
+    std::fs::remove_dir_all(place.join("repo/sub")).expect("it goes");
+    if !place.link_away("repo/sub", "home") {
+        return;
+    }
+    driven.workspace.start_save(0, &mut driven.platform);
+    driven.send(&Event::FilesChanged);
+    let outside = driven.workspace.tabs[0].doc().outside;
+    assert_eq!(outside, Some(Outside::Gone));
+    assert_eq!(text(&place, "home/a.txt"), "far\n");
+    // Not even the name is asked for.
+    assert!(driven.workspace.show_path(&file).is_err());
+    // From the list of what was open last it takes the word of the user.
+    let mut other = Driven::default();
+    other.platform.cancels = true;
+    assert!(!other.workspace.open_path(&file, &mut other.platform));
+    assert_eq!(other.platform.questions.len(), 1);
+    // Whoever names the path on the command line, drops it or chooses it agrees by that.
+    let open = |paths: &[PathBuf]| Event::OpenPaths {
+        paths: paths.to_vec(),
+        wait: None,
+        routed: false,
+    };
+    let mut named = Driven::default();
+    named.send(&open(std::slice::from_ref(&file)));
+    let mut dropped = Driven::default();
+    dropped.send(&Event::Dropped(vec![file.clone()]));
+    let mut chosen = Driven::default();
+    chosen.platform.open = Some(file);
+    chosen.run(Command::OpenFile);
+    for driven in [named, dropped, chosen] {
+        assert_eq!(driven.whole_text(), "far\n");
+        assert_eq!(driven.platform.questions, []);
+        assert_eq!(driven.workspace.editor.borrow().approved.len(), 1);
+    }
+}
+
+/// Whoever renames a link or puts it into the trash asks for nothing behind it.
+#[test]
+#[cfg(windows)]
+fn a_link_to_another_computer_is_renamed_itself() {
+    let files = [("app/b.txt", "two\n"), ("home/a.txt", "far\n")];
+    let place = folder("links-rename", &files);
+    if !place.link_away("app/away", "home") {
+        return;
+    }
+    let mut driven = Driven::default();
+    driven.workspace.open_folder(&place.join("app"));
+    driven.rename("away", "other");
+    assert_eq!(driven.errors(), [""; 0]);
+    assert!(is_link(&place, "app/other") && !is_link(&place, "app/away"));
+    driven.key(Key::Delete);
+    assert_eq!(driven.platform.trashed, [place.join("app").join("other")]);
+    assert_eq!(driven.platform.questions, []);
+    assert_eq!(text(&place, "home/a.txt"), "far\n");
 }

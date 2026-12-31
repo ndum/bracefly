@@ -9,36 +9,53 @@
 //! and goes to another menu for the pointer over its name and for the arrow
 //! keys.
 
-use crate::size;
 use std::cell::RefCell;
 
+use bracefly_core::frame::{Quad, Rect, Viewport};
 use bracefly_core::ui::{BarMenu, TitlePart};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
-    PtInRect, ScreenToClient,
-};
-use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_LEFT, VK_RIGHT};
-use windows::Win32::UI::Shell::{
+
+use crate::win32::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, ABM_GETSTATE, ABS_AUTOHIDE,
-    APPBARDATA, SHAppBarMessage,
+    APPBARDATA, CallNextHookEx, ClientToScreen, DefWindowProcW, DestroyMenu, EnableMenuItem,
+    EndMenu, GetClientRect, GetCurrentThreadId, GetCursorPos, GetDpiForWindow, GetMenuItemCount,
+    GetMenuState, GetMonitorInfoW, GetSubMenu, GetSystemMenu, GetSystemMetricsForDpi, HHOOK, HMENU,
+    HTCAPTION, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND,
+    IsZoomed, LPARAM, LRESULT, MF_BYCOMMAND, MF_BYPOSITION, MF_ENABLED, MF_GRAYED, MF_HILITE,
+    MONITOR_DEFAULTTONEAREST, MONITORINFO, MSG, MSGF_MENU, MonitorFromRect, POINT, PostMessageW,
+    PtInRect, RECT, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE,
+    SHAppBarMessage, SM_CXPADDEDBORDER, SM_CYSIZEFRAME, ScreenToClient, SetWindowsHookExW,
+    TPM_NOANIMATION, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_VERTICAL, TPMPARAMS,
+    TRACK_POPUP_MENU_FLAGS, TrackPopupMenu, TrackPopupMenuEx, UnhookWindowsHookEx, VK_DOWN,
+    VK_LEFT, VK_RIGHT, WH_MSGFILTER, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE,
+    WM_NCCALCSIZE, WM_NCHITTEST, WM_SYSCOMMAND, WPARAM,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DefWindowProcW, DestroyMenu, EnableMenuItem, EndMenu, GetClientRect,
-    GetCursorPos, GetMenuItemCount, GetMenuState, GetSubMenu, GetSystemMenu, HHOOK, HMENU,
-    HTCAPTION, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsZoomed,
-    MF_BYCOMMAND, MF_BYPOSITION, MF_ENABLED, MF_GRAYED, MF_HILITE, MSG, MSGF_MENU, PostMessageW,
-    SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SM_CXPADDEDBORDER,
-    SM_CYSIZEFRAME, SetWindowsHookExW, TPM_NOANIMATION, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TPM_VERTICAL, TPMPARAMS, TRACK_POPUP_MENU_FLAGS, TrackPopupMenu,
-    TrackPopupMenuEx, UnhookWindowsHookEx, WH_MSGFILTER, WM_KEYDOWN, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCHITTEST, WM_SYSCOMMAND,
-};
+use crate::{build_number, size};
 
 /// The height of the bar, in pixels at 100 %.
 pub(crate) const HEIGHT: f32 = 42.0;
+
+/// The first build of Windows 11, which draws the thin edge of a window all around it.
+const WHOLE_EDGE: u32 = 22_000;
+
+/// The line at the upper edge of the window that `viewport` shows, one pixel high.
+/// Windows 10 draws one at the other three sides only, once the part of the frame above
+/// the client area is gone. `None` where the system has it or no edge shows.
+pub(crate) fn upper_edge(viewport: &Viewport) -> Option<Quad> {
+    lacks_edge(build_number(), viewport.is_maximized).then(|| Quad {
+        rect: Rect {
+            height: 1.0,
+            ..viewport.area()
+        },
+        color: viewport.appearance.palette().border,
+        ..Quad::default()
+    })
+}
+
+/// Whether the build of Windows with this number draws no upper edge, and the window, which
+/// may fill the screen, has one.
+fn lacks_edge(build: u32, is_maximized: Option<bool>) -> bool {
+    build < WHOLE_EDGE && is_maximized != Some(true)
+}
 
 /// How much of an edge of the screen stays free at which a taskbar hides
 /// itself, in pixels.
@@ -479,17 +496,22 @@ fn on_screen(window: HWND, menu: &BarMenu) -> RECT {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bar, have_taskbars_that_hide, hides_taskbar, is_button, leave_edges};
+    use super::{Bar, have_taskbars_that_hide, hides_taskbar, is_button, lacks_edge, leave_edges};
     use crate::size;
-    use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_LEFT, VK_RIGHT};
-    use windows::Win32::UI::Shell::{ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        AppendMenuW, CreatePopupMenu, DeleteMenu, DestroyMenu, HMENU, HTCAPTION, HTCLOSE,
-        HTMAXBUTTON, HTMINBUTTON, MENUITEMINFOW, MF_BYPOSITION, MF_POPUP, MF_STRING, MFS_HILITE,
-        MIIM_STATE, MSG, SetMenuItemInfoW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEMOVE,
+    use crate::win32::{
+        ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, AppendMenuW, CreatePopupMenu, DeleteMenu,
+        DestroyMenu, HMENU, HTCAPTION, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, LPARAM, MENUITEMINFOW,
+        MF_BYPOSITION, MF_POPUP, MF_STRING, MFS_HILITE, MIIM_STATE, MSG, POINT, RECT,
+        SetMenuItemInfoW, VK_DOWN, VK_LEFT, VK_RIGHT, WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEMOVE,
+        WPARAM, w,
     };
-    use windows::core::w;
+
+    #[test]
+    fn windows_10_gets_a_line_at_the_upper_edge() {
+        assert!(lacks_edge(19_045, Some(false)));
+        assert!(!lacks_edge(19_045, Some(true)));
+        assert!(!lacks_edge(22_000, Some(false)));
+    }
 
     /// Three names side by side on a screen left of the first one, the second
     /// of them open, with the pointer at rest over the third.

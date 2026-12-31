@@ -219,7 +219,7 @@ impl<'a> Form<'a> {
         });
     }
 
-    fn color_of(&self, tone: Tone) -> Color {
+    const fn color_of(&self, tone: Tone) -> Color {
         let palette = self.sheet.palette;
         match tone {
             Tone::Plain => palette.dim,

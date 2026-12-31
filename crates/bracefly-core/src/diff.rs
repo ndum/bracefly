@@ -175,7 +175,7 @@ impl Finder<'_> {
             } => Some((at, other)),
             _ => None,
         });
-        let pairs = longest_in_order(once.collect());
+        let pairs = longest_in_order(&once.collect::<Vec<_>>());
         let all = self.old[old.clone()].iter().chain(&self.new[new.clone()]);
         for &number in all {
             self.seen[number] = Seen::default();
@@ -300,7 +300,7 @@ const fn as_even(number: usize, limit: usize) -> usize {
 
 /// As many of `pairs` as have both of their numbers in order; the first ones
 /// are in order already.
-fn longest_in_order(pairs: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+fn longest_in_order(pairs: &[(usize, usize)]) -> Vec<(usize, usize)> {
     // For every length the pair that ends the row of that length with the
     // smallest second number, and for every pair the one before it.
     let mut ends: Vec<usize> = Vec::new();

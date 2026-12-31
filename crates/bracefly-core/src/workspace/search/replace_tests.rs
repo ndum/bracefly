@@ -123,7 +123,7 @@ fn replace_takes_the_current_match_and_goes_to_the_next() {
     assert_eq!(text(&workspace), "1 two 1 three one");
     assert_eq!(selection(&workspace), 14..17);
     // Without a match selected it only goes to the next one.
-    place(&mut workspace, 2);
+    place(&workspace, 2);
     run(&mut workspace, Command::ReplaceMatch);
     assert_eq!(text(&workspace), "1 two 1 three one");
     assert_eq!(selection(&workspace), 14..17);
@@ -138,7 +138,7 @@ fn replace_takes_the_current_match_and_goes_to_the_next() {
 #[test]
 fn the_new_text_is_not_searched_and_the_end_is_noted_before_the_start() {
     let mut workspace = replacing("ab ab", "ab", "abab");
-    place(&mut workspace, 3);
+    place(&workspace, 3);
     run(&mut workspace, Command::FindNext);
     assert_eq!(selection(&workspace), 3..5);
     run(&mut workspace, Command::ReplaceMatch);
@@ -219,7 +219,7 @@ fn undo_in_a_field_leaves_other_edits_of_the_text_alone() {
     run(&mut workspace, Command::ReplaceAll);
     // Something typed in the text since: Undo in a field is the field's.
     workspace.leave_search();
-    place(&mut workspace, 3);
+    place(&workspace, 3);
     typed(&mut workspace, "z");
     assert_eq!(text(&workspace), "y yz");
     click(&mut workspace, 20.0, 65.0);
@@ -242,7 +242,7 @@ fn the_places_of_the_bar_survive_more_changes_than_the_record_keeps() {
     // The cursor goes to the last "q" and the keys back into the query.
     workspace.leave_search();
     let end = text(&workspace).len();
-    place(&mut workspace, end - 1);
+    place(&workspace, end - 1);
     click(&mut workspace, 20.0, 38.0);
     run(&mut workspace, Command::ReplaceAll);
     assert_eq!(note(&workspace), Some(Note::Replaced(4200)));
@@ -318,13 +318,13 @@ fn excluded_matches_stay_and_are_struck_through() {
     assert_eq!(selection(&workspace), 6..8);
     assert_eq!(struck(&mut workspace), 1);
     // Exclude again takes it in.
-    select(&mut workspace, 3..5);
+    select(&workspace, 3..5);
     run(&mut workspace, Command::ExcludeMatch);
     assert_eq!(struck(&mut workspace), 0);
-    select(&mut workspace, 3..5);
+    select(&workspace, 3..5);
     run(&mut workspace, Command::ExcludeMatch);
     // Replace passes an excluded match by; edits move it along.
-    select(&mut workspace, 0..2);
+    select(&workspace, 0..2);
     run(&mut workspace, Command::ReplaceMatch);
     assert_eq!(text(&workspace), "x ab ab ab");
     assert_eq!(selection(&workspace), 2..4);
@@ -355,14 +355,14 @@ fn excluded_matches_stay_and_are_struck_through() {
 fn the_match_around_the_cursor_is_the_current_one() {
     let mut workspace = replacing("one two one", "one", "1");
     // A click into a match, here with the cursor in the second one.
-    place(&mut workspace, 9);
+    place(&workspace, 9);
     assert_eq!(counter(&mut workspace), "2/2");
     run(&mut workspace, Command::ReplaceMatch);
     assert_eq!(text(&workspace), "one two 1");
     // Right behind a match the cursor is no longer in it.
-    place(&mut workspace, 3);
+    place(&workspace, 3);
     assert_eq!(counter(&mut workspace), "1 match");
-    place(&mut workspace, 0);
+    place(&workspace, 0);
     assert_eq!(counter(&mut workspace), "1/1");
 }
 
@@ -380,7 +380,7 @@ fn a_selection_over_several_lines_becomes_the_scope() {
     run(&mut workspace, Command::Find);
     typed(&mut workspace, "zz");
     press(&mut workspace, Key::Escape, false, false);
-    select(&mut workspace, 3..8);
+    select(&workspace, 3..8);
     run(&mut workspace, Command::Replace);
     assert_eq!(workspace.search.input.text(), "");
     typed(&mut workspace, "ab");
@@ -412,7 +412,7 @@ fn the_search_goes_on_from_the_same_place_after_replace_all() {
     // The search as you type starts at the second "x", which moves to the
     // left as the words before it go.
     let mut workspace = with_texts(&["aaaa x aaaa x"]);
-    place(&mut workspace, 12);
+    place(&workspace, 12);
     run(&mut workspace, Command::Replace);
     typed(&mut workspace, "aaaa");
     run(&mut workspace, Command::ReplaceAll);
@@ -487,7 +487,7 @@ fn a_match_changed_a_moment_ago_in_a_large_text_is_not_replaced() {
     let mut workspace = replacing(&format!("abc {filler} abc"), "abc", "!");
     // The list still holds the first match, moved along with the typing,
     // when Replace comes within the pause.
-    place(&mut workspace, 1);
+    place(&workspace, 1);
     workspace.leave_search();
     typed(&mut workspace, "-");
     // However long the frames of this test take, the pause is not over.
@@ -508,7 +508,7 @@ fn a_match_changed_a_moment_ago_in_a_large_text_is_not_replaced() {
 fn exclude_goes_on_from_the_match_the_cursor_is_in() {
     let mut workspace = replacing("ab ab", "ab", "x");
     // The cursor at the start of the first match, nothing selected.
-    place(&mut workspace, 0);
+    place(&workspace, 0);
     run(&mut workspace, Command::ExcludeMatch);
     assert_eq!(selection(&workspace), 3..5);
     run(&mut workspace, Command::ReplaceAll);
@@ -572,7 +572,7 @@ fn an_empty_match_is_replaced_once_and_the_next_press_starts_over() {
     assert_eq!(text(&workspace), "\"a\"\n\"b\"");
     // At the end of a line whose text is one match there is no other.
     let mut workspace = replacing_regex("a\nb", ".*", "\"$0\"");
-    place(&mut workspace, 1);
+    place(&workspace, 1);
     run(&mut workspace, Command::ReplaceMatch);
     assert_eq!(text(&workspace), "a\nb");
     assert_eq!(selection(&workspace), 2..3);
@@ -587,7 +587,7 @@ fn a_scope_of_whole_lines_leaves_the_next_line_alone() {
     ] {
         // Two lines selected with Shift and Down end where c starts.
         let mut workspace = with_texts(&["a\nb\nc\nd"]);
-        select(&mut workspace, 0..4);
+        select(&workspace, 0..4);
         run(&mut workspace, Command::Replace);
         run(&mut workspace, Command::ToggleRegex);
         typed(&mut workspace, query);
@@ -597,7 +597,7 @@ fn a_scope_of_whole_lines_leaves_the_next_line_alone() {
         assert_eq!(text(&workspace), expected, "all of {query}");
         // One by one the same, and no press beyond the scope changes more.
         run(&mut workspace, Command::Undo);
-        place(&mut workspace, first);
+        place(&workspace, first);
         run(&mut workspace, Command::ReplaceMatch);
         run(&mut workspace, Command::ReplaceMatch);
         assert!(matches!(note(&workspace), Some(Note::End { .. })));
@@ -610,7 +610,7 @@ fn a_scope_of_whole_lines_leaves_the_next_line_alone() {
 fn undo_brings_the_scope_and_the_exclusions_back() {
     // Without a replacement the matches leave nothing to move along.
     let mut workspace = with_texts(&["ab\nab\nab\nab"]);
-    select(&mut workspace, 3..8);
+    select(&workspace, 3..8);
     run(&mut workspace, Command::Replace);
     typed(&mut workspace, "ab");
     for undo_in_text in [false, true] {
@@ -624,7 +624,7 @@ fn undo_brings_the_scope_and_the_exclusions_back() {
         assert!(counter(&mut workspace).ends_with("/2"));
     }
     let mut workspace = replacing("abab", "ab", "");
-    select(&mut workspace, 2..4);
+    select(&workspace, 2..4);
     run(&mut workspace, Command::ExcludeMatch);
     for _ in 0..2 {
         run(&mut workspace, Command::ReplaceAll);
@@ -657,21 +657,21 @@ fn undo_brings_the_exclusions_back_among_very_many_matches() {
 #[test]
 fn the_steps_never_take_a_part_of_a_match() {
     let mut workspace = replacing_regex("foo bar baz", r"\w+", "X");
-    select(&mut workspace, 0..3);
+    select(&workspace, 0..3);
     run(&mut workspace, Command::ExcludeMatch);
     // The cursor inside the excluded word: on to the next word, not to the
     // rest of this one.
-    place(&mut workspace, 1);
+    place(&workspace, 1);
     run(&mut workspace, Command::ReplaceMatch);
     assert_eq!(selection(&workspace), 4..7);
-    place(&mut workspace, 5);
+    place(&workspace, 5);
     run(&mut workspace, Command::FindNext);
     assert_eq!(selection(&workspace), 8..11);
     // Beyond the matches that the bar lists the same.
     let words = "word ".repeat(LIMIT + 10);
     let mut workspace = replacing_regex(&words, r"\w+", "X");
     let at = 5 * (LIMIT + 5);
-    place(&mut workspace, at + 2);
+    place(&workspace, at + 2);
     run(&mut workspace, Command::ReplaceMatch);
     assert_eq!(text(&workspace), words);
     assert_eq!(selection(&workspace), at + 5..at + 9);
@@ -685,11 +685,11 @@ fn the_steps_never_take_a_part_of_a_match() {
 #[test]
 fn text_typed_right_beside_an_excluded_match_leaves_it_excluded() {
     let mut workspace = replacing("ab ab ab", "ab", "x");
-    select(&mut workspace, 3..5);
+    select(&workspace, 3..5);
     run(&mut workspace, Command::ExcludeMatch);
     workspace.leave_search();
     for (at, character) in [(3, "("), (6, ")")] {
-        place(&mut workspace, at);
+        place(&workspace, at);
         typed(&mut workspace, character);
     }
     assert_eq!(text(&workspace), "ab (ab) ab");
@@ -763,12 +763,12 @@ fn within_the_pause_the_steps_go_only_to_matches() {
     // The match before the last one is changed, and the list has only moved
     // along: the step back passes it by.
     workspace.leave_search();
-    place(&mut workspace, end - 5);
+    place(&workspace, end - 5);
     typed(&mut workspace, "-");
     if let Some(bar) = workspace.tabs[0].bar.as_mut() {
         bar.due = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
     }
-    place(&mut workspace, end - 2);
+    place(&workspace, end - 2);
     run(&mut workspace, Command::FindPrevious);
     assert_eq!(selection(&workspace), 0..3);
 }
@@ -895,7 +895,7 @@ fn random_use(seed: u64) {
                     let end = boundaries[random.below(boundaries.len())].max(at);
                     history.push(format!("select {at}..{end}"));
                     workspace.leave_search();
-                    select(&mut workspace, at..end);
+                    select(&workspace, at..end);
                 }
                 3 => {
                     let new = random.pick(PIECES);

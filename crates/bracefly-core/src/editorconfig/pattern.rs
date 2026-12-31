@@ -5,8 +5,9 @@
 //! A pattern keeps the set of all places of the path that it can have
 //! reached and moves it on part by part. So its work is bounded by its own
 //! length times that of the path, whatever stands in the file of a folder
-//! that somebody opens. Reading it is bounded by its length times the depth
-//! of its braces.
+//! that somebody opens, and whoever asks says how much all of them may do
+//! together. Reading it is bounded by its length times the depth of its
+//! braces.
 
 use std::ops::Range;
 
@@ -83,13 +84,13 @@ impl Pattern {
     }
 
     /// Whether the section is for the file at `path`, from the folder of the
-    /// `.editorconfig` file on with a slash before every name.
-    pub(super) fn matches(&self, path: &str) -> bool {
-        let path: Vec<char> = path.chars().collect();
+    /// `.editorconfig` file on with a slash before every name. It takes what it does off
+    /// `steps`, and without any left nobody knows it.
+    pub(super) fn matches(&self, path: &[char], steps: &mut u64) -> bool {
         let mut reached = vec![false; path.len() + 1];
         reached[0] = true;
-        run(&self.0, &path, &mut reached);
-        reached[path.len()]
+        run(&self.0, path, &mut reached, steps);
+        reached[path.len()] && *steps > 0
     }
 }
 
@@ -228,8 +229,17 @@ fn numbers(range: &[char]) -> Option<Part> {
 
 /// Moves the places of `path` that were `reached` on by `parts`: a place is
 /// the number of the characters before it.
-fn run(parts: &[Part], path: &[char], reached: &mut Vec<bool>) {
+fn run(parts: &[Part], path: &[char], reached: &mut Vec<bool>, steps: &mut u64) {
     for part in parts {
+        // Each character is held against all that stands in square brackets.
+        let each = match part {
+            Part::Set { ranges, .. } => ranges.len().max(1) as u64,
+            _ => 1,
+        };
+        *steps = steps.saturating_sub(each * (path.len() as u64 + 1));
+        if *steps == 0 {
+            return;
+        }
         match part {
             Part::Character(own) => step(path, reached, |character| character == *own),
             Part::Any => step(path, reached, |character| character != '/'),
@@ -270,8 +280,13 @@ fn run(parts: &[Part], path: &[char], reached: &mut Vec<bool>) {
             Part::Choice(alternatives) => {
                 let starts = std::mem::replace(reached, vec![false; path.len() + 1]);
                 for alternative in alternatives {
+                    // An empty one takes its time as well.
+                    *steps = steps.saturating_sub(path.len() as u64 + 1);
+                    if *steps == 0 {
+                        return;
+                    }
                     let mut ends = starts.clone();
-                    run(alternative, path, &mut ends);
+                    run(alternative, path, &mut ends, steps);
                     for (reached, end) in reached.iter_mut().zip(ends) {
                         *reached |= end;
                     }
@@ -297,17 +312,23 @@ fn ends_of_numbers(
     start: usize,
     range: std::ops::RangeInclusive<i64>,
 ) -> impl Iterator<Item = usize> {
-    let digits = start + usize::from(path[start] == '-');
-    let rest = path[digits..].iter();
-    let count = rest.take_while(|digit| digit.is_ascii_digit()).count();
-    let most = if path.get(digits) == Some(&'0') {
-        1
-    } else {
-        // As many as the largest number has.
-        count.min(19)
-    };
-    (digits + 1..=digits + most.min(count)).filter(move |&end| {
-        let number: String = path[start..end].iter().collect();
-        number.parse().is_ok_and(|number| range.contains(&number))
-    })
+    let is_below_zero = path[start] == '-';
+    let from = start + usize::from(is_below_zero);
+    // As many as the largest number has.
+    let most = if path.get(from) == Some(&'0') { 1 } else { 19 };
+    let digits = path[from..].iter().map_while(|sign| sign.to_digit(10));
+    // Below zero there is one number more than above.
+    let mut below = Some(0_i64);
+    let ends = digits.take(most).enumerate().map(move |(at, digit)| {
+        below = below.and_then(|own| own.checked_mul(10)?.checked_sub(i64::from(digit)));
+        let number = below.and_then(|own| {
+            if is_below_zero {
+                Some(own)
+            } else {
+                own.checked_neg()
+            }
+        });
+        (from + at + 1, number)
+    });
+    ends.filter_map(move |(end, number)| range.contains(&number?).then_some(end))
 }

@@ -142,8 +142,8 @@ pub(crate) fn mouse(
 #[cfg(test)]
 mod tests {
     use super::{Mouse, key, mouse, pasted};
-    use crate::terminal::Size;
     use crate::terminal::screen::{Emulator, Modes, Tones};
+    use crate::terminal::{Between, Size};
     use crate::ui::{Key, Modifiers};
 
     /// The modes after a program wrote `text`.
@@ -152,7 +152,7 @@ mod tests {
             columns: 80,
             rows: 24,
         };
-        let mut terminal = Emulator::new(size, Tones::default(), false);
+        let mut terminal = Emulator::new(size, Tones::default(), Between::default());
         terminal.feed(text.as_bytes());
         *terminal.screen.modes()
     }

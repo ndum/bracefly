@@ -17,7 +17,10 @@ impl Workspace {
         let lies_there = || {
             let look = self.versions.look();
             let file = look.map(|look| look.known.repository.file(&change.path));
-            file.is_some_and(|file| file.symlink_metadata().is_ok())
+            file.is_some_and(|file| {
+                let is_near = { file.parent() }.is_none_or(|folder| !self.leads_away(folder));
+                is_near && file.symlink_metadata().is_ok()
+            })
         };
         let is_out_of_index = change.kind == Kind::Deleted && !change.is_open;
         Named {
@@ -112,8 +115,9 @@ impl Workspace {
             let is_meant = change.kind == Kind::Conflicted
                 && self.changes.is_ticked(change, look.status.state);
             let is_unclear = || {
-                let bytes = near::read(&look.known.repository.file(&change.path));
-                bytes.is_some_and(|bytes| {
+                let file = look.known.repository.file(&change.path);
+                let bytes = { !self.leads_away(&file) }.then(|| near::read(&file));
+                bytes.flatten().is_some_and(|bytes| {
                     bytes.contains(&0) || has_marks(&String::from_utf8_lossy(&bytes))
                 })
             };

@@ -100,7 +100,18 @@ pub(crate) struct Foreign {
     pub(crate) folder: PathBuf,
     /// The tool, or its configuration.
     pub(crate) path: PathBuf,
-    pub(crate) is_tool: bool,
+    pub(crate) by: By,
+}
+
+/// What of a project the user is asked about before a tool runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum By {
+    /// The tool itself.
+    Tool,
+    /// A file of its settings that can have it run programs.
+    Programs,
+    /// One that can have it go to another computer, where Windows signs in by itself.
+    Paths,
 }
 
 /// A file of a project that says something of a tool.
@@ -110,6 +121,45 @@ struct Mark {
     folder: PathBuf,
     /// The file itself, which can lie in a folder in that one, as `.config`.
     path: PathBuf,
+}
+
+/// The setting by which a tool takes over those of another file, by the name of its program.
+/// That one can take over others in turn, and its path can be written in many ways, so
+/// nobody follows it here.
+const TAKE_OVER: [(&str, &str); 4] = [
+    ("biome", "extends"),
+    ("clang-format", "inheritparentconfig"),
+    ("dart", "include"),
+    ("ruff", "extend"),
+];
+/// How JSON, TOML and YAML begin the number of a letter.
+const LETTERS: [&str; 3] = ["\\u", "\\U", "\\x"];
+/// How they go on in the next line, and how some tools take in a variable. Both can part what
+/// belongs together.
+const PARTS: [&str; 3] = ["\\\n", "\\\r\n", "${"];
+
+/// Whether the settings `text` of the tool `program` can have it go to another computer: they
+/// name a path there, take over what nobody has looked at, or say something in a way that
+/// hides it.
+fn can_lead_away(program: &str, text: &str) -> bool {
+    let is_part = |sign: char| sign.is_alphanumeric() || "-_".contains(sign);
+    let small = text.to_ascii_lowercase();
+    let mut own = TAKE_OVER.iter().filter(|(tool, _)| *tool == program);
+    let takes_over = own.any(|(_, word)| {
+        small.match_indices(word).any(|(at, _)| {
+            let before = small[..at].chars().next_back();
+            let behind = small[at + word.len()..].trim_start_matches(['"', '\'', ' ', '\t']);
+            let value = behind.strip_prefix(['=', ':']).map(str::trim_start);
+            // One of a package lies where the list of these says, which is looked at as well.
+            let is_other = value.is_some_and(|value| {
+                let value = value.trim_start_matches(['"', '\'']);
+                program != "dart" || !value.starts_with("package:")
+            });
+            is_other && !before.is_some_and(is_part)
+        })
+    });
+    let hides = LETTERS.iter().chain(&PARTS).any(|own| text.contains(own));
+    takes_over || hides || near::names_another(text)
 }
 
 /// What is looked at for one text.
@@ -177,10 +227,9 @@ impl Look<'_> {
             .filter_map(|tool| self.order(tool, None))
             .collect();
         let is_brought = |choice: &&Choice| match choice {
-            Choice::Tool(order) => order
-                .foreign
-                .as_ref()
-                .is_some_and(|foreign| foreign.is_tool),
+            Choice::Tool(order) => {
+                { order.foreign.as_ref() }.is_some_and(|foreign| foreign.by == By::Tool)
+            }
             _ => false,
         };
         if let Some(brought) = found.iter().find(is_brought) {
@@ -223,8 +272,6 @@ impl Look<'_> {
     /// here, but perhaps by the tool, and one that writes some of its letters in another
     /// way.
     fn file_of(&self, patterns: &[Pattern], can_be: bool) -> Option<Mark> {
-        /// How JSON, TOML and YAML begin the number of a letter.
-        const LETTERS: [&str; 3] = ["\\u", "\\U", "\\x"];
         let is_it = |path: &Path, pattern: &Pattern| {
             let Some(content) = &pattern.content else {
                 return near::is_file(path) || can_be && Content::is_at(path);
@@ -244,11 +291,19 @@ impl Look<'_> {
                 folder: folder.to_path_buf(),
                 path,
             };
-            let place = |pattern: &Pattern| folder.join(&pattern.name).components().collect();
-            let plain = patterns.iter().filter(|pattern| pattern.is_plain());
-            let plain = plain.map(|pattern| -> (PathBuf, _) { (place(pattern), pattern) });
-            let mut plain = plain.filter(|(path, pattern)| is_it(path, pattern));
-            if let Some((path, _)) = plain.next() {
+            let mut plain = patterns.iter().filter(|pattern| pattern.is_plain());
+            let plain = plain.find_map(|pattern| {
+                let path: PathBuf = folder.join(&pattern.name).components().collect();
+                // A folder in the name can be a link to another computer.
+                let is_near = near::reached(folder, &pattern.name).is_some();
+                let is_meant = if is_near {
+                    is_it(&path, pattern)
+                } else {
+                    can_be
+                };
+                is_meant.then_some(path)
+            });
+            if let Some(path) = plain {
                 return Some(mark(path));
             }
             let others: Vec<_> = patterns
@@ -332,11 +387,12 @@ impl Look<'_> {
     /// What of a project runs when `program` does, that of `tool`.
     fn foreign(&self, program: &Path, tool: &Tool) -> Option<Foreign> {
         let is_brought = |place: &&PathBuf| program.starts_with(place);
-        let is_tool = self.places.iter().any(|place| is_brought(&place));
-        let path = if is_tool {
-            program.to_path_buf()
+        let (path, by) = if self.places.iter().any(|place| is_brought(&place)) {
+            (program.to_path_buf(), By::Tool)
+        } else if let Some(mark) = self.file_of(&tool.programs, true) {
+            (mark.path, By::Programs)
         } else {
-            self.file_of(&tool.programs, true)?.path
+            (self.leading_away(tool)?, By::Paths)
         };
         // The folder of the window, or that in which it lies.
         let root = Some(self.subject.root.as_path()).filter(|root| path.starts_with(root));
@@ -349,7 +405,33 @@ impl Look<'_> {
         Some(Foreign {
             folder: folder.to_path_buf(),
             path,
-            is_tool,
+            by,
+        })
+    }
+
+    /// The nearest file with settings of `tool` that can have it go to another computer, or
+    /// that lies on one itself.
+    fn leading_away(&self, tool: &Tool) -> Option<PathBuf> {
+        /// What Dart reads. It says of no project that this uses the tool. The second one has
+        /// the folders of the packages, by whose names the first one can take over settings.
+        const OF_DART: [&str; 2] = ["analysis_options.yaml", ".dart_tool/package_config.json"];
+        let program = tool.program().unwrap_or_default();
+        let files = tool.files.iter().filter(|pattern| pattern.is_plain());
+        let mut names: Vec<&str> = files.map(|pattern| pattern.name.as_str()).collect();
+        if program == "dart" {
+            names.extend(OF_DART);
+        }
+        self.folders.iter().find_map(|folder| {
+            names.iter().find_map(|name| {
+                let leads_away = match near::reached(folder, name).map(|path| read_small(&path)) {
+                    Some(Content::Bytes(bytes)) => {
+                        can_lead_away(&program, &String::from_utf8_lossy(&bytes))
+                    }
+                    Some(Content::Nothing) => false,
+                    Some(Content::Unread) | None => true,
+                };
+                leads_away.then(|| folder.join(name).components().collect())
+            })
         })
     }
 

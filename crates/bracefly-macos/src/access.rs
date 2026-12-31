@@ -1,4 +1,5 @@
-//! What VoiceOver and other programs learn of a window through NSAccessibility.
+//! What VoiceOver and other programs learn of a window through
+//! `NSAccessibility`.
 //!
 //! The core describes a window in the same go as it draws it ([`bracefly_core::access`]).
 //! AppKit asks the view for the parts of its window, and each part is an [`Element`], which
@@ -6,20 +7,10 @@
 //! them in the middle of others, so that nothing is borrowed while AppKit is called. As
 //! long as nobody asks, nothing is described.
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
-use std::rc::Rc;
-
-use bracefly_core::access::{Act, News, Node, Part, Role, Span, Text, Unit, Window as Described};
-use bracefly_core::frame::{Frame, Rect};
-use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Sel};
-use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
-};
-use objc2_app_kit::{
-    NSAccessibilityAnnouncementKey, NSAccessibilityAnnouncementRequestedNotification,
-    NSAccessibilityButtonRole, NSAccessibilityCheckBoxRole, NSAccessibilityElement,
+use crate::apple::{
+    AnyObject, Counted, MainThreadMarker, NSAccessibilityAnnouncementKey,
+    NSAccessibilityAnnouncementRequestedNotification, NSAccessibilityButtonRole,
+    NSAccessibilityCheckBoxRole, NSAccessibilityElement,
     NSAccessibilityFocusedUIElementChangedNotification, NSAccessibilityGroupRole,
     NSAccessibilityHeadingRole, NSAccessibilityImageRole, NSAccessibilityIncrementorRole,
     NSAccessibilityLayoutChangedNotification, NSAccessibilityLinkRole, NSAccessibilityListRole,
@@ -37,12 +28,16 @@ use objc2_app_kit::{
     NSAccessibilityTextFieldRole, NSAccessibilityTitleChangedNotification,
     NSAccessibilityToggleSubrole, NSAccessibilityToolbarRole,
     NSAccessibilityUIElementDestroyedNotification, NSAccessibilityUnignoredAncestor,
-    NSAccessibilityUnknownRole, NSAccessibilityValueChangedNotification,
+    NSAccessibilityUnknownRole, NSAccessibilityValueChangedNotification, NSArray,
+    NSAttributedString, NSDictionary, NSInteger, NSNumber, NSPoint, NSRange, NSRect, NSString,
+    NSValue, Own, Retained, Sel, own_class, sel,
 };
-use objc2_foundation::{
-    NSArray, NSAttributedString, NSDictionary, NSInteger, NSNumber, NSObjectProtocol, NSPoint,
-    NSRange, NSRect, NSString, NSValue,
-};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use bracefly_core::access::{Act, News, Node, Part, Role, Span, Text, Unit, Window as Described};
+use bracefly_core::frame::{Frame, Rect};
 
 use crate::units::Units;
 use crate::window::{EditorView, view_with};
@@ -146,7 +141,7 @@ impl Access {
     }
 
     /// Whether the window is gone, of which nobody learns anything any more.
-    pub(crate) fn is_closed(&self) -> bool {
+    pub(crate) const fn is_closed(&self) -> bool {
         self.is_closed.get()
     }
 
@@ -156,10 +151,7 @@ impl Access {
         self.now.replace(None);
         self.told.replace(None);
         for element in self.elements.take().into_values() {
-            // SAFETY: a constant of AppKit.
-            post(&element, unsafe {
-                NSAccessibilityUIElementDestroyedNotification
-            });
+            post(&element, NSAccessibilityUIElementDestroyedNotification);
         }
     }
 }
@@ -174,15 +166,12 @@ fn post(object: &AnyObject, name: &NSAccessibilityNotificationName) {
 fn announce(window: &AnyObject, text: &str) {
     let text = NSString::from_str(text);
     // It waits for what is being said, such as the name of the box that just opened.
-    let level = NSNumber::new_isize(NSAccessibilityPriorityLevel::Medium.0);
-    // SAFETY: constants of AppKit, a window, and the two values that belong to the keys.
-    unsafe {
-        let keys = [NSAccessibilityAnnouncementKey, NSAccessibilityPriorityKey];
-        let own: [&AnyObject; 2] = [&text, &level];
-        let info = NSDictionary::from_slices(&keys, &own);
-        let name = NSAccessibilityAnnouncementRequestedNotification;
-        NSAccessibilityPostNotificationWithUserInfo(window, name, Some(&info));
-    }
+    let level = NSNumber::numberWithInteger(NSAccessibilityPriorityLevel::Medium.0);
+    let keys = [NSAccessibilityAnnouncementKey, NSAccessibilityPriorityKey];
+    let info = NSDictionary::from_slices(keys, [&text, &level] as [&AnyObject; 2]);
+    let name = NSAccessibilityAnnouncementRequestedNotification;
+    // SAFETY: a window, and the two values that belong to the keys.
+    unsafe { NSAccessibilityPostNotificationWithUserInfo(window, name, Some(&info)) };
 }
 
 /// Tells whoever listens what is new in `view` since the last time.
@@ -198,10 +187,7 @@ pub(crate) fn tell(view: &EditorView) {
     }
     // First what has the keys now, then that the part that had them is gone.
     for element in &renewed.gone {
-        // SAFETY: a constant of AppKit.
-        post(element, unsafe {
-            NSAccessibilityUIElementDestroyedNotification
-        });
+        post(element, NSAccessibilityUIElementDestroyedNotification);
     }
 }
 
@@ -217,72 +203,69 @@ fn tell_one(view: &EditorView, window: &AnyObject, renewed: &Renewed, news: &New
     };
     let role_of = |id: u64| tree.node(id).map(|node| node.part.role);
     let count_of = |tree: &Described, id: u64| tree.node(id).map(|node| node.children.len());
-    // SAFETY: constants of AppKit.
-    unsafe {
-        match *news {
-            // What happens in a window without the keys does not interrupt the user.
-            News::Focus(_) | News::Said(_) if !view.has_keys() => {}
-            News::Focus(id) => tell(id, NSAccessibilityFocusedUIElementChangedNotification),
-            News::Text(id) | News::Value(id) | News::On(id) => {
+    match *news {
+        // What happens in a window without the keys does not interrupt the user.
+        News::Focus(_) | News::Said(_) if !view.has_keys() => {}
+        News::Focus(id) => tell(id, NSAccessibilityFocusedUIElementChangedNotification),
+        News::Text(id) | News::Value(id) | News::On(id) => {
+            tell(id, NSAccessibilityValueChangedNotification);
+        }
+        News::Cursor(id) => tell(id, NSAccessibilitySelectedTextChangedNotification),
+        News::Name(id) => {
+            let is_value = tree.node(id).is_some_and(is_words);
+            tell(
+                id,
+                if is_value {
+                    NSAccessibilityValueChangedNotification
+                } else {
+                    NSAccessibilityTitleChangedNotification
+                },
+            );
+        }
+        News::Chosen(id) => {
+            let parent = tree.node(id).and_then(|node| tree.parent_of(node));
+            if let Some(parent) = parent.filter(|parent| parent.id != 0) {
+                tell(
+                    parent.id,
+                    if parent.part.role == Role::Tree {
+                        NSAccessibilitySelectedRowsChangedNotification
+                    } else {
+                        NSAccessibilitySelectedChildrenChangedNotification
+                    },
+                );
+            }
+            if matches!(role_of(id), Some(Role::Tab | Role::Option)) {
                 tell(id, NSAccessibilityValueChangedNotification);
             }
-            News::Cursor(id) => tell(id, NSAccessibilitySelectedTextChangedNotification),
-            News::Name(id) => {
-                let is_value = tree.node(id).is_some_and(is_words);
-                tell(
-                    id,
-                    if is_value {
-                        NSAccessibilityValueChangedNotification
-                    } else {
-                        NSAccessibilityTitleChangedNotification
-                    },
-                );
-            }
-            News::Chosen(id) => {
-                let parent = tree.node(id).and_then(|node| tree.parent_of(node));
-                if let Some(parent) = parent.filter(|parent| parent.id != 0) {
-                    tell(
-                        parent.id,
-                        if parent.part.role == Role::Tree {
-                            NSAccessibilitySelectedRowsChangedNotification
-                        } else {
-                            NSAccessibilitySelectedChildrenChangedNotification
-                        },
-                    );
-                }
-                if matches!(role_of(id), Some(Role::Tab | Role::Option)) {
-                    tell(id, NSAccessibilityValueChangedNotification);
-                }
-            }
-            News::Open(id) => {
-                let is_open = tree.node(id).and_then(|node| node.part.state.is_open);
-                let name = match (role_of(id), is_open) {
-                    (Some(Role::TreeItem), Some(true)) => NSAccessibilityRowExpandedNotification,
-                    (Some(Role::TreeItem), _) => NSAccessibilityRowCollapsedNotification,
-                    _ => NSAccessibilityValueChangedNotification,
-                };
-                tell(id, name);
-            }
-            News::Parts(id) => {
-                // A tree that only scrolls has no other rows than before.
-                let has_more = count_of(&renewed.before, id) != count_of(tree, id);
-                tell(
-                    id,
-                    if has_more && role_of(id) == Some(Role::Tree) {
-                        NSAccessibilityRowCountChangedNotification
-                    } else {
-                        NSAccessibilityLayoutChangedNotification
-                    },
-                );
-            }
-            News::Said(ref text) => announce(window, text),
         }
+        News::Open(id) => {
+            let is_open = tree.node(id).and_then(|node| node.part.state.is_open);
+            let name = match (role_of(id), is_open) {
+                (Some(Role::TreeItem), Some(true)) => NSAccessibilityRowExpandedNotification,
+                (Some(Role::TreeItem), _) => NSAccessibilityRowCollapsedNotification,
+                _ => NSAccessibilityValueChangedNotification,
+            };
+            tell(id, name);
+        }
+        News::Parts(id) => {
+            // A tree that only scrolls has no other rows than before.
+            let has_more = count_of(&renewed.before, id) != count_of(tree, id);
+            tell(
+                id,
+                if has_more && role_of(id) == Some(Role::Tree) {
+                    NSAccessibilityRowCountChangedNotification
+                } else {
+                    NSAccessibilityLayoutChangedNotification
+                },
+            );
+        }
+        News::Said(ref text) => announce(window, text),
     }
 }
 
 /// Whether `node` is nothing but words, which macOS has as the value of a text. Nobody
 /// reaches what lies in such a text, so one with links or buttons in it is a group.
-fn is_words(node: &Node) -> bool {
+const fn is_words(node: &Node) -> bool {
     let is_row = matches!(node.part.role, Role::Label | Role::ListItem);
     is_row && node.part.state.is_on.is_none() && node.children.is_empty()
 }
@@ -295,53 +278,50 @@ fn role_of(
     Option<&'static NSAccessibilitySubrole>,
 ) {
     let part = &node.part;
-    // SAFETY: constants of AppKit.
-    unsafe {
-        match part.role {
-            Role::Window | Role::Group | Role::StatusBar => (NSAccessibilityGroupRole, None),
-            Role::Toolbar | Role::MenuBar => (NSAccessibilityToolbarRole, None),
-            Role::Menu => (NSAccessibilityMenuButtonRole, None),
-            Role::TabList => (NSAccessibilityTabGroupRole, None),
-            Role::Tab => (
-                NSAccessibilityRadioButtonRole,
-                Some(NSAccessibilityTabButtonSubrole),
-            ),
-            Role::Tree => (NSAccessibilityOutlineRole, None),
-            Role::TreeItem => (
-                NSAccessibilityRowRole,
-                Some(NSAccessibilityOutlineRowSubrole),
-            ),
-            Role::List => (NSAccessibilityListRole, None),
-            Role::ListItem | Role::Label if is_words(node) => (NSAccessibilityStaticTextRole, None),
-            Role::ListItem | Role::Label if part.state.is_on.is_none() => {
-                (NSAccessibilityGroupRole, None)
-            }
-            Role::ListItem | Role::Label | Role::CheckBox => (NSAccessibilityCheckBoxRole, None),
-            Role::Button => (NSAccessibilityButtonRole, None),
-            Role::Toggle => (
-                NSAccessibilityCheckBoxRole,
-                Some(NSAccessibilityToggleSubrole),
-            ),
-            Role::Switch => (
-                NSAccessibilityCheckBoxRole,
-                Some(NSAccessibilitySwitchSubrole),
-            ),
-            Role::Choice => (NSAccessibilityRadioGroupRole, None),
-            Role::Option => (NSAccessibilityRadioButtonRole, None),
-            Role::Number => (NSAccessibilityIncrementorRole, None),
-            Role::Picker => (NSAccessibilityPopUpButtonRole, None),
-            Role::Field if part.state.is_secret => (
-                NSAccessibilityTextFieldRole,
-                Some(NSAccessibilitySecureTextFieldSubrole),
-            ),
-            Role::Field if part.text.as_ref().is_some_and(|text| text.has_lines) => {
-                (NSAccessibilityTextAreaRole, None)
-            }
-            Role::Field => (NSAccessibilityTextFieldRole, None),
-            Role::Heading => (NSAccessibilityHeadingRole, None),
-            Role::Link => (NSAccessibilityLinkRole, None),
-            Role::Picture => (NSAccessibilityImageRole, None),
+    match part.role {
+        Role::Window | Role::Group | Role::StatusBar => (NSAccessibilityGroupRole, None),
+        Role::Toolbar | Role::MenuBar => (NSAccessibilityToolbarRole, None),
+        Role::Menu => (NSAccessibilityMenuButtonRole, None),
+        Role::TabList => (NSAccessibilityTabGroupRole, None),
+        Role::Tab => (
+            NSAccessibilityRadioButtonRole,
+            Some(NSAccessibilityTabButtonSubrole),
+        ),
+        Role::Tree => (NSAccessibilityOutlineRole, None),
+        Role::TreeItem => (
+            NSAccessibilityRowRole,
+            Some(NSAccessibilityOutlineRowSubrole),
+        ),
+        Role::List => (NSAccessibilityListRole, None),
+        Role::ListItem | Role::Label if is_words(node) => (NSAccessibilityStaticTextRole, None),
+        Role::ListItem | Role::Label if part.state.is_on.is_none() => {
+            (NSAccessibilityGroupRole, None)
         }
+        Role::ListItem | Role::Label | Role::CheckBox => (NSAccessibilityCheckBoxRole, None),
+        Role::Button => (NSAccessibilityButtonRole, None),
+        Role::Toggle => (
+            NSAccessibilityCheckBoxRole,
+            Some(NSAccessibilityToggleSubrole),
+        ),
+        Role::Switch => (
+            NSAccessibilityCheckBoxRole,
+            Some(NSAccessibilitySwitchSubrole),
+        ),
+        Role::Choice => (NSAccessibilityRadioGroupRole, None),
+        Role::Option => (NSAccessibilityRadioButtonRole, None),
+        Role::Number => (NSAccessibilityIncrementorRole, None),
+        Role::Picker => (NSAccessibilityPopUpButtonRole, None),
+        Role::Field if part.state.is_secret => (
+            NSAccessibilityTextFieldRole,
+            Some(NSAccessibilitySecureTextFieldSubrole),
+        ),
+        Role::Field if part.text.as_ref().is_some_and(|text| text.has_lines) => {
+            (NSAccessibilityTextAreaRole, None)
+        }
+        Role::Field => (NSAccessibilityTextFieldRole, None),
+        Role::Heading => (NSAccessibilityHeadingRole, None),
+        Role::Link => (NSAccessibilityLinkRole, None),
+        Role::Picture => (NSAccessibilityImageRole, None),
     }
 }
 
@@ -349,7 +329,7 @@ fn role_of(
 fn value_of(view: &EditorView, tree: &Described, node: &Node) -> Option<Retained<AnyObject>> {
     let part = &node.part;
     let words = |text: &str| Some(NSString::from_str(text).into());
-    let truth = |is_it: bool| Some(NSNumber::new_bool(is_it).into());
+    let truth = |is_it: bool| Some(NSNumber::numberWithBool(is_it).into());
     if let Some(is_on) = part.state.is_on {
         return truth(is_on);
     }
@@ -361,7 +341,7 @@ fn value_of(view: &EditorView, tree: &Described, node: &Node) -> Option<Retained
             let own = tabs.find(|tab| tab.part.state.is_selected == Some(true))?;
             Some(view.element(own.id).into())
         }
-        Role::Heading => Some(NSNumber::new_usize(part.level.unwrap_or(1)).into()),
+        Role::Heading => Some(NSNumber::numberWithUnsignedInteger(part.level.unwrap_or(1)).into()),
         Role::Number | Role::Choice | Role::Picker => words(&part.value),
         Role::Field => {
             let text = part.text.as_deref()?;
@@ -386,364 +366,367 @@ pub(crate) struct Place {
     id: u64,
 }
 
-define_class!(
+own_class! {
     /// A part of a window as AppKit knows it. It stays as long as the part is there, and
     /// answers nothing once that is gone.
-    // SAFETY: NSAccessibilityElement has no requirements for its subclasses, and this one
-    // does not implement Drop.
-    #[unsafe(super(NSAccessibilityElement))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "BraceflyElement"]
-    #[ivars = Place]
-    pub(crate) struct Element;
+    pub(crate) struct Element(Place): NSAccessibilityElement, main = "BraceflyElement";
 
-    // SAFETY: the protocol has no requirements.
-    unsafe impl NSObjectProtocol for Element {}
+    new init();
 
-    // What it is.
-    impl Element {
-        #[unsafe(method(isAccessibilityElement))]
-        fn is_element(&self) -> bool {
-            true
-        }
+    super isAccessibilitySelectorAllowed(selector: Sel) -> bool = element_allows;
 
-        #[unsafe(method_id(accessibilityRole))]
-        fn role(&self) -> Option<Retained<NSString>> {
-            let own = self.with(|_, _, node| role_of(node).0);
-            // SAFETY: a constant of AppKit, for a part that is gone.
-            Some(own.unwrap_or(unsafe { NSAccessibilityUnknownRole }).into())
-        }
+    - isAccessibilityElement() -> bool = is_element;
+    - accessibilityRole() -> Option<Retained<NSString>> = role;
+    - accessibilitySubrole() -> Option<Retained<NSString>> = subrole;
+    - accessibilityTitle() -> Option<Retained<NSString>> = title;
+    - accessibilityHelp() -> Option<Retained<NSString>> = help;
+    - accessibilityValue() -> Option<Retained<AnyObject>> = value;
+    - setAccessibilityValue(value: Option<&AnyObject>) = set_value;
+    - isAccessibilityEnabled() -> bool = is_enabled;
+    - accessibilityNotifiesWhenDestroyed() -> bool = notifies_when_destroyed;
+    - accessibilityFrame() -> NSRect = frame;
+    - accessibilityParent() -> Option<Retained<AnyObject>> = parent;
+    - accessibilityWindow() -> Option<Retained<AnyObject>> = window;
+    - accessibilityTopLevelUIElement() -> Option<Retained<AnyObject>> = top_level;
+    - accessibilityChildren() -> Option<Retained<NSArray<Element>>> = children;
+    - accessibilityChildrenInNavigationOrder() -> Option<Retained<NSArray<Element>>>
+        = children_in_order;
+    - accessibilityVisibleChildren() -> Option<Retained<NSArray<Element>>> = visible_children;
+    - accessibilitySelectedChildren() -> Option<Retained<NSArray<Element>>> = selected_children;
+    - accessibilityTabs() -> Option<Retained<NSArray<Element>>> = tabs;
+    - accessibilityRows() -> Option<Retained<NSArray<Element>>> = rows;
+    - accessibilityVisibleRows() -> Option<Retained<NSArray<Element>>> = visible_rows;
+    - accessibilitySelectedRows() -> Option<Retained<NSArray<Element>>> = selected_rows;
+    - accessibilityIndex() -> NSInteger = index;
+    - accessibilityDisclosureLevel() -> NSInteger = level;
+    - isAccessibilityFocused() -> bool = is_focused;
+    - setAccessibilityFocused(wanted: bool) = set_focused;
+    - isAccessibilitySelected() -> bool = is_selected;
+    - setAccessibilitySelected(wanted: bool) = set_selected;
+    - isAccessibilityDisclosed() -> bool = is_disclosed;
+    - setAccessibilityDisclosed(wanted: bool) = set_disclosed;
+    - isAccessibilityExpanded() -> bool = is_expanded;
+    - setAccessibilityExpanded(wanted: bool) = set_expanded;
+    - accessibilityPerformPress() -> bool = press;
+    - accessibilityPerformShowMenu() -> bool = show_menu;
+    - accessibilityPerformIncrement() -> bool = increment;
+    - accessibilityPerformDecrement() -> bool = decrement;
+    - isAccessibilitySelectorAllowed(selector: Sel) -> bool = allows;
+    - accessibilityNumberOfCharacters() -> NSInteger = character_count;
+    - accessibilitySelectedText() -> Option<Retained<NSString>> = selected_text;
+    - accessibilitySelectedTextRange() -> NSRange = selected_range;
+    - setAccessibilitySelectedTextRange(range: NSRange) = select;
+    - accessibilitySelectedTextRanges() -> Option<Retained<NSArray<NSValue>>> = selected_ranges;
+    - accessibilityVisibleCharacterRange() -> NSRange = visible_range;
+    - accessibilityInsertionPointLineNumber() -> NSInteger = line_of_the_cursor;
+    - accessibilityStringForRange(range: NSRange) -> Option<Retained<NSString>> = string_for_range;
+    - accessibilityAttributedStringForRange(range: NSRange) -> Option<Retained<NSAttributedString>>
+        = attributed_for_range;
+    - accessibilityLineForIndex(index: NSInteger) -> NSInteger = line_for_index;
+    - accessibilityRangeForLine(line: NSInteger) -> NSRange = range_for_line;
+    - accessibilityRangeForIndex(index: NSInteger) -> NSRange = range_for_index;
+    - accessibilityStyleRangeForIndex(index: NSInteger) -> NSRange = style_range_for_index;
+    - accessibilityRangeForPosition(point: NSPoint) -> NSRange = range_for_position;
+    - accessibilityFrameForRange(range: NSRange) -> NSRect = frame_for_range;
+}
 
-        #[unsafe(method_id(accessibilitySubrole))]
-        fn subrole(&self) -> Option<Retained<NSString>> {
-            let own = self.with(|_, _, node| role_of(node).1.map(Into::into));
-            own.flatten()
-        }
+// What it is.
+#[expect(
+    clippy::missing_const_for_fn,
+    clippy::unused_self,
+    reason = "macOS asks the object, whatever that needs"
+)]
+impl Element {
+    fn is_element(&self) -> bool {
+        true
+    }
 
-        #[unsafe(method_id(accessibilityTitle))]
-        fn title(&self) -> Option<Retained<NSString>> {
-            let own = self.with(|_, _, node| {
-                let is_named = !is_words(node);
-                is_named.then(|| NSString::from_str(&node.part.spoken()))
-            });
-            own.flatten()
-        }
+    fn role(&self) -> Retained<NSString> {
+        let own = self.with(|_, _, node| role_of(node).0);
+        // A part that is gone is nothing that one knows.
+        own.unwrap_or(NSAccessibilityUnknownRole).retain()
+    }
 
-        #[unsafe(method_id(accessibilityHelp))]
-        fn help(&self) -> Option<Retained<NSString>> {
-            let own = self.with(|_, _, node| {
-                // The system has no place of its own for the keys of a button.
-                let words = [node.part.help(), node.part.keys.as_str()];
-                let words: Vec<&str> = { words.into_iter() }
-                    .filter(|word| !word.is_empty())
-                    .collect();
-                (!words.is_empty()).then(|| NSString::from_str(&words.join(", ")))
-            });
-            own.flatten()
-        }
+    fn subrole(&self) -> Option<Retained<NSString>> {
+        let own = self.with(|_, _, node| role_of(node).1.map(Counted::retain));
+        own.flatten()
+    }
 
-        #[unsafe(method_id(accessibilityValue))]
-        fn value(&self) -> Option<Retained<AnyObject>> {
-            self.with(value_of).flatten()
-        }
+    fn title(&self) -> Option<Retained<NSString>> {
+        let own = self.with(|_, _, node| {
+            let is_named = !is_words(node);
+            is_named.then(|| NSString::from_str(&node.part.spoken()))
+        });
+        own.flatten()
+    }
 
-        /// Only what is short can be written as a whole. Of a longer text VoiceOver wants
-        /// to hear all the same that its value can be set, or it takes it for one that
-        /// nobody types into.
-        #[unsafe(method(setAccessibilityValue:))]
-        fn set_value(&self, value: Option<&AnyObject>) {
-            let text = value.and_then(|own| own.downcast_ref::<NSString>());
-            let is_written = self.is(Part::is_written);
-            if let Some(text) = text.filter(|_| is_written) {
-                self.ask(|id| Act::Write(id, crate::plain(text)));
-            }
-        }
+    fn help(&self) -> Option<Retained<NSString>> {
+        let own = self.with(|_, _, node| {
+            // The system has no place of its own for the keys of a button.
+            let words = [node.part.help(), node.part.keys.as_str()];
+            let words: Vec<&str> = { words.into_iter() }
+                .filter(|word| !word.is_empty())
+                .collect();
+            (!words.is_empty()).then(|| NSString::from_str(&words.join(", ")))
+        });
+        own.flatten()
+    }
 
-        #[unsafe(method(isAccessibilityEnabled))]
-        fn is_enabled(&self) -> bool {
-            self.is(|part| !part.state.is_disabled)
-        }
+    fn value(&self) -> Option<Retained<AnyObject>> {
+        self.with(value_of).flatten()
+    }
 
-        #[unsafe(method(accessibilityNotifiesWhenDestroyed))]
-        fn notifies_when_destroyed(&self) -> bool {
-            true
+    /// Only what is short can be written as a whole. Of a longer text VoiceOver wants
+    /// to hear all the same that its value can be set, or it takes it for one that
+    /// nobody types into.
+    fn set_value(&self, value: Option<&AnyObject>) {
+        let text = value.and_then(|own| own.downcast_ref::<NSString>());
+        let is_written = self.is(Part::is_written);
+        if let Some(text) = text.filter(|_| is_written) {
+            self.ask(|id| Act::Write(id, text.to_string()));
         }
     }
 
-    // Where it is, and what is around it.
-    impl Element {
-        #[unsafe(method(accessibilityFrame))]
-        fn frame(&self) -> NSRect {
-            let own = self.with(|view, _, node| view.on_screen(node.part.rect));
-            own.unwrap_or(NSRect::ZERO)
-        }
+    fn is_enabled(&self) -> bool {
+        self.is(|part| !part.state.is_disabled)
+    }
 
-        #[unsafe(method_id(accessibilityParent))]
-        fn parent(&self) -> Option<Retained<AnyObject>> {
-            let own = self.with(|view, tree, node| {
-                let parent = tree.parent_of(node).filter(|parent| parent.id != 0);
-                match parent {
-                    Some(parent) => Some(view.element(parent.id).into()),
-                    // SAFETY: a view, which macOS leaves out for the window around it.
-                    None => unsafe { NSAccessibilityUnignoredAncestor(view) },
-                }
-            });
-            own.flatten()
-        }
+    fn notifies_when_destroyed(&self) -> bool {
+        true
+    }
+}
 
-        #[unsafe(method_id(accessibilityWindow))]
-        fn window(&self) -> Option<Retained<AnyObject>> {
-            self.window_around()
-        }
+// Where it is, and what is around it.
+impl Element {
+    fn frame(&self) -> NSRect {
+        let own = self.with(|view, _, node| view.on_screen(node.part.rect));
+        own.unwrap_or(NSRect::ZERO)
+    }
 
-        #[unsafe(method_id(accessibilityTopLevelUIElement))]
-        fn top_level(&self) -> Option<Retained<AnyObject>> {
-            self.window_around()
-        }
+    fn parent(&self) -> Option<Retained<AnyObject>> {
+        let own = self.with(|view, tree, node| {
+            let parent = tree.parent_of(node).filter(|parent| parent.id != 0);
+            match parent {
+                Some(parent) => Some(view.element(parent.id).into()),
+                // SAFETY: a view, which macOS leaves out for the window around it, and an
+                // object that is only shown.
+                None => unsafe { Retained::shown(NSAccessibilityUnignoredAncestor(view)) },
+            }
+        });
+        own.flatten()
+    }
 
-        #[unsafe(method_id(accessibilityChildren))]
-        fn children(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(|_| true)
-        }
+    fn window(&self) -> Option<Retained<AnyObject>> {
+        self.window_around()
+    }
 
-        /// The order in which the core tells them, whatever lies higher.
-        #[unsafe(method_id(accessibilityChildrenInNavigationOrder))]
-        fn children_in_order(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(|_| true)
-        }
+    fn top_level(&self) -> Option<Retained<AnyObject>> {
+        self.window_around()
+    }
 
-        #[unsafe(method_id(accessibilityVisibleChildren))]
-        fn visible_children(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(|_| true)
-        }
+    fn children(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(|_| true)
+    }
 
-        #[unsafe(method_id(accessibilitySelectedChildren))]
-        fn selected_children(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(is_chosen)
-        }
+    /// The order in which the core tells them, whatever lies higher.
+    fn children_in_order(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(|_| true)
+    }
 
-        #[unsafe(method_id(accessibilityTabs))]
-        fn tabs(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(|part| part.role == Role::Tab)
-        }
+    fn visible_children(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(|_| true)
+    }
 
-        #[unsafe(method_id(accessibilityRows))]
-        fn rows(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(|part| part.role == Role::TreeItem)
-        }
+    fn selected_children(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(is_chosen)
+    }
 
-        #[unsafe(method_id(accessibilityVisibleRows))]
-        fn visible_rows(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(|part| part.role == Role::TreeItem)
-        }
+    fn tabs(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(|part| part.role == Role::Tab)
+    }
 
-        #[unsafe(method_id(accessibilitySelectedRows))]
-        fn selected_rows(&self) -> Option<Retained<NSArray<Element>>> {
-            self.parts(is_chosen)
-        }
+    fn rows(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(|part| part.role == Role::TreeItem)
+    }
 
-        /// The place of a row among those that show.
-        #[unsafe(method(accessibilityIndex))]
-        fn index(&self) -> NSInteger {
-            let own = self.with(|_, tree, node| {
-                let parent = tree.parent_of(node)?;
-                let place = tree.parts_of(parent).position(|part| part.id == node.id);
-                NSInteger::try_from(place?).ok()
-            });
-            own.flatten().unwrap_or(0)
-        }
+    fn visible_rows(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(|part| part.role == Role::TreeItem)
+    }
 
-        #[unsafe(method(accessibilityDisclosureLevel))]
-        fn level(&self) -> NSInteger {
-            let level = self.with(|_, _, node| node.part.level.unwrap_or(1) - 1);
-            level.and_then(|own| NSInteger::try_from(own).ok()).unwrap_or(0)
+    fn selected_rows(&self) -> Option<Retained<NSArray<Self>>> {
+        self.parts(is_chosen)
+    }
+
+    /// The place of a row among those that show.
+    fn index(&self) -> NSInteger {
+        let own = self.with(|_, tree, node| {
+            let parent = tree.parent_of(node)?;
+            let place = tree.parts_of(parent).position(|part| part.id == node.id);
+            NSInteger::try_from(place?).ok()
+        });
+        own.flatten().unwrap_or(0)
+    }
+
+    fn level(&self) -> NSInteger {
+        let level = self.with(|_, _, node| node.part.level.unwrap_or(1) - 1);
+        level
+            .and_then(|own| NSInteger::try_from(own).ok())
+            .unwrap_or(0)
+    }
+}
+
+// How it is, and what one can do with it.
+impl Element {
+    fn is_focused(&self) -> bool {
+        self.with(|_, tree, node| tree.focus().id == node.id) == Some(true)
+    }
+
+    fn set_focused(&self, wanted: bool) {
+        if wanted {
+            self.ask(Act::Focus);
         }
     }
 
-    // How it is, and what one can do with it.
-    impl Element {
-        #[unsafe(method(isAccessibilityFocused))]
-        fn is_focused(&self) -> bool {
-            self.with(|_, tree, node| tree.focus().id == node.id) == Some(true)
-        }
+    fn is_selected(&self) -> bool {
+        self.is(is_chosen)
+    }
 
-        #[unsafe(method(setAccessibilityFocused:))]
-        fn set_focused(&self, wanted: bool) {
-            if wanted {
-                self.ask(Act::Focus);
-            }
-        }
-
-        #[unsafe(method(isAccessibilitySelected))]
-        fn is_selected(&self) -> bool {
-            self.is(is_chosen)
-        }
-
-        #[unsafe(method(setAccessibilitySelected:))]
-        fn set_selected(&self, wanted: bool) {
-            if wanted && !self.is(is_chosen) {
-                self.ask(Act::Choose);
-            }
-        }
-
-        #[unsafe(method(isAccessibilityDisclosed))]
-        fn is_disclosed(&self) -> bool {
-            self.is(|part| part.state.is_open == Some(true))
-        }
-
-        #[unsafe(method(setAccessibilityDisclosed:))]
-        fn set_disclosed(&self, wanted: bool) {
-            self.open(wanted);
-        }
-
-        #[unsafe(method(isAccessibilityExpanded))]
-        fn is_expanded(&self) -> bool {
-            self.is(|part| part.state.is_open == Some(true))
-        }
-
-        #[unsafe(method(setAccessibilityExpanded:))]
-        fn set_expanded(&self, wanted: bool) {
-            self.open(wanted);
-        }
-
-        #[unsafe(method(accessibilityPerformPress))]
-        fn press(&self) -> bool {
-            // What has a tick or two states changes them, and a text takes the keys.
-            let act = self.with(|_, _, node| match node.part.role {
-                Role::Field => Act::Focus,
-                _ if node.part.state.is_on.is_some() => Act::Turn,
-                _ => Act::Press,
-            });
-            act.is_some_and(|act| self.ask(act))
-        }
-
-        #[unsafe(method(accessibilityPerformShowMenu))]
-        fn show_menu(&self) -> bool {
-            self.ask(Act::Menu)
-        }
-
-        #[unsafe(method(accessibilityPerformIncrement))]
-        fn increment(&self) -> bool {
-            self.ask(|id| Act::Step(id, true))
-        }
-
-        #[unsafe(method(accessibilityPerformDecrement))]
-        fn decrement(&self) -> bool {
-            self.ask(|id| Act::Step(id, false))
-        }
-
-        /// Whether macOS can use `selector` with this part. The class has the methods for
-        /// all kinds of parts.
-        #[unsafe(method(isAccessibilitySelectorAllowed:))]
-        fn allows(&self, selector: Sel) -> bool {
-            let own = self.with(|_, _, node| allowed(&node.part, selector));
-            own.flatten().unwrap_or_else(|| {
-                // SAFETY: the signature of NSAccessibilityElement's method.
-                unsafe { msg_send![super(self), isAccessibilitySelectorAllowed: selector] }
-            })
+    fn set_selected(&self, wanted: bool) {
+        if wanted && !self.is(is_chosen) {
+            self.ask(Act::Choose);
         }
     }
 
-    // Its text. macOS counts in units of UTF-16, and its lines from zero.
-    impl Element {
-        #[unsafe(method(accessibilityNumberOfCharacters))]
-        fn character_count(&self) -> NSInteger {
-            self.count(|text| text.content.len_utf16())
-        }
+    fn is_disclosed(&self) -> bool {
+        self.is(|part| part.state.is_open == Some(true))
+    }
 
-        #[unsafe(method_id(accessibilitySelectedText))]
-        fn selected_text(&self) -> Option<Retained<NSString>> {
-            self.text(|_, text| {
-                let own = Units::selected(text).span(text);
-                NSString::from_str(&text.read(own, Some(LONGEST_VALUE)))
-            })
-        }
+    fn set_disclosed(&self, wanted: bool) {
+        self.open(wanted);
+    }
 
-        #[unsafe(method(accessibilitySelectedTextRange))]
-        fn selected_range(&self) -> NSRange {
-            self.range(Units::selected)
-        }
+    fn is_expanded(&self) -> bool {
+        self.is(|part| part.state.is_open == Some(true))
+    }
 
-        #[unsafe(method(setAccessibilitySelectedTextRange:))]
-        fn select(&self, range: NSRange) {
-            let span = self.text(|_, text| units(range).span(text));
-            if let Some(span) = span {
-                self.ask(|id| Act::Select(id, span));
-            }
-        }
+    fn set_expanded(&self, wanted: bool) {
+        self.open(wanted);
+    }
 
-        #[unsafe(method_id(accessibilitySelectedTextRanges))]
-        fn selected_ranges(&self) -> Option<Retained<NSArray<NSValue>>> {
-            self.text(|_, text| {
-                let all = Units::all_selected(text).into_iter();
-                // SAFETY: a range of two numbers.
-                let all = all.map(|own| unsafe { NSValue::valueWithRange(range(own)) });
-                NSArray::from_retained_slice(&all.collect::<Vec<_>>())
-            })
-        }
+    fn press(&self) -> bool {
+        // What has a tick or two states changes them, and a text takes the keys.
+        let act = self.with(|_, _, node| match node.part.role {
+            Role::Field => Act::Focus,
+            _ if node.part.state.is_on.is_some() => Act::Turn,
+            _ => Act::Press,
+        });
+        act.is_some_and(|act| self.ask(act))
+    }
 
-        #[unsafe(method(accessibilityVisibleCharacterRange))]
-        fn visible_range(&self) -> NSRange {
-            self.range(Units::shown)
-        }
+    fn show_menu(&self) -> bool {
+        self.ask(Act::Menu)
+    }
 
-        #[unsafe(method(accessibilityInsertionPointLineNumber))]
-        fn line_of_the_cursor(&self) -> NSInteger {
-            self.count(|text| text.content.byte_to_line(text.cursor().unwrap_or(0)))
-        }
+    fn increment(&self) -> bool {
+        self.ask(|id| Act::Step(id, true))
+    }
 
-        #[unsafe(method_id(accessibilityStringForRange:))]
-        fn string_for_range(&self, range: NSRange) -> Option<Retained<NSString>> {
-            self.string(range)
-        }
+    fn decrement(&self) -> bool {
+        self.ask(|id| Act::Step(id, false))
+    }
 
-        #[unsafe(method_id(accessibilityAttributedStringForRange:))]
-        fn attributed_for_range(&self, range: NSRange) -> Option<Retained<NSAttributedString>> {
-            let own = self.string(range);
-            own.map(|own| NSAttributedString::initWithString(NSAttributedString::alloc(), &own))
-        }
+    /// Whether macOS can use `selector` with this part. The class has the methods for
+    /// all kinds of parts.
+    fn allows(&self, selector: Sel) -> bool {
+        let own = self.with(|_, _, node| allowed(&node.part, selector));
+        own.flatten()
+            .unwrap_or_else(|| self.element_allows(selector))
+    }
+}
 
-        #[unsafe(method(accessibilityLineForIndex:))]
-        fn line_for_index(&self, index: NSInteger) -> NSInteger {
-            self.count(|text| Units::line_at(text, place(index)))
-        }
+// Its text. macOS counts in units of UTF-16, and its lines from zero.
+impl Element {
+    fn character_count(&self) -> NSInteger {
+        self.count(|text| text.content.len_utf16())
+    }
 
-        #[unsafe(method(accessibilityRangeForLine:))]
-        fn range_for_line(&self, line: NSInteger) -> NSRange {
-            self.range(|text| Units::line(text, place(line)).unwrap_or_default())
-        }
+    fn selected_text(&self) -> Option<Retained<NSString>> {
+        self.text(|_, text| {
+            let own = Units::selected(text).span(text);
+            NSString::from_str(&text.read(own, Some(LONGEST_VALUE)))
+        })
+    }
 
-        #[unsafe(method(accessibilityRangeForIndex:))]
-        fn range_for_index(&self, index: NSInteger) -> NSRange {
-            self.range(|text| Units::around(text, place(index), Unit::Character))
-        }
+    fn selected_range(&self) -> NSRange {
+        self.range(Units::selected)
+    }
 
-        #[unsafe(method(accessibilityStyleRangeForIndex:))]
-        fn style_range_for_index(&self, index: NSInteger) -> NSRange {
-            self.range(|text| Units::around(text, place(index), Unit::Line))
-        }
-
-        #[unsafe(method(accessibilityRangeForPosition:))]
-        fn range_for_position(&self, point: NSPoint) -> NSRange {
-            let own = self.text(|view, text| {
-                let (x, y) = view.point_in_view(point);
-                let at = Units::of(text, Span::at(text.nearest(x, y))).start;
-                range(Units::around(text, at, Unit::Character))
-            });
-            own.unwrap_or_default()
-        }
-
-        /// The place of `range` on the screen, or nothing of what does not show.
-        #[unsafe(method(accessibilityFrameForRange:))]
-        fn frame_for_range(&self, range: NSRange) -> NSRect {
-            let own = self.text(|view, text| {
-                let place = text.place(units(range).span(text));
-                place.map(|own| view.on_screen(own))
-            });
-            own.flatten().unwrap_or(NSRect::ZERO)
+    fn select(&self, range: NSRange) {
+        let span = self.text(|_, text| units(range).span(text));
+        if let Some(span) = span {
+            self.ask(|id| Act::Select(id, span));
         }
     }
-);
+
+    fn selected_ranges(&self) -> Option<Retained<NSArray<NSValue>>> {
+        self.text(|_, text| {
+            let all = Units::all_selected(text).into_iter();
+            let all = all.map(|own| NSValue::valueWithRange(range(own)));
+            NSArray::from_retained_slice(&all.collect::<Vec<_>>())
+        })
+    }
+
+    fn visible_range(&self) -> NSRange {
+        self.range(Units::shown)
+    }
+
+    fn line_of_the_cursor(&self) -> NSInteger {
+        self.count(|text| text.content.byte_to_line(text.cursor().unwrap_or(0)))
+    }
+
+    fn string_for_range(&self, range: NSRange) -> Option<Retained<NSString>> {
+        self.string(range)
+    }
+
+    fn attributed_for_range(&self, range: NSRange) -> Option<Retained<NSAttributedString>> {
+        let own = self.string(range);
+        own.map(|own| NSAttributedString::initWithString(&own))
+    }
+
+    fn line_for_index(&self, index: NSInteger) -> NSInteger {
+        self.count(|text| Units::line_at(text, place(index)))
+    }
+
+    fn range_for_line(&self, line: NSInteger) -> NSRange {
+        self.range(|text| Units::line(text, place(line)).unwrap_or_default())
+    }
+
+    fn range_for_index(&self, index: NSInteger) -> NSRange {
+        self.range(|text| Units::around(text, place(index), Unit::Character))
+    }
+
+    fn style_range_for_index(&self, index: NSInteger) -> NSRange {
+        self.range(|text| Units::around(text, place(index), Unit::Line))
+    }
+
+    fn range_for_position(&self, point: NSPoint) -> NSRange {
+        let own = self.text(|view, text| {
+            let (x, y) = view.point_in_view(point);
+            let at = Units::of(text, Span::at(text.nearest(x, y))).start;
+            range(Units::around(text, at, Unit::Character))
+        });
+        own.unwrap_or_default()
+    }
+
+    /// The place of `range` on the screen, or nothing of what does not show.
+    fn frame_for_range(&self, range: NSRange) -> NSRect {
+        let own = self.text(|view, text| {
+            let place = text.place(units(range).span(text));
+            place.map(|own| view.on_screen(own))
+        });
+        own.flatten().unwrap_or(NSRect::ZERO)
+    }
+}
 
 /// Whether `part` is the chosen one among its like.
 fn is_chosen(part: &Part) -> bool {
@@ -772,20 +755,20 @@ fn place(index: NSInteger) -> usize {
 fn allowed(part: &Part, selector: Sel) -> Option<bool> {
     let is_one_of = |all: &[Sel]| all.contains(&selector);
     let of_texts = [
-        sel!(accessibilityNumberOfCharacters),
-        sel!(accessibilitySelectedText),
-        sel!(accessibilitySelectedTextRange),
-        sel!(accessibilitySelectedTextRanges),
-        sel!(accessibilityVisibleCharacterRange),
-        sel!(accessibilityInsertionPointLineNumber),
-        sel!(accessibilityStringForRange:),
-        sel!(accessibilityAttributedStringForRange:),
-        sel!(accessibilityLineForIndex:),
-        sel!(accessibilityRangeForLine:),
-        sel!(accessibilityRangeForIndex:),
-        sel!(accessibilityStyleRangeForIndex:),
-        sel!(accessibilityRangeForPosition:),
-        sel!(accessibilityFrameForRange:),
+        sel!("accessibilityNumberOfCharacters"),
+        sel!("accessibilitySelectedText"),
+        sel!("accessibilitySelectedTextRange"),
+        sel!("accessibilitySelectedTextRanges"),
+        sel!("accessibilityVisibleCharacterRange"),
+        sel!("accessibilityInsertionPointLineNumber"),
+        sel!("accessibilityStringForRange:"),
+        sel!("accessibilityAttributedStringForRange:"),
+        sel!("accessibilityLineForIndex:"),
+        sel!("accessibilityRangeForLine:"),
+        sel!("accessibilityRangeForIndex:"),
+        sel!("accessibilityStyleRangeForIndex:"),
+        sel!("accessibilityRangeForPosition:"),
+        sel!("accessibilityFrameForRange:"),
     ];
     let state = &part.state;
     let is_row = part.role == Role::TreeItem;
@@ -793,72 +776,75 @@ fn allowed(part: &Part, selector: Sel) -> Option<bool> {
     if is_one_of(&of_texts) {
         return Some(text.is_some());
     }
-    if selector == sel!(setAccessibilitySelectedTextRange:) {
+    if selector == sel!("setAccessibilitySelectedTextRange:") {
         // In what a program wrote only the mouse selects.
         return Some(text.is_some_and(|text| text.first.is_none()));
     }
-    if selector == sel!(setAccessibilitySelectedText:) {
+    if selector == sel!("setAccessibilitySelectedText:") {
         // Whoever wants to write at the cursor, such as a program for dictation, does it with
         // keys then.
         return Some(false);
     }
-    if selector == sel!(setAccessibilityValue:) {
+    if selector == sel!("setAccessibilityValue:") {
         let is_typed_in = part.role == Role::Field && text.is_some_and(|text| !text.is_fixed);
         return Some(is_typed_in || part.is_written());
     }
     if is_one_of(&[
-        sel!(accessibilityRows),
-        sel!(accessibilityVisibleRows),
-        sel!(accessibilitySelectedRows),
+        sel!("accessibilityRows"),
+        sel!("accessibilityVisibleRows"),
+        sel!("accessibilitySelectedRows"),
     ]) {
         return Some(part.role == Role::Tree);
     }
-    if is_one_of(&[sel!(accessibilityIndex), sel!(accessibilityDisclosureLevel)]) {
+    if is_one_of(&[
+        sel!("accessibilityIndex"),
+        sel!("accessibilityDisclosureLevel"),
+    ]) {
         return Some(is_row);
     }
     if is_one_of(&[
-        sel!(isAccessibilityDisclosed),
-        sel!(setAccessibilityDisclosed:),
+        sel!("isAccessibilityDisclosed"),
+        sel!("setAccessibilityDisclosed:"),
     ]) {
         return Some(is_row && state.is_open.is_some());
     }
     if is_one_of(&[
-        sel!(isAccessibilityExpanded),
-        sel!(setAccessibilityExpanded:),
+        sel!("isAccessibilityExpanded"),
+        sel!("setAccessibilityExpanded:"),
     ]) {
         return Some(!is_row && state.is_open.is_some());
     }
     if is_one_of(&[
-        sel!(isAccessibilitySelected),
-        sel!(setAccessibilitySelected:),
+        sel!("isAccessibilitySelected"),
+        sel!("setAccessibilitySelected:"),
     ]) {
         return Some(state.is_selected.is_some());
     }
     if is_one_of(&[
-        sel!(accessibilitySelectedChildren),
-        sel!(accessibilityVisibleChildren),
+        sel!("accessibilitySelectedChildren"),
+        sel!("accessibilityVisibleChildren"),
     ]) {
         return Some(matches!(part.role, Role::List | Role::TabList));
     }
-    if selector == sel!(accessibilityTabs) {
+    if selector == sel!("accessibilityTabs") {
         return Some(part.role == Role::TabList);
     }
-    if selector == sel!(setAccessibilityFocused:) {
+    if selector == sel!("setAccessibilityFocused:") {
         return Some(part.role == Role::Field);
     }
     if is_one_of(&[
-        sel!(accessibilityPerformIncrement),
-        sel!(accessibilityPerformDecrement),
+        sel!("accessibilityPerformIncrement"),
+        sel!("accessibilityPerformDecrement"),
     ]) {
         return Some(part.role == Role::Number && !state.is_disabled);
     }
-    if selector == sel!(accessibilityPerformShowMenu) {
+    if selector == sel!("accessibilityPerformShowMenu") {
         return Some(matches!(
             part.role,
             Role::Field | Role::TreeItem | Role::Tab | Role::ListItem
         ));
     }
-    if selector == sel!(accessibilityPerformPress) {
+    if selector == sel!("accessibilityPerformPress") {
         let does_nothing = matches!(
             part.role,
             Role::Window
@@ -881,9 +867,7 @@ fn allowed(part: &Part, selector: Sel) -> Option<bool> {
 
 impl Element {
     fn new(mtm: MainThreadMarker, window: u64, id: u64) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Place { window, id });
-        // SAFETY: the signature of NSObject's init.
-        unsafe { msg_send![super(this), init] }
+        Self::init(Place { window, id }, mtm)
     }
 
     /// What `look` finds at the part, as long as that is there.
@@ -982,5 +966,17 @@ impl EditorView {
         let (x, y) = self.point_in_view(point);
         let id = self.described()?.at(x, y).id;
         (id != 0).then(|| self.element(id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Element;
+    use crate::apple::tests::on_a_mac::compared_with_macos;
+
+    #[test]
+    fn macos_can_call_what_it_wants_to() {
+        let compared = compared_with_macos::<Element>();
+        assert!(compared >= 30, "{compared}");
     }
 }

@@ -101,7 +101,7 @@ impl Driven {
     }
 
     /// The program number `index` ends with `code`.
-    fn ends_with(&mut self, index: usize, code: i32) {
+    fn ends_with(&self, index: usize, code: i32) {
         let state = self.platform.programs[index].state();
         *state.code.lock().expect("no panic") = code;
         state.end();
@@ -1167,6 +1167,32 @@ fn the_file_for_the_starts_is_made_with_what_would_start() {
     driven.open(&place, "app/src/tide.py");
     driven.run(Command::EditRuns);
     assert_eq!(driven.whole_text(), text);
+}
+
+/// Whoever looks what can be started reads the file and asks for others around it.
+#[test]
+#[cfg(windows)]
+fn nothing_starts_where_a_link_leads_to_another_computer() {
+    const OWN: &str = "[Current File: tide.py]";
+    let files = [("sub/tide.py", TIDE), ("notes.md", "One.\n")];
+    let (place, mut driven) = window("away", &files, &[]);
+    assert_eq!(driven.start_names()[0], OWN);
+    place.write("home/tide.py", TIDE);
+    let look = |driven: &mut Driven| {
+        driven.workspace.running.starts.files_changed();
+        driven.send(&Event::Tick);
+        driven.start_names().remove(0)
+    };
+    std::fs::rename(place.join("app/sub"), place.join("kept")).expect("it goes");
+    if !place.link_away("app/sub", "home") {
+        return;
+    }
+    assert!(place.join("app/sub/tide.py").is_file());
+    assert_ne!(look(&mut driven), OWN);
+    driven
+        .workspace
+        .follow_chosen(&place.join("app/sub/tide.py"));
+    assert_eq!(look(&mut driven), OWN);
 }
 
 #[test]

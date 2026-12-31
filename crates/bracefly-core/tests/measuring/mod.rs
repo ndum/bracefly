@@ -257,7 +257,7 @@ pub(crate) fn timed_on(workspace: &mut Workspace, event: &Event, platform: &mut 
 }
 
 /// A press of `key`.
-pub(crate) fn key(key: Key, shift: bool, control: bool) -> Event {
+pub(crate) const fn key(key: Key, shift: bool, control: bool) -> Event {
     Event::Key {
         key,
         modifiers: Modifiers {

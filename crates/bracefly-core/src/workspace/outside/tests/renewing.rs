@@ -222,7 +222,7 @@ fn a_file_that_goes_on_changing_is_left_alone_between_two_looks() {
     driven.send(&Event::FilesChanged);
     assert!(!driven.is_renewing());
     let wait = driven.workspace.reading_wait().expect("a wait");
-    assert!(wait > Duration::from_secs(3000), "{wait:?}");
+    assert!(wait > Duration::from_mins(50), "{wait:?}");
     // The time is over.
     driven.is_rested();
     assert!(driven.is_renewing());
@@ -230,7 +230,11 @@ fn a_file_that_goes_on_changing_is_left_alone_between_two_looks() {
     assert!(driven.whole_text() == format!("{old}more\n"));
     // It rests now, and nothing is to be looked at.
     let rests = driven.workspace.tabs[0].doc().rests;
-    assert!(rests.is_some_and(|until| until > Instant::now() - Duration::from_secs(60)));
+    assert!(
+        rests.is_some_and(
+            |until| until > Instant::now().checked_sub(Duration::from_secs(60)).unwrap()
+        )
+    );
     assert!(!driven.workspace.tabs[0].doc().recheck);
     // What another program changes while the file is looked at is looked at
     // after that.
@@ -297,6 +301,29 @@ fn the_cursors_of_a_text_that_is_gone_do_not_come_back() {
         assert_eq!(window.line(), 1);
         assert_eq!(window.page()[0], "1 a");
     }
+}
+
+/// Nor do the places that the search bar remembers of it, such as the lines that it
+/// searched, which can lie beyond the end of the other one.
+#[test]
+fn the_places_of_a_search_in_a_text_that_is_gone_do_not_come_back() {
+    let place = folder("no-text-scope", &[("a.txt", "zero\none\none\none\none\n")]);
+    let mut driven = Driven::new(&place);
+    driven.open(&place, "a.txt");
+    driven.select("one\none\none\n");
+    driven.run(Command::Replace);
+    driven.typed("one");
+    driven.key(Key::Tab);
+    driven.typed("two");
+    driven.run(Command::ReplaceMatch);
+    assert_eq!(driven.whole_text(), "zero\ntwo\none\none\none\n");
+    driven.a_second_passes();
+    for bytes in [&b"\0\xFF"[..], b"a\n"] {
+        place.write("a.txt", bytes);
+        driven.send(&Event::FilesChanged);
+        driven.run(Command::FindNext);
+    }
+    assert_eq!(driven.whole_text(), "a\n");
 }
 
 #[test]

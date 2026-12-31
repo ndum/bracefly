@@ -170,8 +170,17 @@ impl<T: Described> OwnFiles<T> {
     /// What has to be watched to hear of a change, once the folder is there.
     pub(super) fn watch(&self) -> Option<Watch> {
         let folder = self.folder.clone().filter(|folder| folder.is_dir())?;
-        let scope = Scope::Own;
-        Some(Watch { folder, scope })
+        Some(Watch::new(folder, Scope::Own).of_user())
+    }
+}
+
+/// Makes the file at `path` with `text`, and its folder, unless there is one.
+pub(super) fn make_first(path: &Path, text: &str) -> io::Result<()> {
+    path.parent().map_or(Ok(()), fs::create_dir_all)?;
+    match fs::File::create_new(path) {
+        Ok(mut file) => file.write_all(text.as_bytes()),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error),
     }
 }
 
@@ -205,7 +214,7 @@ impl Workspace {
         match made.transpose() {
             Ok(Some(Some(path))) => {
                 self.editor.borrow_mut().settings.follow();
-                self.open_path(path, platform)
+                self.open_path(&path, platform)
             }
             Ok(_) => false,
             Err(error) => {

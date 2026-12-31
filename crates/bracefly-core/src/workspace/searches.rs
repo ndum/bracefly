@@ -189,8 +189,7 @@ impl Workspace {
             self.bar_text(source.kind)
         };
         let texts = of_folder(&self.editor.borrow().searches, self.search_folder())
-            .map(|searches| searches.texts(source.kind).to_vec())
-            .unwrap_or_default();
+            .map_or_default(|searches| searches.texts(source.kind).to_vec());
         let chosen = texts.iter().position(|text| *text != now).unwrap_or(0);
         self.recall = Some(Recall {
             source,

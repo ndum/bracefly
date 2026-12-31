@@ -60,6 +60,21 @@ fn end_of_text(text: &str) -> usize {
     text.len()
 }
 
+/// `text` with nothing between its quotation marks.
+pub(super) fn without_texts(text: &str) -> String {
+    let (mut found, mut at) = (String::new(), 0);
+    while let Some(next) = text[at..].chars().next() {
+        found.push(next);
+        if matches!(next, '"' | '\'' | '`') {
+            found.push(next);
+            at += end_of_text(&text[at..]);
+        } else {
+            at += next.len_utf8();
+        }
+    }
+    found
+}
+
 /// What stands in the brackets that begin `text`, and what follows them.
 fn bracket(text: &str) -> (&str, &str) {
     let close = match text.as_bytes().first() {

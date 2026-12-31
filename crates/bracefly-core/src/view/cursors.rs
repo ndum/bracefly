@@ -31,7 +31,7 @@ pub(super) struct Cursor {
 
 impl Cursor {
     /// A cursor at `cursor` selecting from `anchor`, stamped `stamp`.
-    pub(super) fn at(cursor: usize, anchor: Option<usize>, stamp: u64) -> Self {
+    pub(super) const fn at(cursor: usize, anchor: Option<usize>, stamp: u64) -> Self {
         Self {
             cursor,
             anchor,
@@ -158,7 +158,7 @@ impl Pending {
 
 impl TextView {
     /// The cursor in the view's fields.
-    pub(super) fn current(&self) -> Cursor {
+    pub(super) const fn current(&self) -> Cursor {
         Cursor {
             cursor: self.cursor,
             anchor: self.anchor,
@@ -168,7 +168,7 @@ impl TextView {
     }
 
     /// Puts `cursor` into the view's fields.
-    pub(super) fn set_current(&mut self, cursor: Cursor) {
+    pub(super) const fn set_current(&mut self, cursor: Cursor) {
         self.cursor = cursor.cursor;
         self.anchor = cursor.anchor;
         self.goal_column = cursor.goal_column;
@@ -176,13 +176,13 @@ impl TextView {
     }
 
     /// A stamp later than every one given before.
-    pub(super) fn next_stamp(&mut self) -> u64 {
+    pub(super) const fn next_stamp(&mut self) -> u64 {
         self.stamps += 1;
         self.stamps
     }
 
     /// How many cursors there are, the primary one included.
-    pub(crate) fn cursor_count(&self) -> usize {
+    pub(crate) const fn cursor_count(&self) -> usize {
         self.others.len() + 1
     }
 
@@ -274,9 +274,34 @@ impl TextView {
             // places mean nothing in the new one.
             self.drag = None;
             self.gesture = None;
+            self.leave_endings();
             let after = self.carets();
             self.history.record(kind, pending.changes, before, after);
             self.update_modified();
+        }
+    }
+
+    /// Puts every cursor that stands between a CR and an LF before the two: what was between
+    /// them can be gone, and they are one line ending now.
+    fn leave_endings(&mut self) {
+        let text = &self.text;
+        let settle = |at: usize| at - usize::from(text.is_inside_crlf(at));
+        let settled = |cursor: usize, anchor: Option<usize>| {
+            let cursor = settle(cursor);
+            (
+                cursor,
+                anchor.map(settle).filter(|anchor| *anchor != cursor),
+            )
+        };
+        let mut has_moved = false;
+        for other in &mut self.others {
+            let place = settled(other.cursor, other.anchor);
+            has_moved |= place.0 != other.cursor;
+            (other.cursor, other.anchor) = place;
+        }
+        (self.cursor, self.anchor) = settled(self.cursor, self.anchor);
+        if has_moved {
+            self.merge_cursors();
         }
     }
 

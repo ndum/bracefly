@@ -1,4 +1,4 @@
-use super::{Around, ENTRIES, around, members, targets};
+use super::{Around, around, members, targets};
 use crate::debug::start::Start;
 use crate::programs::command::shown;
 use crate::testing::Place;
@@ -140,6 +140,26 @@ fn a_list_has_an_end() {
     assert_eq!((own.len(), others.len()), (super::MOST, 0));
     // The one in front is one of them.
     assert_eq!(own[0].name, "tide39");
+}
+
+/// A member that a file names again and again is one.
+#[test]
+fn a_member_that_is_named_many_times_starts_once() {
+    let place = Place::new("projects-cargo-doubled");
+    let doubled = "\"app\", \"./app\", \"app/\", \"ap*\", ".repeat(100);
+    place.write(
+        "Cargo.toml",
+        format!("[workspace]\nmembers = [{doubled}\"other\"]\n"),
+    );
+    for name in ["app", "other"] {
+        place.write(
+            &format!("{name}/Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\n"),
+        );
+        place.write(&format!("{name}/src/main.rs"), "fn main() {}\n");
+    }
+    let (own, others) = starts(&place, "app/src/main.rs", "rust");
+    assert_eq!((own.len(), others.len()), (2, 0));
 }
 
 #[test]
@@ -468,6 +488,7 @@ fn a_project_leads_to_no_other_computer() {
     let place = Place::new("projects-far");
     let package = "[package]\nname = \"one\"\n";
     place.write("a/Cargo.toml", package);
+    place.write("e/Cargo.toml", package);
     let text = format!(
         "[workspace]\nmembers = [\"a\", \"{FAR}/b\", \"{FAR}/*\", \"./*\"]\n{package}\
          [[bin]]\nname = \"{FAR}/c\"\npath = \"{FAR}/c.rs\"\n[[bin]]\nname = \"d\"\npath = \"d.rs\"\n"
@@ -523,14 +544,14 @@ fn a_project_of_anybody_does_not_take_all_memory() {
     place.write("a/build.gradle", "plugins { id 'application' }");
     let (own, _) = starts(&place, "a/A.java", "java");
     assert_eq!(own.len(), 1);
-    // As many stars as fit, each for a folder with packages.
+    // As many stars as fit, each for the same folder with packages.
     for name in 0..20 {
         place.write(&format!("b/{name}/Cargo.toml"), "[package]\nname = \"x\"\n");
     }
     let stars = "\"b/*\", ".repeat(50_000);
     let text = format!("[workspace]\nmembers = [{stars}]\n");
     let manifest = crate::toml::parse(&text).expect("TOML");
-    assert_eq!(members(&place.0, &manifest).len(), ENTRIES);
+    assert_eq!(members(&place.0, &manifest).len(), 20);
     // Each star can be one for a folder of its own, and all of its entries are looked at.
     for name in 0..60 {
         place.write(

@@ -154,7 +154,7 @@ fn front_matter(text: &str) -> usize {
     let is_in_name = |own: char| own.is_alphanumeric() || "_-.\"'".contains(own);
     let rest = own.trim_start_matches(is_in_name);
     let has_name = rest.len() < own.len() && rest.trim_start().starts_with(sign);
-    if !has_name && !(sign == '=' && own.starts_with('[')) {
+    if !(has_name || sign == '=' && own.starts_with('[')) {
         return 0;
     }
     let is_end = |line: &str| line == first || (first == "---" && line == "...");
@@ -198,7 +198,7 @@ impl<'t> Reader<'t> {
     }
 
     /// Reads up to the next letter.
-    fn skip_blanks(&mut self) {
+    const fn skip_blanks(&mut self) {
         (self.at, self.column) = (self.next, self.next_column);
         self.is_in_tab = false;
         self.indent = 0;

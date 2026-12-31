@@ -380,6 +380,26 @@ fn braces_in_a_command_of_the_user_mean_themselves() {
     assert_eq!(names_of(missing), ["clang", "gcc", "cc"]);
 }
 
+/// Anybody can have written the file, and the word would stand in itself without end.
+#[test]
+fn a_program_does_not_stand_in_itself() {
+    let place = Place::new("plan-itself");
+    place.write("tools/awk.EXE", "");
+    for program in ["{program}", "x {program}", "{name} {program}"] {
+        let text = format!(
+            "[[run]]\nname = \"{{program}}\"\nprogram = \"{program}\"\ncommand = \"awk {{program}} {{name}}\"\n"
+        );
+        let (starts, _) = runs::read(&text, &place.0.join("work")).expect("TOML");
+        for is_debugged in [false, true] {
+            let around = around(&place, true);
+            let plan = Plan::new(starts[0].clone(), around, &known(), is_debugged);
+            if let Ok(plan) = plan {
+                assert!(plan.steps.iter().all(|step| step.shown.len() < 200));
+            }
+        }
+    }
+}
+
 #[test]
 fn a_command_of_the_user_begins_in_its_folder() {
     let place = Place::new("plan-own");

@@ -2,37 +2,30 @@
 //! their environment, and those that it talks to over pipes, which have no
 //! window and end with the editor.
 
-use crate::size;
 use std::ffi::{OsStr, OsString, c_void};
 use std::fs::File;
+use std::io::Result;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bracefly_core::programs::Environment;
-use bracefly_core::terminal::{Launch, Program, Running, Size};
-use windows::Win32::Foundation::{
-    E_INVALIDARG, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0,
-};
-use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-use windows::Win32::System::JobObjects::{
-    CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
-};
-use windows::Win32::System::Pipes::CreatePipe;
-use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE,
-};
-use windows::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
-    EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, InitializeProcThreadAttributeList,
-    LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-    PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-    UpdateProcThreadAttribute, WaitForSingleObject,
-};
-use windows::core::{PCWSTR, PWSTR, Result};
+use bracefly_core::terminal::{Between, Launch, Program, Running, Size};
 
+use crate::size;
+use crate::win32::{
+    CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateJobObjectW, CreatePipe, CreateProcessW,
+    DeleteProcThreadAttributeList, E_INVALIDARG, EXTENDED_STARTUPINFO_PRESENT,
+    ExpandEnvironmentStringsW, GetExitCodeProcess, HANDLE, HANDLE_FLAG_INHERIT, HKEY,
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, InitializeProcThreadAttributeList, JOB_OBJECT_LIMIT,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectExtendedLimitInformation, LPPROC_THREAD_ATTRIBUTE_LIST, PCWSTR,
+    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, PWSTR,
+    REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    SetHandleInformation, SetInformationJobObject, TerminateJobObject, UpdateProcThreadAttribute,
+    WAIT_OBJECT_0, WaitForSingleObject,
+};
 use crate::{console, handle_of, register, wide};
 
 /// Variables of the editor that are for its checks and for no program in it.
@@ -101,29 +94,41 @@ pub(crate) fn code_of(process: &OwnedHandle) -> Option<i32> {
     }
 }
 
+/// A job for a program and all that it starts, with these `limits`.
+///
+/// # Errors
+///
+/// If Windows gives none.
+pub(crate) fn new_job(limits: JOB_OBJECT_LIMIT) -> Result<OwnedHandle> {
+    let mut all = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    all.BasicLimitInformation.LimitFlags = limits;
+    // SAFETY: the job belongs to nobody else, and the limits have the size that goes with
+    // them.
+    unsafe {
+        let job = OwnedHandle::from_raw_handle(CreateJobObjectW(None, PCWSTR::null())?.0);
+        SetInformationJobObject(
+            handle_of(&job),
+            JobObjectExtendedLimitInformation,
+            (&raw const all).cast(),
+            size::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>(),
+        )?;
+        Ok(job)
+    }
+}
+
 /// Starts what `launch` says with pipes, in a job of its own.
 fn with_pipes(launch: &Launch<'_>) -> Result<Running> {
     let (input, to_program) = pipe()?;
     let (from_program, output) = pipe()?;
     let (from_errors, errors) = pipe()?;
     let handles = [&input, &output, &errors].map(handle_of);
-    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    // SAFETY: the handles are open, the job is owned, and the limits have the
-    // size that goes with them.
-    let job = unsafe {
+    let job = new_job(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)?;
+    // SAFETY: the handles are open.
+    unsafe {
         for handle in handles {
             SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT)?;
         }
-        let job = OwnedHandle::from_raw_handle(CreateJobObjectW(None, PCWSTR::null())?.0);
-        SetInformationJobObject(
-            handle_of(&job),
-            JobObjectExtendedLimitInformation,
-            (&raw const limits).cast(),
-            u32::try_from(size_of_val(&limits)).unwrap_or(0),
-        )?;
-        job
-    };
+    }
     let jobs = [handle_of(&job)];
     let mut attributes = Attributes::new(2)?;
     // SAFETY: both lists live until the program has started, and it gets no
@@ -140,7 +145,7 @@ fn with_pipes(launch: &Launch<'_>) -> Result<Running> {
         output: Box::new(File::from(from_program)),
         errors: Some(Box::new(File::from(from_errors))),
         program: Arc::new(Piped { process, job }),
-        has_console: false,
+        between: Between::Nothing,
     })
 }
 
@@ -259,7 +264,7 @@ impl Attributes {
         }
     }
 
-    fn list(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
+    const fn list(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
         LPPROC_THREAD_ATTRIBUTE_LIST(self.0.as_mut_ptr().cast())
     }
 }
@@ -417,9 +422,9 @@ fn expanded(text: &str) -> String {
     // SAFETY: the text ends in a zero; the first call only asks for the size,
     // and the second one gets that much room.
     let expanded = unsafe {
-        let size = ExpandEnvironmentStringsW(PCWSTR(text.as_ptr()), None);
+        let size = ExpandEnvironmentStringsW(PCWSTR(text.as_ptr()), &mut []);
         let mut expanded = vec![0; size as usize];
-        ExpandEnvironmentStringsW(PCWSTR(text.as_ptr()), Some(&mut expanded));
+        ExpandEnvironmentStringsW(PCWSTR(text.as_ptr()), &mut expanded);
         expanded
     };
     let end = expanded.iter().position(|unit| *unit == 0);

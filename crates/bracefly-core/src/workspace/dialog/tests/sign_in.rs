@@ -477,7 +477,7 @@ fn a_server_that_only_the_repository_names_is_told() {
     // Its end shows, which says whose it is, and it is never one without encryption.
     let own = said(&mut driven).join("\n");
     assert!(own.contains(&format!("Server: {host}")), "{own}");
-    let told = "s.login.session.of.evil.example.org is specified in the configuration";
+    let told = "s.login.session.of.evil.example.org is specified by the repository";
     assert!(own.contains(told), "{own}");
     assert!(!own.contains("Allow unencrypted"), "{own}");
     // Not even what runs there is asked before the user does something, and to go to the next
@@ -501,7 +501,7 @@ fn a_server_that_only_the_repository_names_is_told() {
     driven.run(Command::SelectAll);
     driven.typed("git.example.org");
     let own = said(&mut driven).join("\n");
-    assert!(!own.contains("is specified in the configuration"), "{own}");
+    assert!(!own.contains("is specified by the repository"), "{own}");
     driven.key(Key::Tab);
     assert!(played.asked_by_nobody()[0].starts_with("git.example.org"));
 }
@@ -515,6 +515,16 @@ fn a_server_that_git_names_is_told_unless_the_user_knows_it() {
     };
     let address = "https://github.com/mara/tides.git";
     trial.act(&["remote", "add", "origin", address]);
+    driven.send(&Event::RepositoryChanged);
+    settle(&mut driven);
+    // The trial has that one over SSH, where only the server itself can say such a thing.
+    let said_there = "could not read Username for 'https://github.com/a/b': no";
+    let known = driven.workspace.known_repository().expect("a repository");
+    let act = Then::Act(Box::new((known, Plan::of(Act::Fetch))));
+    assert!(!driven.workspace.offers_sign_in(said_there, act));
+    let clone = Then::Clone("git@github.com:a/b.git".into(), trial.place.join("x"));
+    assert!(!driven.workspace.offers_sign_in(said_there, clone));
+    trial.act(&["remote", "add", "web", "https://git.example.org/a/b.git"]);
     driven.send(&Event::RepositoryChanged);
     settle(&mut driven);
     let own = Server::read("GitLab git.example.org mara").expect("a server");
@@ -540,7 +550,7 @@ fn a_server_that_git_names_is_told_unless_the_user_knows_it() {
         let text = format!("could not read Username for '{address}': terminal prompts disabled");
         assert!(driven.workspace.offers_sign_in(&text, then.clone()));
         let own = said(&mut driven).join("\n");
-        let note = "is specified in the configuration of the repository.";
+        let note = "is specified by the repository or its server.";
         assert_eq!(own.contains(note), is_told, "{address}: {own}");
         assert!(own.contains("Git could not sign in."), "{own}");
         // One without encryption is there only if the user once typed it so, and is to be
@@ -573,7 +583,7 @@ fn a_server_keeps_its_address_for_a_new_token() {
     assert!(own.contains(&server.to_owned()), "{own:?}");
     let own = own.join("\n");
     assert!(own.contains("[ ] Allow unencrypted connection"), "{own}");
-    assert!(!own.contains("in the configuration"), "{own}");
+    assert!(!own.contains("by the repository"), "{own}");
 }
 
 /// What the store has for another account goes only once the user knows of it.
@@ -661,6 +671,7 @@ fn what_follows_an_act_comes_after_the_sign_in() {
     on_server(&trial, "mara/tides");
     let address = "https://github.com/mara/tides.git";
     trial.act(&["remote", "add", "origin", address]);
+    trial.act(&["remote", "add", "web", "https://git.example.org/a/b.git"]);
     trial.act(&["switch", "--create", "week"]);
     driven.send(&Event::RepositoryChanged);
     settle(&mut driven);

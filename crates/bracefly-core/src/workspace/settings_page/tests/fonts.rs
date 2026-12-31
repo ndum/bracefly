@@ -136,7 +136,7 @@ fn the_list_of_the_schemes_shows_their_colours() {
         ]
     );
     let palette = whole_window().palette();
-    let mut names = vec!["".to_owned()];
+    let mut names = vec![String::new()];
     names.extend(schemes::SCHEMES.iter().map(|(name, _)| (*name).to_owned()));
     assert_eq!(rows.len(), names.len() + 1);
     let quads = driven.drawn().overlay.quads;

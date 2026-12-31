@@ -15,6 +15,7 @@ mod server;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -91,6 +92,12 @@ impl Versions {
         self.rests = None;
     }
 
+    /// The files of the folder are not as they were, and the state of the repository is
+    /// looked at again.
+    pub(super) const fn note_change(&mut self) {
+        self.is_stale = true;
+    }
+
     /// Whether nothing changed since the last look, and none goes on.
     #[cfg(test)]
     pub(super) const fn is_settled(&self) -> bool {
@@ -123,7 +130,7 @@ impl Versions {
         };
         self.look = Some(found.map(Rc::new));
         if has_changed {
-            self.kinds = self.look().map(|look| kinds_of(look)).unwrap_or_default();
+            self.kinds = self.look().map_or_default(|look| kinds_of(look));
         }
         has_changed
     }
@@ -244,10 +251,11 @@ pub(super) fn told(failure: &Failure, language: Language) -> String {
              unterstützten Aufbau.",
         ),
         Failure::Distrusted(..) => (
-            "The configuration of this repository can make Git run programs. The repository is \
-             only read once this is allowed.",
-            "Die Konfiguration dieses Repositorys kann Git veranlassen, Programme auszuführen. \
-             Das Repository wird erst nach Zustimmung gelesen.",
+            "The configuration of this repository can make Git run programs or contact other \
+             servers. The repository is only read once this is allowed.",
+            "Die Konfiguration dieses Repositorys kann Git veranlassen, Programme auszuführen \
+             oder andere Server zu kontaktieren. Das Repository wird erst nach Zustimmung \
+             gelesen.",
         ),
         Failure::NotStarted(error) => {
             let failed = language.pick(
@@ -259,6 +267,14 @@ pub(super) fn told(failure: &Failure, language: Language) -> String {
         Failure::Late => (
             "Git did not respond in time.",
             "Zeitüberschreitung bei Git.",
+        ),
+        Failure::TooMuch => (
+            "The output of Git is too large to be read.",
+            "Die Ausgabe von Git ist zu groß, um gelesen zu werden.",
+        ),
+        Failure::Changing => (
+            "The settings of the repository changed while Git was reading them.",
+            "Die Einstellungen des Repositorys haben sich geändert, während Git sie gelesen hat.",
         ),
         Failure::Stopped => ("Cancelled.", "Abgebrochen."),
         Failure::Said(_, text) if let Some(version) = version_for(text) => {
@@ -351,7 +367,11 @@ impl Workspace {
     /// window changed.
     fn begin_look(&mut self, platform: &mut dyn Platform) -> bool {
         let mut places = self.versions.places.iter().filter(|_| self.uses_git());
-        let Some(repository) = places.find_map(|place| Repository::around(place)) else {
+        let around = |place: &PathBuf| {
+            // A folder can have become a link to another computer.
+            { !self.leads_away(place) }.then(|| Repository::around(place))?
+        };
+        let Some(repository) = places.find_map(around) else {
             self.versions.kinds.clear();
             return self.versions.look.take().is_some();
         };
@@ -360,7 +380,7 @@ impl Workspace {
         let git = self.git(platform);
         self.versions.looking = Some(Slot::of(Event::Repository, platform, move || {
             let begun = Instant::now();
-            let found = look::look(repository, before, &agreed, git);
+            let found = look::look(&repository, before, &agreed, git);
             (found, begun.elapsed())
         }));
         false
@@ -397,7 +417,7 @@ impl Workspace {
     /// What finds the user's `git`, for a thread.
     pub(super) fn git(
         &self,
-        platform: &mut dyn Platform,
+        platform: &dyn Platform,
     ) -> impl FnOnce() -> Result<Git, Failure> + Send + 'static {
         let environment = self.environment(platform);
         let starter = platform.starter();
@@ -423,10 +443,8 @@ impl Workspace {
         if repository.common != repository.folder {
             folders.push(&repository.common);
         }
-        let watch = |folder: &PathBuf| Watch {
-            folder: folder.clone(),
-            scope: Scope::Repository,
-        };
+        let watch =
+            |folder: &PathBuf| Watch::new(folder.clone(), Scope::Repository).by(&self.followed);
         folders.into_iter().map(watch).collect()
     }
 
@@ -452,7 +470,7 @@ impl Workspace {
         if let Some((ahead, behind)) = status.upstream.as_ref().and_then(|own| own.apart) {
             for (sign, count) in [('\u{2191}', ahead), ('\u{2193}', behind)] {
                 if count > 0 {
-                    text.push_str(&format!(" {sign}{count}"));
+                    let _ = write!(text, " {sign}{count}");
                 }
             }
         }

@@ -1,5 +1,5 @@
 use super::pattern::Pattern;
-use super::{Config, Conventions, Properties};
+use super::{Config, Conventions, Properties, STEPS};
 use crate::encoding::Encoding;
 use crate::file::LineEnding;
 use crate::testing::{Place, Random};
@@ -177,19 +177,25 @@ const OWN: &[(&str, &[&str], &[&str])] = &[
     ),
 ];
 
+/// Whether `pattern` is for the file at `path`.
+fn matches(pattern: &Pattern, path: &str) -> bool {
+    let path: Vec<char> = path.chars().collect();
+    pattern.matches(&path, &mut { STEPS })
+}
+
 #[test]
 fn sections_match_as_in_the_core_tests() {
     for (name, files, others) in PATTERNS.iter().chain(OWN) {
         let pattern = Pattern::new(name).expect("a pattern");
         for file in *files {
             assert!(
-                pattern.matches(&format!("/{file}")),
+                matches(&pattern, &format!("/{file}")),
                 "{name:?} is for {file:?}"
             );
         }
         for file in *others {
             assert!(
-                !pattern.matches(&format!("/{file}")),
+                !matches(&pattern, &format!("/{file}")),
                 "{name:?} is not for {file:?}"
             );
         }
@@ -220,11 +226,40 @@ fn a_hostile_name_takes_no_time_and_no_stack() {
             pattern = Pattern::new(&name).expect("a pattern");
         }
         for _ in 0..10 {
-            pattern.matches(&path);
+            matches(&pattern, &path);
         }
         // A machine with other work takes longer, but nothing like what grows with every sign.
         let taken = begun.elapsed();
         assert!(taken.as_secs() < 20, "{taken:?} for {:?}", &name[..9]);
+    }
+    // As many short ones as the largest file has, for a name of digits. What comes behind the
+    // steps that all of them have together says nothing, and what comes before counts.
+    let many = "[*{1..9223372036854775807}]\ntab_width=8\n".repeat(6_000);
+    let text = format!("[*]\nindent_size = 3\n{many}[*]\nindent_size = 5\n");
+    assert!(text.len() < 256 << 10);
+    let config = Config::parse(text.as_bytes());
+    let begun = std::time::Instant::now();
+    let size = |digits: usize| {
+        let mut properties = Properties::default();
+        let path = format!("/{}", "7".repeat(digits));
+        config.apply(&path, &mut properties, &mut { STEPS });
+        properties.spaces()
+    };
+    assert_eq!((size(20), size(4_000)), (Some(5), Some(3)));
+    let taken = begun.elapsed();
+    assert!(taken.as_secs() < 10, "{taken:?}");
+    // Neither do alternatives that say nothing, nor a long list of single characters.
+    let signs: String = ('a'..='z').cycle().take(900).collect();
+    let empty = format!("{{{}}}", ",".repeat(1_000));
+    for many in ["{,,,,,,,,,,}".repeat(80), empty, format!("*[{signs}]")] {
+        let many = format!("[{many}]\ntab_width=8\n").repeat(250);
+        assert!(many.len() < 256 << 10);
+        let begun = std::time::Instant::now();
+        let mut steps = STEPS;
+        let path = format!("/{}", "7".repeat(4_000));
+        Config::parse(many.as_bytes()).apply(&path, &mut Properties::default(), &mut steps);
+        let taken = begun.elapsed();
+        assert!(steps == 0 && taken.as_secs() < 10, "{steps} {taken:?}");
     }
     assert!(Pattern::new(&"a".repeat(1025)).is_none());
     assert!(Pattern::new(&format!("{}{}", "{a,".repeat(65), "}".repeat(65))).is_none());
@@ -233,7 +268,7 @@ fn a_hostile_name_takes_no_time_and_no_stack() {
 /// What the file with `text` says of the file at `path`.
 fn properties(text: &str, path: &str) -> Properties {
     let mut properties = Properties::default();
-    Config::parse(text.as_bytes()).apply(&format!("/{path}"), &mut properties);
+    Config::parse(text.as_bytes()).apply(&format!("/{path}"), &mut properties, &mut { STEPS });
     properties
 }
 
@@ -277,7 +312,7 @@ fn a_file_is_read_as_in_the_core_tests() {
     ]
     .concat();
     let mut properties = Properties::default();
-    Config::parse(&bytes).apply("/a.c", &mut properties);
+    Config::parse(&bytes).apply("/a.c", &mut properties, &mut { STEPS });
     assert!(properties.trims());
 }
 
@@ -491,8 +526,19 @@ fn random_names_match_as_if_every_way_were_tried() {
             &path.chars().collect::<Vec<_>>(),
         );
         let pattern = Pattern::new(&name).expect("a pattern");
-        assert_eq!(pattern.matches(&path), expected, "{name:?} for {path:?}");
+        assert_eq!(matches(&pattern, &path), expected, "{name:?} for {path:?}");
         matched += u32::from(expected);
     }
     assert!(matched > 1000, "{matched} matched");
+}
+
+/// Any folder can have one.
+#[test]
+fn a_damaged_file_is_applied_soon() {
+    let sample = "root = true\n\n[*]\nindent_style = space\nindent_size = 2\n\n[*.{rs,md}]\ntab_width = 4\n\
+                  \n[lib/**.js]\ncharset = utf-8\n[{a,b{1..9}}[!c-z]?]\nindent_size = tab\n";
+    crate::testing::outlives(&[sample], 0xEC, |text| {
+        let mut properties = Properties::default();
+        Config::parse(text).apply("/lib/deep/a1x.js", &mut properties, &mut { STEPS });
+    });
 }

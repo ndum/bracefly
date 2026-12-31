@@ -2,12 +2,10 @@
 
 use super::{BUSY, EditorView};
 use crate::access::{self};
+use crate::apple::{DispatchQueue, MainThreadMarker, NSApplication, NSWindowOcclusionState, Own};
 use crate::owed::{Owed, Window};
 use crate::render::{Capture, Drawn};
 use bracefly_core::frame::Viewport;
-use dispatch2::{DispatchQueue, DispatchTime};
-use objc2::{DefinedClass, MainThreadMarker};
-use objc2_app_kit::{NSApplication, NSWindowOcclusionState};
 use std::time::Duration;
 
 use super::{ViewState, view_with};
@@ -166,12 +164,10 @@ impl EditorView {
     /// Asks for the frame that is owed once more, after a pause.
     fn draw_later(&self) {
         let id = self.ivars().id.get();
-        if let Ok(when) = DispatchTime::try_from(Duration::from_millis(200)) {
-            let _ = DispatchQueue::main().after(when, move || {
-                if let Some(view) = view_with(id) {
-                    view.draw_again();
-                }
-            });
-        }
+        DispatchQueue::main().exec_after(Duration::from_millis(200), move || {
+            if let Some(view) = view_with(id) {
+                view.draw_again();
+            }
+        });
     }
 }

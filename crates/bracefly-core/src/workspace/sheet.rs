@@ -224,7 +224,7 @@ impl<'a, T: Copy + PartialEq> Sheet<'a, T> {
     }
 
     /// How thick a thin line is.
-    pub(super) fn thin(&self) -> f32 {
+    pub(super) const fn thin(&self) -> f32 {
         self.viewport.scale.round().max(1.0)
     }
 

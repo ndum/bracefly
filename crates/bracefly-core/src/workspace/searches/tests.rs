@@ -20,8 +20,7 @@ impl Driven {
             &self.workspace.editor.borrow().searches,
             self.workspace.search_folder(),
         )
-        .map(|searches| searches.texts(kind).to_vec())
-        .unwrap_or_default()
+        .map_or_default(|searches| searches.texts(kind).to_vec())
     }
 
     /// The rows of the open list and the one chosen; `None` while it is

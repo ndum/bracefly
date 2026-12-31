@@ -69,9 +69,7 @@ impl Workspace {
             points,
             hovered,
             here,
-            values: here
-                .map(|here| self.values_at(side, here))
-                .unwrap_or_default(),
+            values: here.map_or_default(|here| self.values_at(side, here)),
         })
     }
 

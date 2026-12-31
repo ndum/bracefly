@@ -1457,7 +1457,7 @@ fn what_is_wrong_with_the_settings_stands_at_the_left() {
 }
 
 /// The windows that a session with those of `driven` opens again.
-fn again(place: &Place, driven: &mut Driven) -> Driven {
+fn again(place: &Place, driven: &Driven) -> Driven {
     let session = place.join("own/session.toml");
     let record = driven.workspace.record(&driven.platform);
     let mut editor = driven.workspace.editor.borrow_mut();
@@ -1485,7 +1485,7 @@ fn the_session_keeps_both_sides() {
     driven.go_to("a.txt");
     driven.drag((628.0, 400.0), (680.0, 400.0));
     assert_eq!(rows(&driven), "<a.txt> b.txt | b.txt [c.txt] d.txt");
-    let mut back = again(&place, &mut driven);
+    let mut back = again(&place, &driven);
     assert_eq!(rows(&back), "<a.txt> b.txt | b.txt [c.txt] d.txt");
     assert_eq!(back.workspace.sizes, driven.workspace.sizes);
     let island = back.workspace.island(Side::Right, &window());
@@ -1495,15 +1495,15 @@ fn the_session_keeps_both_sides() {
     assert_eq!(stands(&back, Side::Right), there);
     // With the keys on the right side.
     assert_eq!(rows(&back), "[a.txt] b.txt | <b.txt> c.txt d.txt");
-    let mut back = again(&place, &mut back);
+    let back = again(&place, &back);
     assert_eq!(rows(&back), "[a.txt] b.txt | <b.txt> c.txt d.txt");
     // A file that is gone leaves the rest as it was, and a side without any
     // file is none.
     std::fs::remove_file(place.join("b.txt")).expect("the file goes");
-    let mut fewer = again(&place, &mut back);
+    let fewer = again(&place, &back);
     assert_eq!(rows(&fewer), "[a.txt] | c.txt <d.txt>");
     std::fs::remove_file(place.join("a.txt")).expect("the file goes");
-    let fewer = again(&place, &mut fewer);
+    let fewer = again(&place, &fewer);
     assert_eq!(rows(&fewer), "c.txt <d.txt>");
 }
 
@@ -1675,7 +1675,7 @@ fn two_sides_hold_whatever_one_does_in_a_window_of_any_size() {
                     let name = random.pick(&["a.txt", "b.txt", "c.txt", "d.txt"]);
                     driven
                         .workspace
-                        .open_path(place.join(name), &mut driven.platform);
+                        .open_path(&place.join(name), &mut driven.platform);
                     Event::Tick
                 }
                 5 => Event::Text("x".into()),

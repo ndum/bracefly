@@ -28,6 +28,7 @@ impl Evenness {
     fn of(text: &str, is_ascii: bool) -> Self {
         // Without a way out in the middle, so that the compiler can look at
         // many bytes at once.
+        #[expect(clippy::needless_bitwise_bool, reason = "neither side is worth a jump")]
         let is_control = |byte: u8| (byte < b' ') | (byte == 0x7F);
         let bytes = text.bytes();
         if bytes.fold(false, |any, byte| any | is_control(byte)) {
@@ -89,6 +90,7 @@ impl TextSummary {
         // Every byte that does not continue a UTF-8 sequence starts a
         // character, and the lead byte of a four-byte sequence one outside
         // the Basic Multilingual Plane, which takes two UTF-16 code units.
+        #[expect(clippy::needless_bitwise_bool, reason = "neither side is worth a jump")]
         let count = |byte: u8, before: u8| {
             let is_feed = byte == b'\n';
             [

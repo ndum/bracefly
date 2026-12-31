@@ -464,7 +464,7 @@ impl TextView {
 /// `starts` says whether it starts a cluster: one that only joins others has
 /// something to do in a cluster that another one started. A space and a tab show in
 /// the colour `blank`, if there is one.
-fn glyph_of(
+const fn glyph_of(
     character: char,
     starts: bool,
     blank: Option<Color>,
@@ -535,6 +535,36 @@ mod tests {
             TextView::new(crate::rope::Rope::from("\n".repeat(lines - 1).as_str())).gutter_cells()
         };
         assert_eq!([1, 99, 100, 1_000].map(cells), [4, 4, 5, 6]);
+    }
+
+    /// Any number of characters can join the one before them, and some show nothing. Whatever
+    /// a line has, only so much of it is drawn as there are cells in the window.
+    #[test]
+    fn a_line_of_anything_has_no_more_glyphs_than_fit() {
+        let window = viewport(48);
+        for unit in [
+            "a",
+            "\u{301}",
+            "\u{200D}",
+            "\u{600}",
+            "\r",
+            "\u{0}",
+            "\u{1F469}\u{200D}",
+            "\u{1100}",
+        ] {
+            let mut view = unwrapped(&format!("a{}", unit.repeat(50_000)));
+            for right in [0.0, 1_000_000.0] {
+                scroll(&mut view, 0.0, right, &window);
+                let frame = view.frame(&window);
+                let glyphs = frame.layers.iter().map(|layer| layer.glyphs.len());
+                let glyphs = glyphs.sum::<usize>() + frame.glyphs.len();
+                // Fifty cells, each with a cluster of 32 characters at the most.
+                assert!(glyphs < 60 * 32, "{unit:?} {right}: {glyphs}");
+                let grid = view.grid(&window);
+                let shown = grid.rows.iter().map(|shown| shown.piece.bytes.len());
+                assert!(shown.sum::<usize>() < 60 * 32 * 4, "{unit:?} {right}");
+            }
+        }
     }
 
     #[test]

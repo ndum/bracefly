@@ -129,7 +129,7 @@ impl Languages {
 /// What a cell of the table says of `need`: the name of the program, with its version
 /// where it is known, and whether it is there, which the mark before it shows.
 fn in_short(need: &Need, language: Language) -> (String, bool) {
-    let name = need.names.first().map(String::as_str).unwrap_or_default();
+    let name = need.names.first().map_or_default(String::as_str);
     match (&need.state, &need.version) {
         (State::There(..), Some(version)) => (format!("{name} {version}"), true),
         (State::There(..), None) => (name.to_owned(), true),
@@ -694,7 +694,7 @@ impl Writer<'_> {
 
 impl Page {
     /// Whether it shows what the languages or the work with Git need.
-    fn shows_needs(&self) -> bool {
+    const fn shows_needs(&self) -> bool {
         let is_about_programs = matches!(self.section, Section::Languages | Section::Git);
         is_about_programs && self.find.is_empty()
     }
@@ -781,7 +781,7 @@ impl Workspace {
     /// The folder that the programs are looked for in: that of the window, or one in
     /// which there is no project.
     pub(super) fn folder_of_needs(&self) -> PathBuf {
-        self.usual_folder().unwrap_or_else(std::env::temp_dir)
+        self.near_folder().unwrap_or_else(std::env::temp_dir)
     }
 
     /// Looks for what the languages need on a thread.
@@ -867,7 +867,7 @@ impl Workspace {
 
     /// Takes away the program that the settings name for the one at `place` of the
     /// open row; returns whether there was one.
-    pub(super) fn forget_program(&mut self, place: usize, platform: &mut dyn Platform) -> bool {
+    pub(super) fn forget_program(&self, place: usize, platform: &mut dyn Platform) -> bool {
         let need = self.page().and_then(|page| page.shown_needs().get(place));
         let name = need.and_then(|need| need.key.clone());
         let Some(name) = name.filter(|name| self.settings().has_program(name)) else {

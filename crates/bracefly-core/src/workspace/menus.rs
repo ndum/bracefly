@@ -164,11 +164,7 @@ impl Workspace {
     /// The menu of what has the keys, below the chosen row of the tree or
     /// below the cursor of the text, which come into sight for it. Without a
     /// text it is that of the window, in the corner of the page.
-    fn menu_of_the_keys(
-        &mut self,
-        viewport: &Viewport,
-        platform: &mut dyn Platform,
-    ) -> Option<Menu> {
+    fn menu_of_the_keys(&mut self, viewport: &Viewport, platform: &dyn Platform) -> Option<Menu> {
         let font = viewport.interface;
         match self.keys {
             Keys::Tree => {

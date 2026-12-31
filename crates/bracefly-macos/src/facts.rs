@@ -1,6 +1,7 @@
 //! What macOS says of the computer and of this program at the moment, for the
 //! section About of the settings.
 
+use crate::apple::{NSArray, NSString, NSURL, NSWindow, NSWorkspace};
 use std::ffi::{c_int, c_void};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -8,8 +9,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bracefly_core::system_error::SystemError;
 use bracefly_core::ui::Facts;
-use objc2_app_kit::{NSWindow, NSWorkspace};
-use objc2_foundation::{NSArray, NSString, NSURL};
 
 use crate::window::quiet;
 
@@ -160,8 +159,7 @@ fn screen(window: &NSWindow) -> Option<(u32, u32)> {
 
 /// All of it for the program in `window`.
 pub(crate) fn of(window: Option<&NSWindow>) -> Facts {
-    let card = CARD.lock().unwrap_or_else(PoisonError::into_inner);
-    let card = card.clone();
+    let card = CARD.lock().unwrap_or_else(PoisonError::into_inner).clone();
     Facts {
         graphics: format!("Metal, {card}"),
         screen: window.and_then(screen),
@@ -221,9 +219,9 @@ fn open(place: &NSURL) -> Result<(), SystemError> {
 
 #[cfg(test)]
 mod tests {
-    use objc2_metal::{MTLBuffer, MTLCreateSystemDefaultDevice, MTLDevice, MTLResourceOptions};
 
     use super::{VmInfo, memory};
+    use crate::apple::{MTLCreateSystemDefaultDevice, MTLResourceOptions};
 
     /// The kernel tells the parts one after the other, so a wrong place in the structure
     /// would show here.

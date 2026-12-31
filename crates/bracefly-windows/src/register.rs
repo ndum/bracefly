@@ -7,7 +7,7 @@
 //! - `Software\Classes\Applications\bracefly.exe` with `FriendlyAppName`,
 //!   `SupportedTypes` and the verb `shell\open\command`, which lists the
 //!   editor in Open with;
-//! - the ProgID `Software\Classes\Bracefly.text` with the same verb, named
+//! - the `ProgID` `Software\Classes\Bracefly.text` with the same verb, named
 //!   under `<.ext>\OpenWithProgids` of each type;
 //! - the program's folder at the end of `Environment\Path`.
 //!
@@ -20,28 +20,20 @@ use std::path::{Path, PathBuf};
 
 use bracefly_core::lang;
 use bracefly_core::system_error::SystemError;
-use windows::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, LPARAM, WIN32_ERROR, WPARAM,
-};
-use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE,
-    REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW,
-    RegDeleteKeyW, RegDeleteTreeW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryInfoKeyW,
-    RegQueryValueExW, RegSetValueExW,
-};
-use windows::Win32::UI::Shell::{
-    FOLDERID_Downloads, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE,
-};
-use windows::core::{PCWSTR, PWSTR};
 
 use crate::wide;
+use crate::win32::{
+    ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, FOLDERID_Downloads, HKEY, HKEY_CURRENT_USER,
+    HWND_BROADCAST, KEY_READ, KEY_WRITE, LPARAM, PCWSTR, PWSTR, REG_EXPAND_SZ,
+    REG_OPTION_NON_VOLATILE, REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW,
+    RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW,
+    RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
+    SHChangeNotify, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WIN32_ERROR, WM_SETTINGCHANGE, WPARAM,
+};
 
 /// The key of the program among the user's applications.
 pub(crate) const APPLICATION: &str = r"Applications\bracefly.exe";
-/// The ProgID that Open with names for each file type.
+/// The `ProgID` that Open with names for each file type.
 const PROG_ID: &str = "Bracefly.text";
 
 /// An open registry key, closed when dropped.
@@ -101,7 +93,7 @@ fn set(key: HKEY, name: &str, kind: REG_VALUE_TYPE, value: &str) -> Result<(), S
     let name = wide(name);
     let data: Vec<u8> = wide(value).into_iter().flat_map(u16::to_le_bytes).collect();
     // SAFETY: the name ends in a zero; the data is a string with its zero.
-    check(unsafe { RegSetValueExW(key, PCWSTR(name.as_ptr()), None, kind, Some(&data)) })
+    check(unsafe { RegSetValueExW(key, PCWSTR(name.as_ptr()), None, kind, &data) })
 }
 
 /// The names of the keys right below the key `path` of `root`; none without it.
@@ -469,13 +461,12 @@ mod tests {
         Key, PROG_ID, check, create, lies_in, open, read, register_in, set, unregister_in, wide,
         with_folder, without_folder,
     };
+    use crate::win32::{
+        ERROR_ACCESS_DENIED, ERROR_SUCCESS, HKEY, KEY_ALL_ACCESS, KEY_READ, PCWSTR, REG_EXPAND_SZ,
+        REG_SZ, RegLoadAppKeyW,
+    };
     use bracefly_core::system_error::SystemError;
     use std::path::Path;
-    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SUCCESS};
-    use windows::Win32::System::Registry::{
-        HKEY, KEY_ALL_ACCESS, KEY_READ, REG_EXPAND_SZ, REG_SZ, RegLoadAppKeyW,
-    };
-    use windows::core::PCWSTR;
 
     #[test]
     fn the_registry_says_why_it_refuses() {

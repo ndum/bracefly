@@ -23,6 +23,15 @@ pub(super) fn ahead(bytes: &[u8], at: usize) -> usize {
     bytes.len().min(at.saturating_add(LOOKAHEAD))
 }
 
+/// Where the first `sign`, one of ASCII, stands in the `window` of `bytes`. A search without
+/// one goes to the end of the line, and a line can have as many places to begin one as it
+/// has characters.
+pub(super) fn first(bytes: &[u8], window: std::ops::Range<usize>, sign: u8) -> Option<usize> {
+    let start = window.start;
+    let found = bytes.get(window)?.iter().position(|byte| *byte == sign)?;
+    Some(start + found)
+}
+
 /// Whether `byte` may start a name: an ASCII letter, `_`, or a byte of a
 /// character outside ASCII, which the lexers take for a letter.
 pub(super) const fn is_name_start(byte: u8) -> bool {
@@ -45,6 +54,12 @@ pub(super) fn run_end(bytes: &[u8], at: usize, test: impl Fn(u8) -> bool) -> usi
 /// The first byte from `at` on that is neither a space nor a tab.
 pub(super) fn skip_blanks(bytes: &[u8], at: usize) -> usize {
     run_end(bytes, at, |byte| byte == b' ' || byte == b'\t')
+}
+
+/// `text` up to the blanks at its end. Unicode knows more of them, which names of these
+/// languages can hold, so that whoever took those as well could go over them for each name.
+pub(super) fn before_blanks(text: &str) -> &str {
+    text.trim_end_matches([' ', '\t'])
 }
 
 /// The end of the name that starts at `at`.
@@ -127,7 +142,7 @@ pub(super) fn escape_len(text: &str, at: usize) -> usize {
         None => 1,
         Some(b'x') => 2 + hex_digits(at + 2, 2),
         Some(b'u') if bytes.get(at + 2) == Some(&b'{') => {
-            text[at + 3..].find('}').map_or(3, |close| 3 + close + 1)
+            first(bytes, at + 3..ahead(bytes, at + 3), b'}').map_or(3, |close| close + 1 - at)
         }
         Some(b'u') => 2 + hex_digits(at + 2, 4),
         Some(b'U') => 2 + hex_digits(at + 2, 8),

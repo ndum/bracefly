@@ -1,5 +1,60 @@
 # Neuerungen
 
+## 0.11.0 (Vorschau)
+
+### Bearbeiten
+
+Die Pfeiltasten nach oben und unten gehen jetzt vom Rand einer Auswahl aus. Verschobene Zeilen
+bleiben ausgewählt, und Enter zwischen JSX-Tags rückt immer ein. Text mit gemischten
+Zeilenenden bringt den Editor nicht mehr zum Absturz.
+
+### Speichern und lokaler Verlauf
+
+Ändert ein anderes Programm eine Datei, während sie gespeichert wird, fragt Bracefly jetzt
+nach, statt die Änderung zu überschreiben. Bricht das Speichern auf einem Netzlaufwerk ab,
+wird der bisherige Inhalt wiederhergestellt. Eine beschädigte Sicherung von ungespeichertem
+Text verhindert den Start nicht mehr.
+
+### Terminal
+
+Der Cursor bleibt in seiner Zeile, wenn sich die Fenstergröße ändert. Die Ausgabe eines
+beendeten Programms lässt sich immer auswählen.
+
+### Ausführen und Debuggen
+
+Halten mehrere Prozesse an Haltepunkten an, zeigt Bracefly sie nacheinander. Endet der
+Debugger unerwartet oder lehnt er einen Schritt ab, nennt eine Meldung den Grund. Wird ein
+Programm beendet, endet unter Windows auch, was es im Hintergrund gestartet hat.
+
+### Git
+
+Der ausgewählte Branch bleibt ausgewählt, während die Liste aktualisiert wird. Wird ein Fetch,
+Pull oder Push gestoppt, stört das einen Commit nicht mehr, der gleichzeitig in einem Terminal
+geschrieben wird.
+
+### Barrierefreiheit und Eingabemethoden
+
+Unter Windows stürzt Bracefly nicht mehr ab, wenn sich ein Screenreader verbindet, während ein
+Dialog geöffnet ist.
+
+### Sicherheit
+
+Ordner aus unbekannten Quellen lassen sich sicherer öffnen. Ein Repository kann Git nicht mehr
+dazu bringen, vor der Zustimmung ein Programm auszuführen oder einen anderen Computer zu
+kontaktieren. Verknüpfungen zu anderen Computern folgt Bracefly nur noch nach einer Rückfrage,
+wo auch immer sie liegen. Mehrere Arten von Dateien, die den Editor zum Absturz brachten oder
+einfroren, öffnen sich jetzt normal. Läuft Bracefly mit Administratorrechten, warten Updates
+bis zum nächsten normalen Start.
+
+### Installation und Updates
+
+Bracefly unterstützt jetzt Windows 10 in der Version 22H2 (x64). Code erscheint dort in
+Consolas, weil Cascadia Code erst zu Windows 11 gehört. Unter Windows 11 vor Version 24H2
+blitzt beim Start kein schwarzes Fenster mehr auf.
+
+Bracefly verwendet keine Pakete anderer Projekte mehr. Die Funktionen von Windows und macOS,
+die es braucht, deklariert es jetzt selbst.
+
 ## 0.9.0 (Vorschau)
 
 Die erste Version von Bracefly, für Windows 11 (x64) und macOS 27 (Apple Silicon).

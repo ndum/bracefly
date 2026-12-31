@@ -275,32 +275,32 @@ impl Workspace {
         if let Some(more) = programs.len().checked_sub(LINES).filter(|more| *more > 0) {
             // Nobody hides the one that counts behind the others.
             let english = format!(
-                "\n\n{more} more are not shown here. The complete list is in the file \
-                 .git/config of the repository."
+                "\n\n{more} more are not shown here. They come from the folder .git or are \
+                 links in the repository."
             );
             let german = format!(
-                "\n\n{more} weitere sind hier nicht aufgeführt. Die vollständige Liste steht \
-                 in der Datei .git/config des Repositorys."
+                "\n\n{more} weitere sind hier nicht aufgeführt. Sie stammen aus dem Ordner \
+                 .git oder sind Verknüpfungen im Repository."
             );
             list.push_str(&self.language.pick(&english, &german));
         }
         let folder = brief(&root.to_string_lossy(), SIGNS);
         let english = format!(
-            "Allow the programs in the configuration of this repository?\n\
+            "Allow these settings of the repository?\n\
              \n\
              {folder}\n\
              \n\
-             The configuration can make Git run these programs:\n\
+             They can make Git run programs or contact other servers:\n\
              {list}\n\
              \n\
              Only allow this if you trust the source of the repository."
         );
         let german = format!(
-            "Programme aus der Konfiguration dieses Repositorys zulassen?\n\
+            "Diese Einstellungen des Repositorys zulassen?\n\
              \n\
              {folder}\n\
              \n\
-             Die Konfiguration kann Git veranlassen, diese Programme auszuführen:\n\
+             Git kann dadurch Programme ausführen oder andere Server kontaktieren:\n\
              {list}\n\
              \n\
              Nur zulassen, wenn die Herkunft des Repositorys vertrauenswürdig ist."
@@ -378,10 +378,9 @@ impl Workspace {
         };
         let task = Arc::new(Task::default());
         let (act, own) = (plan.act.clone(), Arc::clone(&task));
-        let git = known.git.unasked(known.own.ssh.as_deref());
         let (place, agreed) = (known.clone(), self.editor.borrow().approved.clone());
         let done = Slot::of(Event::Repository, platform, move || {
-            act.run(&git, &place, &agreed, &own)
+            act.run(&place.git, &place, &agreed, &own)
         });
         self.acting.going = Some(Going {
             plan,

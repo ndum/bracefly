@@ -1,7 +1,7 @@
 //! Writes the Unicode tables of the core from the files of the Unicode
 //! Character Database: the grapheme cluster break property,
-//! Extended_Pictographic, Indic_Conjunct_Break and the wide characters of East
-//! Asian Width, and the test cases of the grapheme cluster boundaries.
+//! `Extended_Pictographic`, `Indic_Conjunct_Break` and the wide characters of
+//! East Asian Width, and the test cases of the grapheme cluster boundaries.
 //!
 //! The five files of Unicode 18.0.0 are downloaded once into a folder of
 //! their own (by default `target/ucd/18.0.0`, outside the repository):
@@ -73,6 +73,23 @@ fn table(name: &str, kind: &str, rows: &[String], doc: &str) -> String {
     text
 }
 
+/// The values of the property that this knows.
+const KNOWN: [&str; 13] = [
+    "CR",
+    "LF",
+    "Control",
+    "Extend",
+    "ZWJ",
+    "Regional_Indicator",
+    "Prepend",
+    "SpacingMark",
+    "L",
+    "V",
+    "T",
+    "LV",
+    "LVT",
+];
+
 fn generate(folder: &Path) -> Result<(String, String), String> {
     let read = |name: &str| {
         fs::read_to_string(folder.join(name))
@@ -84,21 +101,6 @@ fn generate(folder: &Path) -> Result<(String, String), String> {
     let widths = read("EastAsianWidth.txt")?;
     let tests = read("GraphemeBreakTest.txt")?;
 
-    const KNOWN: [&str; 13] = [
-        "CR",
-        "LF",
-        "Control",
-        "Extend",
-        "ZWJ",
-        "Regional_Indicator",
-        "Prepend",
-        "SpacingMark",
-        "L",
-        "V",
-        "T",
-        "LV",
-        "LVT",
-    ];
     if let Some((_, _, fields)) = records(&breaks)
         .find(|(_, _, fields)| !fields.first().is_some_and(|value| KNOWN.contains(value)))
     {

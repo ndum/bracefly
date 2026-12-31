@@ -137,10 +137,7 @@ impl<'a> Line<'a, '_> {
         while at < bytes.len() {
             match bytes[at] {
                 b'#' => return None,
-                b'$' => {
-                    at = self.reference_end(at).unwrap_or(at + 1);
-                    continue;
-                }
+                b'$' => at = self.reference_end(at).unwrap_or(at + 1),
                 b'=' => return Some((at, true)),
                 b'?' | b'+' | b'!' if bytes.get(at + 1) == Some(&b'=') => return Some((at, true)),
                 b':' => {
@@ -183,7 +180,9 @@ impl<'a> Line<'a, '_> {
                 && target[1..]
                     .bytes()
                     .all(|byte| byte.is_ascii_uppercase() || byte == b'_');
-            if !matches!(bytes[at], b' ' | b'\t') {
+            if matches!(bytes[at], b' ' | b'\t') {
+                at += 1;
+            } else {
                 let kind = if is_special {
                     TokenKind::Keyword
                 } else {
@@ -191,8 +190,6 @@ impl<'a> Line<'a, '_> {
                 };
                 self.span(at..end, kind);
                 at = end;
-            } else {
-                at += 1;
             }
         }
     }

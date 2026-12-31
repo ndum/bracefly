@@ -26,7 +26,7 @@ pub struct Node {
 }
 
 /// The window as it was described last.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Window {
     /// The window itself first, and each part before its own.
     nodes: Vec<Node>,
@@ -39,13 +39,17 @@ pub struct Window {
     focus: usize,
 }
 
+/// A window of which nobody knows more yet than that it is there.
+impl Default for Window {
+    fn default() -> Self {
+        Self::empty(Rect::default())
+    }
+}
+
 impl Window {
-    /// The window that `frame` shows, which gives its parts away. `before` is what it was
-    /// before.
-    #[must_use]
-    pub fn of(frame: &mut Frame, area: Rect, before: Option<&Self>) -> Self {
-        let (lower, upper) = frame.take_parts();
-        let mut own = Self {
+    /// The window in `area` without its parts.
+    fn empty(area: Rect) -> Self {
+        Self {
             nodes: vec![Node {
                 id: 0,
                 part: Part::new(Role::Window, "", area),
@@ -53,12 +57,23 @@ impl Window {
                 children: Vec::new(),
             }],
             places: vec![(0, 0)],
-            ..Self::default()
-        };
+            above: Vec::new(),
+            focus: 0,
+        }
+    }
+
+    /// The window that `frame` shows, which gives its parts away. `before` is what it was
+    /// before.
+    #[must_use]
+    pub fn of(frame: &mut Frame, area: Rect, before: Option<&Self>) -> Self {
+        let (lower, upper) = frame.take_parts();
+        let mut own = Self::empty(area);
         let mut lower: Vec<(usize, Part)> = lower.into_iter().enumerate().collect();
         // A box takes the keys, whatever lies below it.
         if upper.iter().any(Part::has_keys) {
-            lower.iter_mut().for_each(|(_, part)| part.lose_keys());
+            for (_, part) in &mut lower {
+                part.lose_keys();
+            }
         }
         // They are read as the window is divided, and in each part from the top down.
         put_in_order(&mut lower, |(_, part)| part);

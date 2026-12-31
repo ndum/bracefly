@@ -1,6 +1,7 @@
 //! The names that one line defines, each with its type or its value, by the way in which
 //! a language writes them.
 
+use super::cut;
 use crate::lang::Language;
 use crate::lex::words::{Words, words};
 use crate::lex::{State, is_constant, lex_line};
@@ -623,7 +624,7 @@ pub(super) fn before_names<'a>(line: &str, pieces: &[Piece<'a>], place: Place) -
         let of = if is_more {
             found.last().map(|last| last.gives.clone())
         } else {
-            type_before(line, pieces, at)
+            type_before(line, pieces, at).map(|of| cut(&of).to_owned())
         };
         let Some(of) = of else {
             continue;
@@ -678,7 +679,7 @@ pub(super) fn behind_names<'a>(line: &str, pieces: &[Piece<'a>], place: Place) -
         let (end, stop) = end_of_type(pieces, at);
         let tag = pieces[at..].iter().find(|piece| piece.sort == Sort::Text);
         let end = tag.map_or(end, |tag| end.min(tag.at));
-        let gives = in_one_line(&line[next.at..end]);
+        let gives = in_one_line(cut(&line[next.at..end]));
         found.extend(names.drain(..).map(|name| Found {
             name,
             gives: gives.clone(),

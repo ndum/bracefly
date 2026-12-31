@@ -32,6 +32,10 @@ const NAME: &str = ".editorconfig";
 /// The largest file that is read, in bytes. Real ones have a few hundred.
 const LARGEST: u64 = 256 << 10;
 
+/// How many steps the sections of all files may take for one path. A hundred that somebody
+/// wrote take some ten thousand. What is left then says nothing.
+const STEPS: u64 = 5_000_000;
+
 /// How wide a level is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Size {
@@ -124,7 +128,8 @@ impl Properties {
     /// What the files say of every file with the lines `pairs`.
     pub(crate) fn of_pairs(pairs: &str) -> Self {
         let mut properties = Self::default();
-        Config::parse(format!("[*]\n{pairs}").as_bytes()).apply("/a", &mut properties);
+        let config = Config::parse(format!("[*]\n{pairs}").as_bytes());
+        config.apply("/a", &mut properties, &mut { STEPS });
         properties
     }
 }
@@ -177,7 +182,7 @@ impl Pair {
     }
 
     /// Puts the value into `properties`.
-    fn set(self, properties: &mut Properties) {
+    const fn set(self, properties: &mut Properties) {
         match self {
             Self::Tabs(tabs) => properties.tabs = tabs,
             Self::Size(size) => properties.size = size,
@@ -264,10 +269,12 @@ impl Config {
 
     /// Puts what the file says of the file at `path` into `properties`; the
     /// path starts in the folder of the file, with a slash before every name.
-    fn apply(&self, path: &str, properties: &mut Properties) {
+    /// Its patterns take what they do off `steps`.
+    fn apply(&self, path: &str, properties: &mut Properties, steps: &mut u64) {
+        let path: Vec<char> = path.chars().collect();
         for section in &self.sections {
-            let pattern = section.pattern.as_ref();
-            if !section.pairs.is_empty() && pattern.is_some_and(|pattern| pattern.matches(path)) {
+            let mut pattern = section.pattern.iter().filter(|_| !section.pairs.is_empty());
+            if pattern.any(|pattern| pattern.matches(&path, steps)) {
                 for pair in &section.pairs {
                     pair.set(properties);
                 }
@@ -324,8 +331,9 @@ impl Conventions {
             }
         }
         let mut properties = self.without_file();
+        let mut steps = STEPS;
         for (config, place) in found.iter().rev() {
-            config.apply(place, &mut properties);
+            config.apply(place, &mut properties, &mut steps);
         }
         properties
     }

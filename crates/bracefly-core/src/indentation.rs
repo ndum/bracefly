@@ -275,7 +275,7 @@ struct Lines<'a> {
 }
 
 impl<'a> Lines<'a> {
-    fn new(text: &'a Rope, usual: Level) -> Self {
+    const fn new(text: &'a Rope, usual: Level) -> Self {
         Self {
             text,
             usual,

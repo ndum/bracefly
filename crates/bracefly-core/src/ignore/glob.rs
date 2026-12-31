@@ -13,15 +13,39 @@
 //!
 //! The patterns come from a folder that can be anybody's. Git's code calls
 //! itself for each asterisk, so a pattern of many could take any time and any
-//! stack. Here the number of the calls has an end.
+//! stack, and so could thousands of patterns. Here whoever asks says how many
+//! steps all of them may take together, and the calls go only so deep.
 
 use std::cell::Cell;
 
 /// The end of the pattern or the text, as the C code's terminating zero.
 const END: char = '\0';
-/// The most calls for one name. A pattern that needs more matches nothing;
-/// one that somebody wrote needs a few.
-const CALLS: u32 = 1000;
+/// How deep the calls go. A pattern that needs more matches nothing; one that
+/// somebody wrote needs a few.
+const DEEPEST: u32 = 500;
+
+/// The steps that are left for one name, with all patterns that it is held
+/// against.
+#[derive(Debug)]
+pub(crate) struct Steps(Cell<u32>);
+
+impl Steps {
+    pub(crate) const fn new(count: u32) -> Self {
+        Self(Cell::new(count))
+    }
+
+    /// How many there are. With none nobody knows whether a pattern matches.
+    pub(crate) const fn left(&self) -> u32 {
+        self.0.get()
+    }
+
+    /// Takes one, if there is one.
+    fn take(&self) -> bool {
+        let left = self.0.get();
+        self.0.set(left.saturating_sub(1));
+        left > 0
+    }
+}
 
 /// What `dowild` returns: besides a match and a mismatch, the two ways of
 /// giving up early that Git's code uses to cut the search short.
@@ -33,13 +57,19 @@ enum Wild {
     AbortToStarStar,
 }
 
-/// Whether `pattern` matches all of `text`.
-pub(crate) fn wildmatch(pattern: &[char], text: &[char], pathname: bool, fold: bool) -> bool {
-    let left = Cell::new(CALLS);
+/// Whether `pattern` matches all of `text`, as far as `steps` say it.
+pub(crate) fn wildmatch(
+    pattern: &[char],
+    text: &[char],
+    pathname: bool,
+    fold: bool,
+    steps: &Steps,
+) -> bool {
     let flags = Flags {
         pathname,
         fold,
-        left: &left,
+        steps,
+        deep: 0,
     };
     dowild(pattern, 0, text, 0, flags) == Wild::Match
 }
@@ -48,8 +78,9 @@ pub(crate) fn wildmatch(pattern: &[char], text: &[char], pathname: bool, fold: b
 struct Flags<'a> {
     pathname: bool,
     fold: bool,
-    /// How many calls are left.
-    left: &'a Cell<u32>,
+    steps: &'a Steps,
+    /// How many calls this one lies in.
+    deep: u32,
 }
 
 /// The character at `index`, or [`END`] past the end.
@@ -58,7 +89,7 @@ fn at(chars: &[char], index: usize) -> char {
 }
 
 /// `character` in lower case when the flags fold ASCII letters.
-fn folded(character: char, flags: Flags<'_>) -> char {
+const fn folded(character: char, flags: Flags<'_>) -> char {
     if flags.fold {
         character.to_ascii_lowercase()
     } else {
@@ -67,7 +98,7 @@ fn folded(character: char, flags: Flags<'_>) -> char {
 }
 
 /// The characters with a meaning of their own in a pattern.
-fn is_glob_special(character: char) -> bool {
+const fn is_glob_special(character: char) -> bool {
     matches!(character, '*' | '?' | '[' | '\\')
 }
 
@@ -77,11 +108,15 @@ fn is_glob_special(character: char) -> bool {
     reason = "a faithful port of one C function keeps its shape"
 )]
 fn dowild(p: &[char], mut pi: usize, t: &[char], mut ti: usize, flags: Flags<'_>) -> Wild {
-    let Some(left) = flags.left.get().checked_sub(1) else {
+    let deep = flags.deep + 1;
+    if deep > DEEPEST {
         return Wild::AbortAll;
-    };
-    flags.left.set(left);
+    }
+    let flags = Flags { deep, ..flags };
     loop {
+        if !flags.steps.take() {
+            return Wild::AbortAll;
+        }
         let mut p_ch = at(p, pi);
         if p_ch == END {
             break;
@@ -112,7 +147,7 @@ fn dowild(p: &[char], mut pi: usize, t: &[char], mut ti: usize, flags: Flags<'_>
                 pi += 1;
                 if at(p, pi) == '*' {
                     let before = pi.checked_sub(2);
-                    while at(p, pi) == '*' {
+                    while at(p, pi) == '*' && flags.steps.take() {
                         pi += 1;
                     }
                     let after = at(p, pi);
@@ -155,7 +190,7 @@ fn dowild(p: &[char], mut pi: usize, t: &[char], mut ti: usize, flags: Flags<'_>
                             // Skip ahead to the literal that follows the
                             // asterisk, within the folder unless `**`.
                             let literal = folded(next, flags);
-                            loop {
+                            while flags.steps.take() {
                                 let character = at(t, ti);
                                 if character == END || (!match_slash && character == '/') {
                                     t_ch = character;
@@ -203,7 +238,7 @@ fn dowild(p: &[char], mut pi: usize, t: &[char], mut ti: usize, flags: Flags<'_>
                 let mut previous = END;
                 let mut matched = false;
                 loop {
-                    if p_ch == END {
+                    if p_ch == END || !flags.steps.take() {
                         return Wild::AbortAll;
                     }
                     if p_ch == '\\' {
@@ -242,7 +277,7 @@ fn dowild(p: &[char], mut pi: usize, t: &[char], mut ti: usize, flags: Flags<'_>
                     } else if p_ch == '[' && at(p, pi + 1) == ':' {
                         let start = pi + 2;
                         let mut end = start;
-                        while at(p, end) != END && at(p, end) != ']' {
+                        while at(p, end) != END && at(p, end) != ']' && flags.steps.take() {
                             end += 1;
                         }
                         if at(p, end) == END {
@@ -315,23 +350,24 @@ fn dowild(p: &[char], mut pi: usize, t: &[char], mut ti: usize, flags: Flags<'_>
 
 #[cfg(test)]
 mod tests {
-    use super::wildmatch;
+    use super::{Steps, wildmatch};
 
     fn path(pattern: &str, text: &str) -> bool {
         let pattern: Vec<char> = pattern.chars().collect();
         let text: Vec<char> = text.chars().collect();
-        wildmatch(&pattern, &text, true, false)
+        wildmatch(&pattern, &text, true, false, &Steps::new(100_000))
     }
 
     fn folded(pattern: &str, text: &str) -> bool {
         let pattern: Vec<char> = pattern.chars().collect();
         let text: Vec<char> = text.chars().collect();
-        wildmatch(&pattern, &text, true, true)
+        wildmatch(&pattern, &text, true, true, &Steps::new(100_000))
     }
 
     /// Cases from Git's own tests of wildmatch (`t/t3070-wildmatch.sh`),
     /// the column for `wildmatch` with paths.
     #[test]
+    #[expect(clippy::too_many_lines, reason = "a table")]
     fn the_cases_of_gits_tests_match_as_in_git() {
         let cases: &[(bool, &str, &str)] = &[
             (true, "foo", "foo"),
@@ -545,8 +581,14 @@ mod tests {
         let text: Vec<char> = "ab/c".chars().collect();
         for pattern in ["a*c", "a**c"] {
             let pattern: Vec<char> = pattern.chars().collect();
-            assert!(wildmatch(&pattern, &text, false, false), "{pattern:?}");
-            assert!(!wildmatch(&pattern, &text, true, false), "{pattern:?}");
+            assert!(
+                wildmatch(&pattern, &text, false, false, &Steps::new(100)),
+                "{pattern:?}"
+            );
+            assert!(
+                !wildmatch(&pattern, &text, true, false, &Steps::new(100_000)),
+                "{pattern:?}"
+            );
         }
     }
 

@@ -5,26 +5,30 @@
     reason = "the constants of UI Automation have names of their own"
 )]
 
+use std::io::{Error, Result};
+use std::ptr::null_mut;
 use std::sync::Arc;
 
-use bracefly_core::access::{Act, Node, Part, Role, Span, Window};
+use bracefly_core::access::{Act, Node, Part, Role, Span, Text, Window};
 use bracefly_core::frame::Rect;
-use windows::Win32::Foundation::{E_INVALIDARG, E_POINTER};
-use windows::Win32::System::Com::SAFEARRAY;
-use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Accessibility::{
-    ExpandCollapseState, ExpandCollapseState_Collapsed, ExpandCollapseState_Expanded,
-    ExpandCollapseState_LeafNode, HeadingLevel_None, HeadingLevel1, IExpandCollapseProvider,
-    IExpandCollapseProvider_Impl, IInvokeProvider, IInvokeProvider_Impl,
-    IRawElementProviderFragment, IRawElementProviderFragment_Impl, IRawElementProviderFragmentRoot,
-    IRawElementProviderFragmentRoot_Impl, IRawElementProviderSimple,
-    IRawElementProviderSimple_Impl, IScrollItemProvider, IScrollItemProvider_Impl,
-    ISelectionItemProvider, ISelectionItemProvider_Impl, ISelectionProvider,
-    ISelectionProvider_Impl, ITextProvider_Impl, ITextProvider2, ITextProvider2_Impl,
-    ITextRangeProvider, IToggleProvider, IToggleProvider_Impl, IValueProvider, IValueProvider_Impl,
-    NavigateDirection, NavigateDirection_FirstChild, NavigateDirection_LastChild,
-    NavigateDirection_NextSibling, NavigateDirection_Parent, NavigateDirection_PreviousSibling,
-    Polite, ProviderOptions, ProviderOptions_ServerSideProvider, SupportedTextSelection,
+
+use super::Shared;
+use super::arrays;
+use super::text::Stretch;
+use crate::win32::{
+    BOOL, BSTR, E_INVALIDARG, E_POINTER, ExpandCollapseState, ExpandCollapseState_Collapsed,
+    ExpandCollapseState_Expanded, ExpandCollapseState_LeafNode, HRESULT, HeadingLevel_None,
+    HeadingLevel1, IExpandCollapseProvider, IExpandCollapseProvider_Impl, IInvokeProvider,
+    IInvokeProvider_Impl, IRawElementProviderFragment, IRawElementProviderFragment_Impl,
+    IRawElementProviderFragmentRoot, IRawElementProviderFragmentRoot_Impl,
+    IRawElementProviderSimple, IRawElementProviderSimple_Impl, IScrollItemProvider,
+    IScrollItemProvider_Impl, ISelectionItemProvider, ISelectionItemProvider_Impl,
+    ISelectionProvider, ISelectionProvider_Impl, ITextProvider2, ITextProvider2_Impl,
+    ITextRangeProvider, IToggleProvider, IToggleProvider_Impl, IUnknown, IValueProvider,
+    IValueProvider_Impl, NavigateDirection, NavigateDirection_FirstChild,
+    NavigateDirection_LastChild, NavigateDirection_NextSibling, NavigateDirection_Parent,
+    NavigateDirection_PreviousSibling, PCWSTR, Polite, ProviderOptions,
+    ProviderOptions_ServerSideProvider, SAFEARRAY, SupportedTextSelection,
     SupportedTextSelection_Single, ToggleState, ToggleState_Off, ToggleState_On,
     UIA_AcceleratorKeyPropertyId, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
     UIA_CheckBoxControlTypeId, UIA_ClassNamePropertyId, UIA_ComboBoxControlTypeId,
@@ -45,21 +49,12 @@ use windows::Win32::UI::Accessibility::{
     UIA_ToggleToggleStatePropertyId, UIA_ToolBarControlTypeId, UIA_TreeControlTypeId,
     UIA_TreeItemControlTypeId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
     UIA_WindowControlTypeId, UiaAppendRuntimeId, UiaHostProviderFromHwnd, UiaPoint, UiaRect,
+    VARIANT, objects,
 };
-use windows::core::{BOOL, BSTR, Error, HRESULT, IUnknown, PCWSTR, Ref, Result, implement_decl};
-
-use super::Shared;
-use super::arrays;
-use super::text::Stretch;
 
 /// The answer for a part or a window that is gone.
 pub(super) fn gone() -> Error {
-    Error::from_hresult(HRESULT(UIA_E_ELEMENTNOTAVAILABLE.cast_signed()))
-}
-
-/// The answer that there is nothing, which is no error.
-pub(super) const fn nothing() -> Error {
-    Error::empty()
+    HRESULT(UIA_E_ELEMENTNOTAVAILABLE.cast_signed()).into()
 }
 
 /// The number of the part `id` within its window, as UI Automation wants it.
@@ -185,7 +180,7 @@ pub(super) fn property(tree: &Window, node: &Node, wanted: UIA_PROPERTY_ID) -> V
             .place
             .map_or_else(VARIANT::default, |(_, all)| number(all)),
         UIA_ValueValuePropertyId => {
-            value_of(part).map_or_else(VARIANT::default, |own| BSTR::from(own).into())
+            value_of(part).map_or_else(VARIANT::default, |own| own.as_str().into())
         }
         UIA_ToggleToggleStatePropertyId => {
             toggled(part).map_or_else(VARIANT::default, |state| state.0.into())
@@ -242,13 +237,13 @@ fn fragment(shared: &Arc<Shared>, node: &Node) -> IRawElementProviderFragment {
     }
 }
 
-/// The part beside, above or below `node` in `tree`.
+/// The part beside, above or below `node` in `tree`, if there is one.
 fn beside(
     shared: &Arc<Shared>,
     tree: &Window,
     node: &Node,
     direction: NavigateDirection,
-) -> Result<IRawElementProviderFragment> {
+) -> Result<Option<IRawElementProviderFragment>> {
     let found = match direction {
         NavigateDirection_Parent => tree.parent_of(node),
         NavigateDirection_NextSibling => tree.beside(node, true),
@@ -257,28 +252,24 @@ fn beside(
         NavigateDirection_LastChild => tree.parts_of(node).next_back(),
         _ => return Err(E_INVALIDARG.into()),
     };
-    found.map(|node| fragment(shared, node)).ok_or_else(nothing)
+    Ok(found.map(|node| fragment(shared, node)))
 }
 
 /// The window.
 #[derive(Debug)]
 pub(super) struct Root(pub(super) Arc<Shared>);
 
-implement_decl! {
-    impl Root as pub(super) Root_Impl: [
-        IRawElementProviderSimple,
-        IRawElementProviderFragment,
-        IRawElementProviderFragmentRoot,
-    ]
+objects! {
+    Root: IRawElementProviderSimple, IRawElementProviderFragment, IRawElementProviderFragmentRoot;
 }
 
-impl IRawElementProviderSimple_Impl for Root_Impl {
+impl IRawElementProviderSimple_Impl for Root {
     fn ProviderOptions(&self) -> Result<ProviderOptions> {
         Ok(ProviderOptions_ServerSideProvider)
     }
 
-    fn GetPatternProvider(&self, _pattern: UIA_PATTERN_ID) -> Result<IUnknown> {
-        Err(nothing())
+    fn GetPatternProvider(&self, _pattern: UIA_PATTERN_ID) -> Result<Option<IUnknown>> {
+        Ok(None)
     }
 
     fn GetPropertyValue(&self, wanted: UIA_PROPERTY_ID) -> Result<VARIANT> {
@@ -287,20 +278,23 @@ impl IRawElementProviderSimple_Impl for Root_Impl {
         Ok(property(&tree, window, wanted))
     }
 
-    fn HostRawElementProvider(&self) -> Result<IRawElementProviderSimple> {
+    fn HostRawElementProvider(&self) -> Result<Option<IRawElementProviderSimple>> {
         // SAFETY: a plain query; the window can be gone.
-        unsafe { UiaHostProviderFromHwnd(self.0.window()) }
+        unsafe { UiaHostProviderFromHwnd(self.0.window()) }.map(Some)
     }
 }
 
-impl IRawElementProviderFragment_Impl for Root_Impl {
-    fn Navigate(&self, direction: NavigateDirection) -> Result<IRawElementProviderFragment> {
+impl IRawElementProviderFragment_Impl for Root {
+    fn Navigate(
+        &self,
+        direction: NavigateDirection,
+    ) -> Result<Option<IRawElementProviderFragment>> {
         // What lies beside and above the window is for Windows.
         if !matches!(
             direction,
             NavigateDirection_FirstChild | NavigateDirection_LastChild
         ) {
-            return Err(nothing());
+            return Ok(None);
         }
         let tree = self.0.tree().ok_or_else(gone)?;
         let window = tree.nodes().first().ok_or_else(gone)?;
@@ -308,7 +302,7 @@ impl IRawElementProviderFragment_Impl for Root_Impl {
     }
 
     fn GetRuntimeId(&self) -> Result<*mut SAFEARRAY> {
-        Ok(std::ptr::null_mut())
+        Ok(null_mut())
     }
 
     fn BoundingRectangle(&self) -> Result<UiaRect> {
@@ -318,40 +312,41 @@ impl IRawElementProviderFragment_Impl for Root_Impl {
     }
 
     fn GetEmbeddedFragmentRoots(&self) -> Result<*mut SAFEARRAY> {
-        Ok(std::ptr::null_mut())
+        Ok(null_mut())
     }
 
     fn SetFocus(&self) -> Result<()> {
         Ok(())
     }
 
-    fn FragmentRoot(&self) -> Result<IRawElementProviderFragmentRoot> {
-        Ok(Self::own(&self.0))
+    fn FragmentRoot(&self) -> Result<Option<IRawElementProviderFragmentRoot>> {
+        Ok(Some(Self::own(&self.0)))
     }
 }
 
-impl Root_Impl {
+impl Root {
     fn own(shared: &Arc<Shared>) -> IRawElementProviderFragmentRoot {
-        Root(Arc::clone(shared)).into()
+        Self(Arc::clone(shared)).into()
     }
 }
 
-impl IRawElementProviderFragmentRoot_Impl for Root_Impl {
-    fn ElementProviderFromPoint(&self, x: f64, y: f64) -> Result<IRawElementProviderFragment> {
+impl IRawElementProviderFragmentRoot_Impl for Root {
+    fn ElementProviderFromPoint(
+        &self,
+        x: f64,
+        y: f64,
+    ) -> Result<Option<IRawElementProviderFragment>> {
         let tree = self.0.tree().ok_or_else(gone)?;
         let (left, top) = self.0.corner();
         #[expect(clippy::cast_possible_truncation, reason = "a point of a window")]
         let node = tree.at((x - left) as f32, (y - top) as f32);
-        Ok(fragment(&self.0, node))
+        Ok(Some(fragment(&self.0, node)))
     }
 
-    fn GetFocus(&self) -> Result<IRawElementProviderFragment> {
+    fn GetFocus(&self) -> Result<Option<IRawElementProviderFragment>> {
         let tree = self.0.tree().ok_or_else(gone)?;
         let focus = tree.focus();
-        if focus.parent.is_none() {
-            return Err(nothing());
-        }
-        Ok(fragment(&self.0, focus))
+        Ok(focus.parent.map(|_| fragment(&self.0, focus)))
     }
 }
 
@@ -383,14 +378,10 @@ impl Element {
         self.shared.ask(act);
         Ok(())
     }
-
-    fn stretch(&self, span: Span) -> ITextRangeProvider {
-        Stretch::new(&self.shared, self.id, span).into()
-    }
 }
 
-implement_decl! {
-    impl Element as pub(super) Element_Impl: [
+objects! {
+    Element:
         IRawElementProviderSimple,
         IRawElementProviderFragment,
         IInvokeProvider,
@@ -400,23 +391,18 @@ implement_decl! {
         ISelectionItemProvider,
         IValueProvider,
         IScrollItemProvider,
-        ITextProvider2,
-    ]
+        ITextProvider2;
 }
 
-impl IRawElementProviderSimple_Impl for Element_Impl {
+impl IRawElementProviderSimple_Impl for Element {
     fn ProviderOptions(&self) -> Result<ProviderOptions> {
         Ok(ProviderOptions_ServerSideProvider)
     }
 
-    fn GetPatternProvider(&self, pattern: UIA_PATTERN_ID) -> Result<IUnknown> {
+    fn GetPatternProvider(&self, pattern: UIA_PATTERN_ID) -> Result<Option<IUnknown>> {
         self.with(|_, node| {
-            if has_pattern(&node.part, pattern) {
-                let own: IRawElementProviderSimple = Element::new(&self.shared, self.id).into();
-                Ok(own.into())
-            } else {
-                Err(nothing())
-            }
+            let own = || IRawElementProviderSimple::from(Self::new(&self.shared, self.id));
+            Ok(has_pattern(&node.part, pattern).then(|| IUnknown::clone(&own())))
         })
     }
 
@@ -424,13 +410,16 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
         self.with(|tree, node| Ok(property(tree, node, wanted)))
     }
 
-    fn HostRawElementProvider(&self) -> Result<IRawElementProviderSimple> {
-        Err(nothing())
+    fn HostRawElementProvider(&self) -> Result<Option<IRawElementProviderSimple>> {
+        Ok(None)
     }
 }
 
-impl IRawElementProviderFragment_Impl for Element_Impl {
-    fn Navigate(&self, direction: NavigateDirection) -> Result<IRawElementProviderFragment> {
+impl IRawElementProviderFragment_Impl for Element {
+    fn Navigate(
+        &self,
+        direction: NavigateDirection,
+    ) -> Result<Option<IRawElementProviderFragment>> {
         self.with(|tree, node| beside(&self.shared, tree, node, direction))
     }
 
@@ -443,7 +432,7 @@ impl IRawElementProviderFragment_Impl for Element_Impl {
     }
 
     fn GetEmbeddedFragmentRoots(&self) -> Result<*mut SAFEARRAY> {
-        Ok(std::ptr::null_mut())
+        Ok(null_mut())
     }
 
     fn SetFocus(&self) -> Result<()> {
@@ -451,18 +440,18 @@ impl IRawElementProviderFragment_Impl for Element_Impl {
         self.ask(Act::Focus(self.id))
     }
 
-    fn FragmentRoot(&self) -> Result<IRawElementProviderFragmentRoot> {
-        Ok(Root_Impl::own(&self.shared))
+    fn FragmentRoot(&self) -> Result<Option<IRawElementProviderFragmentRoot>> {
+        Ok(Some(Root::own(&self.shared)))
     }
 }
 
-impl IInvokeProvider_Impl for Element_Impl {
+impl IInvokeProvider_Impl for Element {
     fn Invoke(&self) -> Result<()> {
         self.ask(Act::Press(self.id))
     }
 }
 
-impl IToggleProvider_Impl for Element_Impl {
+impl IToggleProvider_Impl for Element {
     fn Toggle(&self) -> Result<()> {
         self.ask(Act::Turn(self.id))
     }
@@ -472,7 +461,7 @@ impl IToggleProvider_Impl for Element_Impl {
     }
 }
 
-impl Element_Impl {
+impl Element {
     /// Opens or closes the part, unless it is as `wanted` already.
     fn open(&self, wanted: bool) -> Result<()> {
         if self.with(|_, node| Ok(node.part.state.is_open == Some(!wanted)))? {
@@ -481,13 +470,14 @@ impl Element_Impl {
         Ok(())
     }
 
-    /// The stretches of the text of the part that `look` finds.
-    fn text(&self, look: impl FnOnce(&bracefly_core::access::Text) -> Span) -> Result<Span> {
-        self.with(|_, node| node.part.text.as_deref().map(look).ok_or_else(nothing))
+    /// The stretch of the text of the part that `look` finds, if it has a text.
+    fn text(&self, look: impl FnOnce(&Text) -> Span) -> Result<Option<ITextRangeProvider>> {
+        let span = self.with(|_, node| Ok(node.part.text.as_deref().map(look)))?;
+        Ok(span.map(|span| Stretch::new(&self.shared, self.id, span).into()))
     }
 }
 
-impl IExpandCollapseProvider_Impl for Element_Impl {
+impl IExpandCollapseProvider_Impl for Element {
     fn Expand(&self) -> Result<()> {
         self.open(true)
     }
@@ -501,12 +491,12 @@ impl IExpandCollapseProvider_Impl for Element_Impl {
     }
 }
 
-impl ISelectionProvider_Impl for Element_Impl {
+impl ISelectionProvider_Impl for Element {
     fn GetSelection(&self) -> Result<*mut SAFEARRAY> {
         self.with(|tree, node| {
             let rows = tree.parts_of(node);
             let chosen = rows.filter(|row| row.part.state.is_selected == Some(true));
-            let chosen = chosen.map(|row| Element::new(&self.shared, row.id).into());
+            let chosen = chosen.map(|row| Self::new(&self.shared, row.id).into());
             let chosen: Vec<IRawElementProviderSimple> = chosen.collect();
             arrays::of_objects(&chosen)
         })
@@ -521,7 +511,7 @@ impl ISelectionProvider_Impl for Element_Impl {
     }
 }
 
-impl ISelectionItemProvider_Impl for Element_Impl {
+impl ISelectionItemProvider_Impl for Element {
     fn Select(&self) -> Result<()> {
         self.ask(Act::Choose(self.id))
     }
@@ -538,20 +528,18 @@ impl ISelectionItemProvider_Impl for Element_Impl {
         self.with(|_, node| Ok((node.part.state.is_selected == Some(true)).into()))
     }
 
-    fn SelectionContainer(&self) -> Result<IRawElementProviderSimple> {
+    fn SelectionContainer(&self) -> Result<Option<IRawElementProviderSimple>> {
         self.with(|tree, node| {
-            let parent = tree.parent_of(node).ok_or_else(nothing)?;
-            Ok(super::provider_of(&self.shared, parent.id))
+            let parent = tree.parent_of(node);
+            Ok(parent.map(|parent| super::provider_of(&self.shared, parent.id)))
         })
     }
 }
 
-impl IValueProvider_Impl for Element_Impl {
-    fn SetValue(&self, value: &PCWSTR) -> Result<()> {
+impl IValueProvider_Impl for Element {
+    fn SetValue(&self, value: PCWSTR) -> Result<()> {
         if !self.with(|_, node| Ok(node.part.is_written()))? {
-            return Err(Error::from_hresult(HRESULT(
-                UIA_E_INVALIDOPERATION.cast_signed(),
-            )));
+            return Err(HRESULT(UIA_E_INVALIDOPERATION.cast_signed()).into());
         }
         // SAFETY: a text of UI Automation, which ends with a zero.
         let text = unsafe { value.to_string() }.map_err(|_| E_INVALIDARG)?;
@@ -559,7 +547,7 @@ impl IValueProvider_Impl for Element_Impl {
     }
 
     fn Value(&self) -> Result<BSTR> {
-        self.with(|_, node| Ok(BSTR::from(value_of(&node.part).unwrap_or_default())))
+        self.with(|_, node| Ok(BSTR::from(&*value_of(&node.part).unwrap_or_default())))
     }
 
     fn IsReadOnly(&self) -> Result<BOOL> {
@@ -567,81 +555,80 @@ impl IValueProvider_Impl for Element_Impl {
     }
 }
 
-impl IScrollItemProvider_Impl for Element_Impl {
+impl IScrollItemProvider_Impl for Element {
     fn ScrollIntoView(&self) -> Result<()> {
         // Only what shows is told of.
         self.with(|_, _| Ok(()))
     }
 }
 
-impl ITextProvider_Impl for Element_Impl {
+impl ITextProvider2_Impl for Element {
     fn GetSelection(&self) -> Result<*mut SAFEARRAY> {
-        let span = self.text(|text| {
+        let own = self.text(|text| {
             let (from, to) = text.selected.last().copied().unwrap_or_default();
             Span {
                 start: from.min(to),
                 end: from.max(to),
             }
         })?;
-        arrays::of_objects(&[self.stretch(span)])
+        own.map_or(Ok(null_mut()), |own| arrays::of_objects(&[own]))
     }
 
     fn GetVisibleRanges(&self) -> Result<*mut SAFEARRAY> {
-        let span = self.text(|text| {
+        let own = self.text(|text| {
             let ends = text.rows.first().zip(text.rows.last());
             ends.map_or_else(Span::default, |(first, last)| Span {
                 start: first.bytes.start,
                 end: last.end,
             })
         })?;
-        arrays::of_objects(&[self.stretch(span)])
+        own.map_or(Ok(null_mut()), |own| arrays::of_objects(&[own]))
     }
 
-    fn RangeFromChild(&self, _child: Ref<IRawElementProviderSimple>) -> Result<ITextRangeProvider> {
+    fn RangeFromChild(
+        &self,
+        _child: Option<&IRawElementProviderSimple>,
+    ) -> Result<Option<ITextRangeProvider>> {
         // Nothing lies within a text.
         Err(E_INVALIDARG.into())
     }
 
-    fn RangeFromPoint(&self, point: &UiaPoint) -> Result<ITextRangeProvider> {
+    fn RangeFromPoint(&self, point: UiaPoint) -> Result<Option<ITextRangeProvider>> {
         let (left, top) = self.shared.corner();
         #[expect(clippy::cast_possible_truncation, reason = "a point of a window")]
         let (x, y) = ((point.x - left) as f32, (point.y - top) as f32);
-        let span = self.text(|text| Span::at(text.nearest(x, y)))?;
-        Ok(self.stretch(span))
+        self.text(|text| Span::at(text.nearest(x, y)))
     }
 
-    fn DocumentRange(&self) -> Result<ITextRangeProvider> {
-        let span = self.text(|text| Span {
+    fn DocumentRange(&self) -> Result<Option<ITextRangeProvider>> {
+        self.text(|text| Span {
             start: 0,
             end: text.content.len_bytes(),
-        })?;
-        Ok(self.stretch(span))
+        })
     }
 
     fn SupportedTextSelection(&self) -> Result<SupportedTextSelection> {
         Ok(SupportedTextSelection_Single)
     }
-}
 
-impl ITextProvider2_Impl for Element_Impl {
     fn RangeFromAnnotation(
         &self,
-        _annotation: Ref<IRawElementProviderSimple>,
-    ) -> Result<ITextRangeProvider> {
+        _annotation: Option<&IRawElementProviderSimple>,
+    ) -> Result<Option<ITextRangeProvider>> {
         Err(E_INVALIDARG.into())
     }
 
-    fn GetCaretRange(&self, is_active: *mut BOOL) -> Result<ITextRangeProvider> {
+    fn GetCaretRange(&self, is_active: *mut BOOL) -> Result<Option<ITextRangeProvider>> {
         if is_active.is_null() {
             return Err(E_POINTER.into());
         }
         let (has_keys, cursor) = self.with(|tree, node| {
-            let text = node.part.text.as_deref().ok_or_else(nothing)?;
-            let has_keys = tree.focus().id == node.id;
-            Ok((has_keys, text.cursor().ok_or_else(nothing)?))
+            let text = node.part.text.as_deref();
+            Ok((tree.focus().id == node.id, text.and_then(Text::cursor)))
         })?;
         // SAFETY: a place for the answer, which UI Automation gives.
-        unsafe { is_active.write(has_keys.into()) };
-        Ok(self.stretch(Span::at(cursor)))
+        unsafe { is_active.write((has_keys && cursor.is_some()).into()) };
+        let own = |cursor| Stretch::new(&self.shared, self.id, Span::at(cursor)).into();
+        Ok(cursor.map(own))
     }
 }

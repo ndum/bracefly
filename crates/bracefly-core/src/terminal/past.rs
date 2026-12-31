@@ -50,7 +50,7 @@ impl Past {
 
     /// The number of the line that comes next, which is the first one on the
     /// screen.
-    pub(super) fn end(&self) -> u64 {
+    pub(super) const fn end(&self) -> u64 {
         self.gone + self.lines.len() as u64
     }
 

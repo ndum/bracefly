@@ -1,23 +1,22 @@
 //! What a window shows: its frames, what screen readers get to know of them, and the
 //! graphics device behind all windows, which comes a moment after the first frame.
 
-use super::pointer::title_part;
-use super::{BUSY, IS_FRAME_DUE, REST_TIMER};
-use crate::render::Renderer;
-use crate::{device, title_bar};
+use std::time::Instant;
+
 use bracefly_core::access::{Act, Window as Described};
 use bracefly_core::frame::{Chrome, Frame, Rect, Viewport};
 use bracefly_core::ui::TitlePart;
-use std::time::Instant;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::Graphics::Gdi::{InvalidateRect, UpdateWindow};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
-use windows::Win32::UI::WindowsAndMessaging::{
-    HTCLOSE, HTMAXBUTTON, HTMINBUTTON, IsIconic, IsZoomed, PostMessageW, SetTimer, WM_CLOSE,
-};
 
+use super::pointer::title_part;
+use super::{BUSY, IS_FRAME_DUE, REST_TIMER};
 use super::{DEVICE_READY, State, at_rest, dispatch, open_windows, state_of};
+use crate::render::Renderer;
+use crate::win32::{
+    GetDpiForWindow, GetFocus, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, InvalidateRect, IsIconic,
+    IsZoomed, LPARAM, PostMessageW, SetTimer, UpdateWindow, WM_CLOSE, WPARAM,
+};
+use crate::{device, title_bar};
+
 /// Draws the window, if its app is free and it shows.
 ///
 /// # Safety
@@ -55,6 +54,8 @@ pub(super) unsafe fn paint(state: *mut State) {
             None
         };
         let cursor = frame.active_caret();
+        // Over all of the frame.
+        frame.overlay.quads.extend(title_bar::upper_edge(&viewport));
         let drawn = renderer.render(&frame, &viewport, capture);
         (*state).app.reuse(frame);
         (*state)
@@ -117,7 +118,7 @@ pub(super) unsafe fn described(state: *mut State) -> Option<Described> {
 /// # Safety
 ///
 /// `state` must be the live state of a window of this thread.
-pub(super) unsafe fn do_act(state: *mut State, act: Act) {
+pub(super) unsafe fn do_act(state: *mut State, act: &Act) {
     // SAFETY: the caller guarantees that `state` is live.
     unsafe {
         let Some(tree) = (*state).access.last() else {

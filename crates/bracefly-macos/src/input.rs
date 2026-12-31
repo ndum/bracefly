@@ -207,7 +207,7 @@ pub(crate) enum Raw {
     Text,
 }
 
-/// The codes of kVK_F1 to kVK_F12.
+/// The codes of `kVK_F1` to `kVK_F12`.
 const FUNCTION_KEYS: [u16; 12] = [
     0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F,
 ];
@@ -363,6 +363,7 @@ mod tests {
         }
     }
 
+    #[expect(clippy::unnecessary_wraps, reason = "as what is tested answers")]
     fn key(key: Key, shift: bool, control: bool) -> Option<Event> {
         Some(Event::Key {
             key,
@@ -447,7 +448,7 @@ mod tests {
     }
 
     /// The actions that AppKit names for its key bindings, from the header of
-    /// NSResponder, without the two that lead to them.
+    /// `NSResponder`, without the two that lead to them.
     const NAMED: [&str; 94] = [
         "moveForward:",
         "moveRight:",

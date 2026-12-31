@@ -2,23 +2,18 @@
 //! certificates of the system. It follows where a server leads only when it is told to,
 //! and keeps neither cookies nor answers nor sign-ins.
 
+use crate::apple::{
+    Block, NSData, NSError, NSHTTPURLResponse, NSMutableURLRequest, NSObject, NSString, NSURL,
+    NSURLRequest, NSURLSession, NSURLSessionConfiguration, NSURLSessionDataTask, NSURLSessionTask,
+    Own, Retained, autoreleasepool, own_class,
+};
 use std::net::{IpAddr, ToSocketAddrs};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use block2::DynBlock;
 use bracefly_core::system_error::SystemError;
 use bracefly_core::web::{Answer, MOST, Request};
-use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::ProtocolObject;
-use objc2::{AllocAnyThread, DefinedClass, define_class, msg_send};
-use objc2_foundation::{
-    NSData, NSError, NSHTTPURLResponse, NSMutableURLRequest, NSObject, NSObjectProtocol, NSString,
-    NSURL, NSURLRequest, NSURLSession, NSURLSessionConfiguration, NSURLSessionDataDelegate,
-    NSURLSessionDataTask, NSURLSessionDelegate, NSURLSessionTask, NSURLSessionTaskDelegate,
-    ns_string,
-};
 
 /// How long the server can say nothing, and how long all of it may take, in seconds.
 const SILENCE: f64 = 30.0;
@@ -37,99 +32,100 @@ struct Coming {
     tell: Sender<Result<Answer, SystemError>>,
 }
 
-define_class!(
+own_class! {
     /// Takes the answer to a request part by part, as much of it as counts. Unless the
     /// request is to follow, it stays where it is when the server leads somewhere else, so
     /// that a sign-in goes to nobody but the server that it is for.
-    // SAFETY: NSObject has no requirements for its subclasses, and what it holds can be
-    // used from any thread.
-    #[unsafe(super(NSObject))]
-    #[name = "BraceflyStay"]
-    #[ivars = Coming]
-    struct Stay;
+    struct Stay(Coming): NSObject = "BraceflyStay"
+        with NSURLSessionDelegate, NSURLSessionTaskDelegate, NSURLSessionDataDelegate;
 
-    // SAFETY: the protocol has no requirements.
-    unsafe impl NSObjectProtocol for Stay {}
+    new init();
 
-    // SAFETY: the same.
-    unsafe impl NSURLSessionDelegate for Stay {}
+    - URLSession_task_willPerformHTTPRedirection_newRequest_completionHandler(
+        session: &NSURLSession,
+        task: &NSURLSessionTask,
+        response: &NSHTTPURLResponse,
+        request: &NSURLRequest,
+        go_on: &Block,
+    ) = redirected;
+    - URLSession_task_didCompleteWithError(
+        session: &NSURLSession,
+        task: &NSURLSessionTask,
+        error: Option<&NSError>,
+    ) = completed;
+    - URLSession_dataTask_didReceiveData(
+        session: &NSURLSession,
+        task: &NSURLSessionDataTask,
+        part: &NSData,
+    ) = received;
+}
 
-    // SAFETY: the methods have the types that the protocol says.
-    unsafe impl NSURLSessionTaskDelegate for Stay {
-        #[unsafe(method(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:))]
-        fn redirected(
-            &self,
-            _session: &NSURLSession,
-            _task: &NSURLSessionTask,
-            _response: &NSHTTPURLResponse,
-            request: &NSURLRequest,
-            go_on: &DynBlock<dyn Fn(*mut NSURLRequest)>,
-        ) {
-            let own = self.ivars();
-            // Never from an encrypted connection to one that is not.
-            let scheme = request.URL().and_then(|address| address.scheme());
-            let is_safe = scheme.is_some_and(|scheme| &*scheme == ns_string!("https"));
-            if own.follows && (own.is_plain || is_safe) {
-                go_on.call((std::ptr::from_ref(request).cast_mut(),));
-            } else {
-                // Nothing in its place: what the server said is the answer.
-                go_on.call((std::ptr::null_mut(),));
-            }
-        }
-
-        #[unsafe(method(URLSession:task:didCompleteWithError:))]
-        fn completed(
-            &self,
-            _session: &NSURLSession,
-            task: &NSURLSessionTask,
-            error: Option<&NSError>,
-        ) {
-            let body = self.ivars().body.lock();
-            let body = std::mem::take(&mut *body.unwrap_or_else(PoisonError::into_inner));
-            // One that has all that counts was ended here.
-            let error = error.filter(|_| body.len() < MOST);
-            let answer = error.map_or_else(
-                || {
-                    let response = task.response();
-                    let response =
-                        response.and_then(|own| own.downcast::<NSHTTPURLResponse>().ok());
-                    let status = response.map_or(0, |own| own.statusCode());
-                    let status = u16::try_from(status).unwrap_or(0);
-                    Ok(Answer { status, body })
-                },
-                |error| Err(reason(error)),
-            );
-            // Nobody waits any more when it took too long.
-            let _ = self.ivars().tell.send(answer);
+impl Stay {
+    fn redirected(
+        &self,
+        _session: &NSURLSession,
+        _task: &NSURLSessionTask,
+        _response: &NSHTTPURLResponse,
+        request: &NSURLRequest,
+        go_on: &Block,
+    ) {
+        let own = self.ivars();
+        // Never from an encrypted connection to one that is not.
+        let scheme = request.URL().and_then(|address| address.scheme());
+        let is_safe =
+            scheme.is_some_and(|scheme| scheme.isEqualToString(&NSString::from_str("https")));
+        // SAFETY: the block takes the request that comes next, or nothing.
+        let answer = |next: *const NSURLRequest| unsafe { go_on.call(next) };
+        if own.follows && (own.is_plain || is_safe) {
+            answer(std::ptr::from_ref(request));
+        } else {
+            // Nothing in its place: what the server said is the answer.
+            answer(std::ptr::null());
         }
     }
 
-    // SAFETY: the same.
-    unsafe impl NSURLSessionDataDelegate for Stay {
-        #[unsafe(method(URLSession:dataTask:didReceiveData:))]
-        fn received(&self, _session: &NSURLSession, task: &NSURLSessionDataTask, part: &NSData) {
-            let body = self.ivars().body.lock();
-            let mut body = body.unwrap_or_else(PoisonError::into_inner);
-            body.extend(part.to_vec());
-            // A server can send without an end.
-            if body.len() >= MOST {
-                body.truncate(MOST);
-                task.cancel();
-            }
+    fn completed(&self, _session: &NSURLSession, task: &NSURLSessionTask, error: Option<&NSError>) {
+        let body = self.ivars().body.lock();
+        let body = std::mem::take(&mut *body.unwrap_or_else(PoisonError::into_inner));
+        // One that has all that counts was ended here.
+        let error = error.filter(|_| body.len() < MOST);
+        let answer = error.map_or_else(
+            || {
+                let response = task.response();
+                let response =
+                    { response.as_deref() }.and_then(|own| own.downcast_ref::<NSHTTPURLResponse>());
+                let status = response.map_or(0, NSHTTPURLResponse::statusCode);
+                let status = u16::try_from(status).unwrap_or(0);
+                Ok(Answer { status, body })
+            },
+            |error| Err(reason(error)),
+        );
+        // Nobody waits any more when it took too long.
+        let _ = self.ivars().tell.send(answer);
+    }
+}
+
+impl Stay {
+    fn received(&self, _session: &NSURLSession, task: &NSURLSessionDataTask, part: &NSData) {
+        let body = self.ivars().body.lock();
+        let mut body = body.unwrap_or_else(PoisonError::into_inner);
+        body.extend(part.to_vec());
+        // A server can send without an end.
+        if body.len() >= MOST {
+            body.truncate(MOST);
+            task.cancel();
         }
     }
-);
+}
 
 impl Stay {
     fn new(request: &Request, tell: Sender<Result<Answer, SystemError>>) -> Retained<Self> {
-        let own = Self::alloc().set_ivars(Coming {
+        Self::init(Coming {
             follows: request.follows,
             is_plain: request.is_plain,
             body: Mutex::default(),
             tell,
-        });
-        // SAFETY: NSObject begins this way.
-        unsafe { msg_send![super(own), init] }
+        })
     }
 }
 
@@ -158,7 +154,7 @@ fn is_near(host: &str, port: u16) -> bool {
 ///
 /// Why there is none.
 pub(crate) fn ask(request: &Request) -> Result<Answer, SystemError> {
-    autoreleasepool(|_| sent(request))
+    autoreleasepool(|| sent(request))
 }
 
 fn sent(request: &Request) -> Result<Answer, SystemError> {
@@ -174,9 +170,13 @@ fn sent(request: &Request) -> Result<Answer, SystemError> {
         let (name, value) = (NSString::from_str(name), NSString::from_str(value));
         asked.setValue_forHTTPHeaderField(Some(&value), &name);
     }
+    // Else macOS tells every server which languages the user reads.
+    let (name, value) = ("Accept-Language", "en");
+    let (name, value) = (NSString::from_str(name), NSString::from_str(value));
+    asked.setValue_forHTTPHeaderField(Some(&value), &name);
     if let Some(body) = &request.body {
-        asked.setHTTPMethod(ns_string!("POST"));
-        asked.setHTTPBody(Some(&NSData::with_bytes(body.as_bytes())));
+        asked.setHTTPMethod(&NSString::from_str("POST"));
+        asked.setHTTPBody(Some(&NSData::from_slice(body.as_bytes())));
     }
     let settings = NSURLSessionConfiguration::ephemeralSessionConfiguration();
     settings.setTimeoutIntervalForRequest(SILENCE);
@@ -187,9 +187,8 @@ fn sent(request: &Request) -> Result<Answer, SystemError> {
     settings.setWaitsForConnectivity(is_near);
     settings.setHTTPShouldSetCookies(false);
     // The system asks for this by itself only of a program that allows no connection
-    // without encryption. SAFETY: the setting takes a version as its number in 16 bits,
-    // and there is this one.
-    let () = unsafe { msg_send![&settings, setTLSMinimumSupportedProtocolVersion: TLS_1_2] };
+    // without encryption.
+    settings.setTLSMinimumSupportedProtocolVersion(TLS_1_2);
     let (tell, told) = mpsc::channel();
     let stay = Stay::new(request, tell);
     // SAFETY: without a queue the session makes one of its own, and `stay` can be used
@@ -197,7 +196,7 @@ fn sent(request: &Request) -> Result<Answer, SystemError> {
     let session = unsafe {
         NSURLSession::sessionWithConfiguration_delegate_delegateQueue(
             &settings,
-            Some(ProtocolObject::from_ref(&*stay)),
+            Some(stay.as_ref()),
             None,
         )
     };
@@ -227,9 +226,15 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::thread::JoinHandle;
 
-    use super::ask;
+    use super::{Stay, ask};
+    use crate::apple::tests::on_a_mac::compared_with_macos;
     use bracefly_core::system_error::SystemError;
     use bracefly_core::web::{Answer, MOST, Request};
+
+    #[test]
+    fn macos_can_call_what_waits_for_an_answer() {
+        compared_with_macos::<Stay>();
+    }
 
     /// Reads what a program asks over `line`: the head, an empty line and the body.
     fn asked_over(line: &TcpStream) -> String {
@@ -307,6 +312,7 @@ mod tests {
         let asked = asked.join().expect("the server");
         let is_so = asked[0].starts_with("GET /a/b?c=d%20e HTTP/1.1\r\n")
             && asked[0].contains("Authorization: Bearer secret\r\n")
+            && asked[0].contains("Accept-Language: en\r\n")
             && !asked[1].to_ascii_lowercase().contains("cookie")
             && asked[2].starts_with("POST /a/b")
             && asked[2].ends_with("\r\n\r\n{\"a\":\"ä\"}");

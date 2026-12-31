@@ -3,15 +3,14 @@
 //! end of what an input method composes.
 
 use super::EditorView;
+use crate::apple::{
+    NSApplication, NSArray, NSEvent, NSEventModifierFlags, NSEventType, Own, Retained,
+};
 use crate::input::{Held, Raw, arrow, command_of_place, keys_pressed, milliseconds, raw};
 use crate::menu::{in_language, shortcut_label};
 use bracefly_core::composition::Composition;
 use bracefly_core::gesture::DoublePress;
 use bracefly_core::ui::{Command, Event, Language, Modifiers};
-use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
-use objc2_foundation::NSArray;
 
 /// Whether the menu bar is only asked what the keys of an event run, and what it says.
 /// It knows the keys of its items on the layout of the user alone.
@@ -111,7 +110,7 @@ impl EditorView {
         let gesture = arrow(code).and_then(|key| twice.event(key));
         self.end_presses(event);
         let typed = event.charactersByApplyingModifiers(NSEventModifierFlags::empty());
-        let typed = typed.map(|typed| crate::plain(&typed));
+        let typed = typed.map(|typed| typed.to_string());
         let keys = keys_pressed(code, &typed.unwrap_or_default(), held);
         let (keys, command) = match gesture {
             Some(Event::Command(command)) => (format!("⌥, {keys}"), Some(command)),
@@ -232,7 +231,7 @@ impl EditorView {
             Raw::Key(key) => self.dispatch(&Event::Key { key, modifiers }),
             Raw::Sign(sign) => self.dispatch(&Event::Text(sign.to_string())),
             Raw::Control => {
-                let typed = event.characters().map(|typed| crate::plain(&typed));
+                let typed = event.characters().map(|typed| typed.to_string());
                 if let Some(mut typed) = typed.filter(|typed| !typed.is_empty()) {
                     // With Space it is the sign with the number zero.
                     if typed == " " {
@@ -272,7 +271,7 @@ impl EditorView {
             && !event.modifierFlags().intersects(others)
             && self.window().is_some_and(|window| window.isKeyWindow());
         if ours {
-            self.keyDown(event);
+            self.key_down(event);
         }
         ours
     }

@@ -50,11 +50,19 @@ pkgutil --expand-full "$name.pkg" "$folder/expanded"
 codesign --verify --strict "$folder/expanded/Bracefly.pkg/Payload/Bracefly.app"
 
 # The disk image, with the app beside a link to the folder Applications, onto which one
-# drags it.
+# drags it. hdiutil fills a disk for it and gives up when macOS is still looking at that new
+# disk as it lets go of it ("Resource busy"), which is chance. So it gets five tries.
 cp -R "$app" "$folder/image/"
 ln -s /Applications "$folder/image/Applications"
-hdiutil create -quiet -volname "Bracefly $version" -srcfolder "$folder/image" \
-    -fs APFS -format ULMO "$name.dmg"
+try=1
+until hdiutil create -volname "Bracefly $version" -srcfolder "$folder/image" \
+    -fs APFS -format ULMO -ov "$name.dmg" >"$folder/said" 2>&1; do
+    echo "The disk image failed, try $try of 5:" >&2
+    cat "$folder/said" >&2
+    [ "$try" -lt 5 ] || exit 1
+    sleep "$try"
+    try=$((try + 1))
+done
 hdiutil verify -quiet "$name.dmg"
 
 for file in "$name.pkg" "$name.dmg"; do

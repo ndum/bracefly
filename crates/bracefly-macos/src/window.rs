@@ -2,7 +2,7 @@
 //!
 //! The windows of a start show before the application runs, and the application
 //! delegate is the delegate of every window. The content of a window is an
-//! [`EditorView`], a layer-backed view whose CAMetalLayer the renderer draws
+//! [`EditorView`], a layer-backed view whose `CAMetalLayer` the renderer draws
 //! into: the layer asks its delegate, which is the view, whenever it needs
 //! display, and the view asks the core's app for the frame of its viewport. Key
 //! presses go through the system's text input, which hands the view composed
@@ -12,11 +12,21 @@
 
 mod application;
 mod drawing;
+mod input;
 mod keys;
 mod menus;
 mod pointer;
 mod windows;
 
+use crate::apple::{
+    AnyObject, CALayer, CAMetalLayer, Counted, MainThreadMarker, NSAppearance,
+    NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSArray, NSColor,
+    NSControlStateValueOff, NSControlStateValueOn, NSCursor, NSDragOperation, NSDraggingInfo,
+    NSEvent, NSEventModifierFlags, NSMenuItem, NSPasteboard, NSPasteboardType,
+    NSPasteboardTypeFileURL, NSPasteboardTypeString, NSPoint, NSRect, NSSize, NSString,
+    NSTrackingArea, NSTrackingAreaOptions, NSURL, NSView, NSViewLayerContentsPlacement,
+    NSViewLayerContentsRedrawPolicy, NSWindow, Own, Retained, autoreleasepool, own_class,
+};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -29,29 +39,10 @@ use bracefly_core::theme::Appearance;
 use bracefly_core::ui::{
     App, Command, Event, Key, Language, Modifiers, MouseAction, Placement, Style,
 };
-use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{AnyObject, ProtocolObject, Sel};
-use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
-};
-use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSApplication, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSCursor,
-    NSDragOperation, NSDraggingInfo, NSEvent, NSEventModifierFlags, NSMenuItem,
-    NSMenuItemValidation, NSPasteboard, NSPasteboardType, NSPasteboardTypeFileURL,
-    NSPasteboardTypeString, NSServicesMenuRequestor, NSTextInputClient, NSTrackingArea,
-    NSTrackingAreaOptions, NSView, NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy,
-    NSWindow,
-};
-use objc2_foundation::{
-    NSArray, NSAttributedString, NSAttributedStringKey, NSNotFound, NSObjectProtocol, NSPoint,
-    NSRange, NSRangePointer, NSRect, NSSize, NSString, NSUInteger, NSURL,
-};
-use objc2_quartz_core::{CALayer, CAMetalLayer};
 
 use crate::Error;
 use crate::access::{Access, Element};
-use crate::input::{command_event, milliseconds};
+use crate::input::milliseconds;
 use crate::ipc::Request;
 use crate::owed::Owed;
 use crate::platform::MacPlatform;
@@ -105,15 +96,14 @@ thread_local! {
 
 /// The paths of the files and folders that a drag carries; Finder puts
 /// file reference URLs on the pasteboard, which become paths here.
-fn dragged_paths(info: &ProtocolObject<dyn NSDraggingInfo>) -> Vec<PathBuf> {
+fn dragged_paths(info: &NSDraggingInfo) -> Vec<PathBuf> {
     let Some(items) = info.draggingPasteboard().pasteboardItems() else {
         return Vec::new();
     };
     items
         .iter()
         .filter_map(|item| {
-            // SAFETY: a constant of AppKit.
-            let text = item.stringForType(unsafe { NSPasteboardTypeFileURL })?;
+            let text = item.stringForType(NSPasteboardTypeFileURL)?;
             let url = NSURL::URLWithString(&text)?;
             let path = url.filePathURL()?.path()?;
             Some(PathBuf::from(path.to_string()))
@@ -191,8 +181,7 @@ fn system_appearance() -> Appearance {
         return Appearance::Dark;
     };
     let appearance = NSApplication::sharedApplication(mtm).effectiveAppearance();
-    // SAFETY: constants of AppKit.
-    let (light, dark) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
+    let (light, dark) = (NSAppearanceNameAqua, NSAppearanceNameDarkAqua);
     let best = appearance.bestMatchFromAppearancesWithNames(&NSArray::from_slice(&[light, dark]));
     if best.is_some_and(|name| name.isEqualToString(dark)) {
         Appearance::Dark
@@ -247,549 +236,462 @@ pub(crate) struct ViewIvars {
     access: Access,
 }
 
-define_class!(
-    // SAFETY: NSView has no subclassing requirements beyond those of
-    // NSResponder, which this view meets, and it does not implement Drop.
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "BraceflyView"]
-    #[ivars = ViewIvars]
-    pub(crate) struct EditorView;
+own_class! {
+    /// The content of a window. The renderer draws into its layer, and the keys and the mouse
+    /// go to the app through it.
+    pub(crate) struct EditorView(ViewIvars): NSView, main = "BraceflyView"
+        with NSMenuItemValidation, NSServicesMenuRequestor, NSTextInputClient;
 
-    impl EditorView {
-        #[unsafe(method(acceptsFirstResponder))]
-        fn accepts_first_responder(&self) -> bool {
-            true
-        }
+    new initWithFrame(frame: NSRect);
 
-        /// Light or dark changed: the next frame takes the other palette.
-        #[unsafe(method(viewDidChangeEffectiveAppearance))]
-        fn view_did_change_effective_appearance(&self) {
-            // While the app is busy, the change came from a call of its own,
-            // which colours the title bar itself.
-            if let Ok(state) = self.ivars().state.try_borrow() {
-                let own = state.as_ref().and_then(|state| state.style.appearance);
-                self.color_title_bar(own);
-            }
-            self.setNeedsDisplay(true);
-        }
+    super flagsChanged(event: &NSEvent) = view_changes_flags;
+    super performKeyEquivalent(event: &NSEvent) -> bool = view_performs_key_equivalent;
+    super setFrameSize(size: NSSize) = view_sets_frame_size;
+    super validRequestorForSendType_returnType(
+        taken: Option<&NSPasteboardType>,
+        given: Option<&NSPasteboardType>,
+    ) -> Option<Retained<AnyObject>> = view_finds_requestor;
+    super viewDidChangeBackingProperties() = view_changes_backing_properties;
 
-        /// Files and folders dragged over the view may be dropped.
-        #[unsafe(method(draggingEntered:))]
-        fn dragging_entered(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
-            if dragged_paths(sender).is_empty() {
-                NSDragOperation::None
-            } else {
-                NSDragOperation::Copy
-            }
-        }
-
-        /// Dropped files open in this window, a dropped folder as Open opens
-        /// it.
-        #[unsafe(method(performDragOperation:))]
-        fn perform_drag_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
-            let paths = dragged_paths(sender);
-            let dropped = !paths.is_empty();
-            if dropped {
-                self.dispatch(&Event::Dropped(paths));
-            }
-            dropped
-        }
-
-        #[unsafe(method(isOpaque))]
-        fn is_opaque(&self) -> bool {
-            true
-        }
-
-        #[unsafe(method_id(makeBackingLayer))]
-        fn make_backing_layer(&self) -> Retained<CALayer> {
-            Retained::into_super(self.ivars().layer.clone())
-        }
-
-        /// The layer needs display. AppKit calls `updateLayer` and
-        /// `drawRect:` for a layer of its own making only.
-        #[unsafe(method(displayLayer:))]
-        fn display_layer(&self, _layer: &CALayer) {
-            autoreleasepool(|_| self.draw());
-        }
-
-        #[unsafe(method(setFrameSize:))]
-        fn set_frame_size(&self, size: NSSize) {
-            // SAFETY: NSView's own setFrameSize:, with the same argument.
-            let () = unsafe { msg_send![super(self), setFrameSize: size] };
-            self.fit_to_backing();
-        }
-
-        #[unsafe(method(viewDidChangeBackingProperties))]
-        fn view_did_change_backing_properties(&self) {
-            // SAFETY: NSView's own viewDidChangeBackingProperties.
-            let () = unsafe { msg_send![super(self), viewDidChangeBackingProperties] };
-            self.fit_to_backing();
-        }
-
-        /// Asked for a key with Command or Control and for a function key
-        /// before the menu bar gets it: Option pressed twice and held takes Up
-        /// and Down before Extend and Shrink Selection do (⌥ ↑, ⌥ ↓), and
-        /// Control and Tab switch tabs, of which AppKit keeps the one with
-        /// Shift for itself when no menu has it.
-        #[unsafe(method(performKeyEquivalent:))]
-        fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
-            self.key_is_looked_up(event)
-                || self.key_for_terminal(event)
-                || self.key_in_gestures(event)
-                || self.key_switches_tabs(event)
-                || self.key_in_no_menu(event)
-                // SAFETY: NSView's own performKeyEquivalent:, with the same
-                // argument.
-                || unsafe { msg_send![super(self), performKeyEquivalent: event] }
-        }
-
-        #[unsafe(method(keyDown:))]
-        fn key_down(&self, event: &NSEvent) {
-            // As over the system's own texts, the pointer is not in the way of
-            // what is typed.
-            NSCursor::setHiddenUntilMouseMoves(true);
-            if self.key_is_looked_up(event)
-                || self.key_for_terminal(event)
-                || self.key_in_gestures(event)
-            {
-                return;
-            }
-            let flags = event.modifierFlags();
-            // Return with Shift goes to the previous match of the search and
-            // with Shift and Command types a new line into its query; the
-            // system's text input would make both a plain new line. A
-            // composition under way, such as a dead key, keeps the key. 36 is
-            // kVK_Return and 76 kVK_ANSI_KeypadEnter.
-            if matches!(event.keyCode(), 36 | 76)
-                && flags.intersects(NSEventModifierFlags::Shift | NSEventModifierFlags::Command)
-                && !self.is_composing()
-            {
-                self.dispatch(&Event::Key {
-                    key: Key::Enter,
-                    modifiers: Modifiers {
-                        shift: flags.contains(NSEventModifierFlags::Shift),
-                        control: flags.contains(NSEventModifierFlags::Command),
-                        alt: false,
-                    },
-                });
-                return;
-            }
-            if let Some(command) = command_beside_menu(event) {
-                self.run_shortcut(command);
-                return;
-            }
-            // The system's text input composes dead keys and text and calls
-            // back insertText: or doCommandBySelector:.
-            self.interpretKeyEvents(&NSArray::from_slice(&[event]));
-        }
-
-        /// Follows the modifier keys for the gestures of Option pressed twice
-        /// and held and of Shift pressed twice; another modifier ends them,
-        /// also one that is held.
-        #[unsafe(method(flagsChanged:))]
-        fn flags_changed(&self, event: &NSEvent) {
-            let time = milliseconds(event.timestamp());
-            let flags = event.modifierFlags();
-            let others = NSEventModifierFlags::Control | NSEventModifierFlags::Command;
-            let mut option = self.ivars().double_option.get();
-            // 58 and 61 are kVK_Option and kVK_RightOption.
-            if !matches!(event.keyCode(), 58 | 61)
-                || flags.intersects(others | NSEventModifierFlags::Shift)
-            {
-                option.other_key(time);
-            } else if flags.contains(NSEventModifierFlags::Option) {
-                option.press(time);
-            } else {
-                option.release(time);
-            }
-            self.ivars().double_option.set(option);
-            let mut shift = self.ivars().double_shift.get();
-            let mut twice = false;
-            // 56 and 60 are kVK_Shift and kVK_RightShift.
-            if !matches!(event.keyCode(), 56 | 60)
-                || flags.intersects(others | NSEventModifierFlags::Option)
-            {
-                shift.other_key(time);
-            } else if flags.contains(NSEventModifierFlags::Shift) {
-                shift.press(time);
-            } else {
-                twice = shift.release(time);
-            }
-            self.ivars().double_shift.set(shift);
-            if twice {
-                self.shift_pressed_twice();
-            }
-            // SAFETY: NSResponder's own flagsChanged:.
-            let () = unsafe { msg_send![super(self), flagsChanged: event] };
-        }
-
-        #[unsafe(method(scrollWheel:))]
-        fn scroll_wheel(&self, event: &NSEvent) {
-            let point = self.pixel_point(event);
-            self.scroll(
-                (event.scrollingDeltaX(), event.scrollingDeltaY()),
-                event.hasPreciseScrollingDeltas(),
-                point,
-            );
-        }
-
-        /// The action of the menu bar's items, whose tags tell the commands.
-        #[unsafe(method(runCommand:))]
-        fn run_command(&self, sender: Option<&AnyObject>) {
-            if let Some(command) = menu_bar::command_of(sender) {
-                self.run_from_menu(command);
-            }
-        }
-
-        // The six commands that the text fields of the system's panels have
-        // as well come with the selectors of the system.
-
-        /// The action of the menu item Undo (⌘ Z).
-        #[unsafe(method(undo:))]
-        fn undo(&self, _sender: Option<&AnyObject>) {
-            self.run_from_menu(Command::Undo);
-        }
-
-        /// The action of the menu item Redo (⌘ ⇧ Z).
-        #[unsafe(method(redo:))]
-        fn redo(&self, _sender: Option<&AnyObject>) {
-            self.run_from_menu(Command::Redo);
-        }
-
-        /// The action of the menu item Cut (⌘ X).
-        #[unsafe(method(cut:))]
-        fn cut(&self, _sender: Option<&AnyObject>) {
-            self.run_from_menu(Command::Cut);
-        }
-
-        /// The action of the menu item Copy (⌘ C).
-        #[unsafe(method(copy:))]
-        fn copy(&self, _sender: Option<&AnyObject>) {
-            self.run_from_menu(Command::Copy);
-        }
-
-        /// The action of the menu item Paste (⌘ V).
-        #[unsafe(method(paste:))]
-        fn paste(&self, _sender: Option<&AnyObject>) {
-            self.run_from_menu(Command::Paste);
-        }
-
-        /// The action of the menu item Select All (⌘ A).
-        #[unsafe(method(selectAll:))]
-        fn select_all(&self, _sender: Option<&AnyObject>) {
-            self.run_from_menu(Command::SelectAll);
-        }
-
-        /// The action of the entries of the context menu: the tag is the
-        /// entry's place in the menu. The command goes through the main queue,
-        /// after the call that shows the menu.
-        #[unsafe(method(contextMenuEntry:))]
-        fn context_menu_entry(&self, sender: Option<&AnyObject>) {
-            let item = sender.and_then(|sender| sender.downcast_ref::<NSMenuItem>());
-            let tag = item.and_then(|item| usize::try_from(item.tag()).ok());
-            let command = tag.and_then(|tag| MENU.with(|menu| menu.borrow().get(tag).copied()));
-            if let Some(command) = command {
-                post(self.ivars().id.get(), Event::Command(command));
-            }
-        }
-
-        /// The system's key for the menu of what has the keys, ⌃ ⏎ unless the
-        /// user has it otherwise.
-        #[unsafe(method(showContextMenuForSelection:))]
-        fn show_context_menu(&self, _sender: Option<&AnyObject>) {
-            self.end_gestures();
-            self.dispatch(&Event::ContextMenu(None));
-        }
-
-        /// The secondary button asks for the context menu.
-        #[unsafe(method(rightMouseDown:))]
-        fn right_mouse_down(&self, event: &NSEvent) {
-            self.end_gestures();
-            self.dispatch(&Event::ContextMenu(Some(self.pixel_point(event))));
-        }
-
-        /// The middle button closes a tab, and those of the thumb go back and
-        /// forward. The system counts the buttons from zero on: left, right,
-        /// middle, then the others.
-        #[unsafe(method(otherMouseDown:))]
-        fn other_mouse_down(&self, event: &NSEvent) {
-            self.end_gestures();
-            match event.buttonNumber() {
-                2 => {
-                    let (x, y) = self.pixel_point(event);
-                    self.dispatch(&Event::MiddlePress { x, y });
-                }
-                3 => self.dispatch(&Event::Command(Command::Back)),
-                4 => self.dispatch(&Event::Command(Command::Forward)),
-                _ => {}
-            }
-        }
-
-        #[unsafe(method(mouseDown:))]
-        fn mouse_down(&self, event: &NSEvent) {
-            self.end_gestures();
-            // Control with a click is the secondary click on macOS.
-            if event
-                .modifierFlags()
-                .contains(NSEventModifierFlags::Control)
-            {
-                self.dispatch(&Event::ContextMenu(Some(self.pixel_point(event))));
-                return;
-            }
-            // The system counts the clicks in a row after its own settings.
-            let clicks = u32::try_from(event.clickCount()).unwrap_or(1);
-            self.mouse(event, MouseAction::Press { clicks });
-        }
-
-        #[unsafe(method(mouseDragged:))]
-        fn mouse_dragged(&self, event: &NSEvent) {
-            self.mouse(event, MouseAction::Drag);
-        }
-
-        #[unsafe(method(mouseUp:))]
-        fn mouse_up(&self, event: &NSEvent) {
-            self.mouse(event, MouseAction::Release);
-            let at = self.pixel_point(event);
-            if self.ivars().pointer.get().is_some() {
-                self.ivars().pointer.set(Some(at));
-            }
-            self.shape_pointer(at);
-        }
-
-        #[unsafe(method(mouseEntered:))]
-        fn mouse_entered(&self, event: &NSEvent) {
-            self.move_pointer(self.pixel_point(event));
-        }
-
-        #[unsafe(method(mouseMoved:))]
-        fn mouse_moved(&self, event: &NSEvent) {
-            self.move_pointer(self.pixel_point(event));
-        }
-
-        #[unsafe(method(mouseExited:))]
-        fn mouse_exited(&self, _event: &NSEvent) {
-            self.leave_pointer();
-        }
-
-        /// AppKit asks for the shape of the pointer; NSView's own
-        /// answer is the arrow.
-        #[unsafe(method(cursorUpdate:))]
-        fn cursor_update(&self, event: &NSEvent) {
-            self.shape_pointer(self.pixel_point(event));
-        }
-
-        /// AppKit asks for each service, many times while the menu Services is
-        /// open, whether this view has what the service takes and takes what it
-        /// gives: text, and only a selected one goes out.
-        #[unsafe(method_id(validRequestorForSendType:returnType:))]
-        fn valid_requestor(
-            &self,
-            taken: Option<&NSPasteboardType>,
-            given: Option<&NSPasteboardType>,
-        ) -> Option<Retained<AnyObject>> {
-            // SAFETY: a constant of AppKit.
-            let text = unsafe { NSPasteboardTypeString };
-            let is_text = |kind: Option<&NSPasteboardType>| {
-                kind.is_none_or(|kind| kind.isEqualToString(text))
-            };
-            if is_text(taken) && is_text(given) && (taken.is_none() || self.has_selection()) {
-                Some(self.retain().into())
-            } else {
-                // SAFETY: NSResponder's own method, with the same arguments.
-                unsafe {
-                    msg_send![super(self), validRequestorForSendType: taken, returnType: given]
-                }
-            }
-        }
-    }
-
-    unsafe impl NSMenuItemValidation for EditorView {
-        /// Before a menu of the menu bar shows: every command goes to this
-        /// view, and what one of them switches has a check mark while it is on.
-        /// A command without a key is dimmed while it can do nothing; the
-        /// others are not, because their keys come this way.
-        #[unsafe(method(validateMenuItem:))]
-        fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
-            menu_bar::command_of(Some(item)).is_none_or(|command| {
-                item.setState(if self.is_on(command) {
-                    NSControlStateValueOn
-                } else {
-                    NSControlStateValueOff
-                });
-                menu::shortcut_label(command).is_some() || self.can_do(command)
-            })
-        }
-    }
-
-    unsafe impl NSServicesMenuRequestor for EditorView {
-        /// A service takes what Copy takes.
-        #[unsafe(method(writeSelectionToPasteboard:types:))]
-        fn write_selection(
-            &self,
-            pasteboard: &NSPasteboard,
-            _types: &NSArray<NSPasteboardType>,
-        ) -> bool {
-            self.has_selection() && self.run_with(Command::Copy, pasteboard)
-        }
-
-        /// What a service gives comes as Paste brings it.
-        #[unsafe(method(readSelectionFromPasteboard:))]
-        fn read_selection(&self, pasteboard: &NSPasteboard) -> bool {
-            self.run_with(Command::Paste, pasteboard)
-        }
-    }
-
-    unsafe impl NSObjectProtocol for EditorView {}
-
-    // What screen readers ask the window for. The view itself is no part of it,
-    // so that its parts lie right in the window.
-    impl EditorView {
-        #[unsafe(method_id(accessibilityChildren))]
-        fn accessibility_children(&self) -> Option<Retained<NSArray<Element>>> {
-            self.top_elements()
-        }
-
-        #[unsafe(method_id(accessibilityChildrenInNavigationOrder))]
-        fn accessibility_children_in_order(&self) -> Option<Retained<NSArray<Element>>> {
-            self.top_elements()
-        }
-
-        #[unsafe(method_id(accessibilityFocusedUIElement))]
-        fn accessibility_focused(&self) -> Option<Retained<Element>> {
-            self.focused_element()
-        }
-
-        #[unsafe(method_id(accessibilityHitTest:))]
-        fn accessibility_hit_test(&self, point: NSPoint) -> Option<Retained<AnyObject>> {
-            let own = self.element_at(point).map(Into::into);
-            // Between the parts lies the window.
-            own.or_else(|| self.window().map(Into::into))
-        }
-    }
-
-    unsafe impl NSTextInputClient for EditorView {
-        #[unsafe(method(insertText:replacementRange:))]
-        fn insert_text(&self, string: &AnyObject, _replacement_range: NSRange) {
-            self.compose(None);
-            let text = text_of(string);
-            if !text.is_empty() {
-                self.dispatch(&Event::Text(text));
-            }
-        }
-
-        #[unsafe(method(doCommandBySelector:))]
-        fn do_command_by_selector(&self, selector: Sel) {
-            let name = selector.name().to_string_lossy();
-            if let Some(event) = command_event(&name) {
-                self.dispatch(&event);
-            }
-        }
-
-        #[unsafe(method(setMarkedText:selectedRange:replacementRange:))]
-        fn set_marked_text(
-            &self,
-            string: &AnyObject,
-            selected_range: NSRange,
-            _replacement_range: NSRange,
-        ) {
-            let start = selected_range.location;
-            let chosen = start..start.saturating_add(selected_range.length);
-            self.compose(Composition::new(&text_of(string), chosen, start));
-        }
-
-        /// The system ends a composition and keeps what it has so far, as if
-        /// it had been typed; to drop it, it marks an empty text.
-        #[unsafe(method(unmarkText))]
-        fn unmark_text(&self) {
-            self.type_composition();
-        }
-
-        /// What is selected in the composition, or its cursor. The text of
-        /// the editor counts for nothing here, and so the composition begins
-        /// at zero.
-        #[unsafe(method(selectedRange))]
-        fn selected_range(&self) -> NSRange {
-            let marked = self.ivars().marked.borrow();
-            let own = marked.as_ref().map_or(0..0, Composition::selected);
-            NSRange::new(own.start, own.len())
-        }
-
-        #[unsafe(method(markedRange))]
-        fn marked_range(&self) -> NSRange {
-            let marked = self.ivars().marked.borrow();
-            marked.as_ref().map_or(NSRange::new(not_found(), 0), |own| {
-                NSRange::new(0, own.text().encode_utf16().count())
-            })
-        }
-
-        #[unsafe(method(hasMarkedText))]
-        fn has_marked_text(&self) -> bool {
-            self.is_composing()
-        }
-
-        #[unsafe(method_id(attributedSubstringForProposedRange:actualRange:))]
-        fn attributed_substring(
-            &self,
-            _range: NSRange,
-            _actual_range: NSRangePointer,
-        ) -> Option<Retained<NSAttributedString>> {
-            None
-        }
-
-        #[unsafe(method_id(validAttributesForMarkedText))]
-        fn valid_attributes_for_marked_text(&self) -> Retained<NSArray<NSAttributedStringKey>> {
-            NSArray::new()
-        }
-
-        /// The rectangle next to which the system shows its windows for the
-        /// input, such as the one with the emoji or the proposals of an input
-        /// method: the `range` of the composition, the cursor without one, or
-        /// the top left corner of the view while none shows.
-        #[unsafe(method(firstRectForCharacterRange:actualRange:))]
-        fn first_rect_for_character_range(
-            &self,
-            range: NSRange,
-            _actual_range: NSRangePointer,
-        ) -> NSRect {
-            let caret = self.ivars().caret.get().unwrap_or_default();
-            let marked = self.ivars().marked.borrow();
-            let caret = match (caret.composed, marked.as_ref()) {
-                (Some(area), Some(own)) => {
-                    let end = range.location.saturating_add(range.length);
-                    own.place_of(range.location..end, area)
-                }
-                _ => caret.rect,
-            };
-            self.on_screen(caret)
-        }
-
-        #[unsafe(method(characterIndexForPoint:))]
-        fn character_index_for_point(&self, _point: NSPoint) -> NSUInteger {
-            not_found()
-        }
-    }
-);
-
-/// `NSNotFound` as an index.
-fn not_found() -> NSUInteger {
-    NSNotFound.cast_unsigned()
+    - acceptsFirstResponder() -> bool = accepts_first_responder;
+    - viewDidChangeEffectiveAppearance() = view_did_change_effective_appearance;
+    - draggingEntered(sender: &NSDraggingInfo) -> NSDragOperation = dragging_entered;
+    - performDragOperation(sender: &NSDraggingInfo) -> bool = perform_drag_operation;
+    - isOpaque() -> bool = is_opaque;
+    - makeBackingLayer() -> Retained<CAMetalLayer> = make_backing_layer;
+    - displayLayer(layer: &CALayer) = display_layer;
+    - setFrameSize(size: NSSize) = set_frame_size;
+    - viewDidChangeBackingProperties() = view_did_change_backing_properties;
+    - performKeyEquivalent(event: &NSEvent) -> bool = perform_key_equivalent;
+    - keyDown(event: &NSEvent) = key_down;
+    - flagsChanged(event: &NSEvent) = flags_changed;
+    - scrollWheel(event: &NSEvent) = scroll_wheel;
+    - runCommand(sender: Option<&AnyObject>) = run_command;
+    - undo(sender: Option<&AnyObject>) = undo;
+    - redo(sender: Option<&AnyObject>) = redo;
+    - cut(sender: Option<&AnyObject>) = cut;
+    - copy(sender: Option<&AnyObject>) = copy;
+    - paste(sender: Option<&AnyObject>) = paste;
+    - selectAll(sender: Option<&AnyObject>) = select_all;
+    - contextMenuEntry(sender: Option<&AnyObject>) = context_menu_entry;
+    - showContextMenuForSelection(sender: Option<&AnyObject>) = show_context_menu;
+    - rightMouseDown(event: &NSEvent) = right_mouse_down;
+    - otherMouseDown(event: &NSEvent) = other_mouse_down;
+    - mouseDown(event: &NSEvent) = mouse_down;
+    - mouseDragged(event: &NSEvent) = mouse_dragged;
+    - mouseUp(event: &NSEvent) = mouse_up;
+    - mouseEntered(event: &NSEvent) = mouse_entered;
+    - mouseMoved(event: &NSEvent) = mouse_moved;
+    - mouseExited(event: &NSEvent) = mouse_exited;
+    - cursorUpdate(event: &NSEvent) = cursor_update;
+    - validRequestorForSendType_returnType(
+        taken: Option<&NSPasteboardType>,
+        given: Option<&NSPasteboardType>,
+    ) -> Option<Retained<AnyObject>> = valid_requestor;
+    - validateMenuItem(item: &NSMenuItem) -> bool = validate_menu_item;
+    - writeSelectionToPasteboard_types(
+        pasteboard: &NSPasteboard,
+        types: &NSArray<NSPasteboardType>,
+    ) -> bool = write_selection;
+    - readSelectionFromPasteboard(pasteboard: &NSPasteboard) -> bool = read_selection;
+    - accessibilityChildren() -> Option<Retained<NSArray<Element>>> = accessibility_children;
+    - accessibilityChildrenInNavigationOrder() -> Option<Retained<NSArray<Element>>>
+        = accessibility_children_in_order;
+    - accessibilityFocusedUIElement() -> Option<Retained<Element>> = accessibility_focused;
+    - accessibilityHitTest(point: NSPoint) -> Option<Retained<AnyObject>> = accessibility_hit_test;
+    - insertText_replacementRange(string: &AnyObject, replacement_range: NSRange) = insert_text;
+    - doCommandBySelector(selector: Sel) = do_command_by_selector;
+    - setMarkedText_selectedRange_replacementRange(
+        string: &AnyObject,
+        selected_range: NSRange,
+        replacement_range: NSRange,
+    ) = set_marked_text;
+    - unmarkText() = unmark_text;
+    - selectedRange() -> NSRange = selected_range;
+    - markedRange() -> NSRange = marked_range;
+    - hasMarkedText() -> bool = has_marked_text;
+    - attributedSubstringForProposedRange_actualRange(
+        range: NSRange,
+        actual_range: *mut NSRange,
+    ) -> Option<Retained<NSAttributedString>> = attributed_substring;
+    - validAttributesForMarkedText() -> Retained<NSArray<NSAttributedStringKey>>
+        = valid_attributes_for_marked_text;
+    - firstRectForCharacterRange_actualRange(range: NSRange, actual_range: *mut NSRange) -> NSRect
+        = first_rect_for_character_range;
+    - characterIndexForPoint(point: NSPoint) -> NSUInteger = character_index_for_point;
 }
 
-/// The text of an NSString or NSAttributedString from the text input.
-fn text_of(string: &AnyObject) -> String {
-    if let Some(attributed) = string.downcast_ref::<NSAttributedString>() {
-        crate::plain(&attributed.string())
-    } else if let Some(own) = string.downcast_ref::<NSString>() {
-        crate::plain(own)
-    } else {
-        String::new()
+// What macOS calls of a view.
+#[expect(
+    clippy::missing_const_for_fn,
+    clippy::unused_self,
+    reason = "macOS asks the object, whatever that needs"
+)]
+impl EditorView {
+    fn accepts_first_responder(&self) -> bool {
+        true
+    }
+
+    /// Light or dark changed: the next frame takes the other palette.
+    fn view_did_change_effective_appearance(&self) {
+        // While the app is busy, the change came from a call of its own,
+        // which colours the title bar itself.
+        if let Ok(state) = self.ivars().state.try_borrow() {
+            let own = state.as_ref().and_then(|state| state.style.appearance);
+            self.color_title_bar(own);
+        }
+        self.setNeedsDisplay(true);
+    }
+
+    /// Files and folders dragged over the view may be dropped.
+    fn dragging_entered(&self, sender: &NSDraggingInfo) -> NSDragOperation {
+        if dragged_paths(sender).is_empty() {
+            NSDragOperation::None
+        } else {
+            NSDragOperation::Copy
+        }
+    }
+
+    /// Dropped files open in this window, a dropped folder as Open opens it.
+    fn perform_drag_operation(&self, sender: &NSDraggingInfo) -> bool {
+        let paths = dragged_paths(sender);
+        let dropped = !paths.is_empty();
+        if dropped {
+            self.dispatch(&Event::Dropped(paths));
+        }
+        dropped
+    }
+
+    fn is_opaque(&self) -> bool {
+        true
+    }
+
+    fn make_backing_layer(&self) -> Retained<CAMetalLayer> {
+        self.ivars().layer.clone()
+    }
+
+    /// The layer needs display. AppKit calls `updateLayer` and
+    /// `drawRect:` for a layer of its own making only.
+    fn display_layer(&self, _layer: &CALayer) {
+        autoreleasepool(|| self.draw());
+    }
+
+    fn set_frame_size(&self, size: NSSize) {
+        self.view_sets_frame_size(size);
+        self.fit_to_backing();
+    }
+
+    fn view_did_change_backing_properties(&self) {
+        self.view_changes_backing_properties();
+        self.fit_to_backing();
+    }
+
+    /// Asked for a key with Command or Control and for a function key before
+    /// the menu bar gets it: Option pressed twice and held takes Up and Down
+    /// before Extend and Shrink Selection do (⌥ ↑, ⌥ ↓), and Control and Tab
+    /// switch tabs, of which AppKit keeps the one with Shift for itself when no
+    /// menu has it.
+    fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
+        self.key_is_looked_up(event)
+            || self.key_for_terminal(event)
+            || self.key_in_gestures(event)
+            || self.key_switches_tabs(event)
+            || self.key_in_no_menu(event)
+            || self.view_performs_key_equivalent(event)
+    }
+
+    fn key_down(&self, event: &NSEvent) {
+        // As over the system's own texts, the pointer is not in the way of
+        // what is typed.
+        NSCursor::setHiddenUntilMouseMoves(true);
+        if self.key_is_looked_up(event)
+            || self.key_for_terminal(event)
+            || self.key_in_gestures(event)
+        {
+            return;
+        }
+        let flags = event.modifierFlags();
+        // Return with Shift goes to the previous match of the search and with
+        // Shift and Command types a new line into its query; the system's text
+        // input would make both a plain new line. A composition under way, such
+        // as a dead key, keeps the key. 36 is kVK_Return and 76
+        // kVK_ANSI_KeypadEnter.
+        if matches!(event.keyCode(), 36 | 76)
+            && flags.intersects(NSEventModifierFlags::Shift | NSEventModifierFlags::Command)
+            && !self.is_composing()
+        {
+            self.dispatch(&Event::Key {
+                key: Key::Enter,
+                modifiers: Modifiers {
+                    shift: flags.contains(NSEventModifierFlags::Shift),
+                    control: flags.contains(NSEventModifierFlags::Command),
+                    alt: false,
+                },
+            });
+            return;
+        }
+        if let Some(command) = command_beside_menu(event) {
+            self.run_shortcut(command);
+            return;
+        }
+        // The system's text input composes dead keys and text and calls back
+        // insertText: or doCommandBySelector:.
+        self.interpretKeyEvents(&NSArray::from_slice(&[event]));
+    }
+
+    /// Follows the modifier keys for the gestures of Option pressed twice and
+    /// held and of Shift pressed twice; another modifier ends them, also one
+    /// that is held.
+    fn flags_changed(&self, event: &NSEvent) {
+        let time = milliseconds(event.timestamp());
+        let flags = event.modifierFlags();
+        let others = NSEventModifierFlags::Control | NSEventModifierFlags::Command;
+        let mut option = self.ivars().double_option.get();
+        // 58 and 61 are kVK_Option and kVK_RightOption.
+        if !matches!(event.keyCode(), 58 | 61)
+            || flags.intersects(others | NSEventModifierFlags::Shift)
+        {
+            option.other_key(time);
+        } else if flags.contains(NSEventModifierFlags::Option) {
+            option.press(time);
+        } else {
+            option.release(time);
+        }
+        self.ivars().double_option.set(option);
+        let mut shift = self.ivars().double_shift.get();
+        let mut twice = false;
+        // 56 and 60 are kVK_Shift and kVK_RightShift.
+        if !matches!(event.keyCode(), 56 | 60)
+            || flags.intersects(others | NSEventModifierFlags::Option)
+        {
+            shift.other_key(time);
+        } else if flags.contains(NSEventModifierFlags::Shift) {
+            shift.press(time);
+        } else {
+            twice = shift.release(time);
+        }
+        self.ivars().double_shift.set(shift);
+        if twice {
+            self.shift_pressed_twice();
+        }
+        self.view_changes_flags(event);
+    }
+
+    fn scroll_wheel(&self, event: &NSEvent) {
+        let point = self.pixel_point(event);
+        self.scroll(
+            (event.scrollingDeltaX(), event.scrollingDeltaY()),
+            event.hasPreciseScrollingDeltas(),
+            point,
+        );
+    }
+
+    /// The action of the menu bar's items, whose tags tell the commands.
+    fn run_command(&self, sender: Option<&AnyObject>) {
+        if let Some(command) = menu_bar::command_of(sender) {
+            self.run_from_menu(command);
+        }
+    }
+
+    // The six commands that the text fields of the system's panels have
+    // as well come with the selectors of the system.
+
+    /// The action of the menu item Undo (⌘ Z).
+    fn undo(&self, _sender: Option<&AnyObject>) {
+        self.run_from_menu(Command::Undo);
+    }
+
+    /// The action of the menu item Redo (⌘ ⇧ Z).
+    fn redo(&self, _sender: Option<&AnyObject>) {
+        self.run_from_menu(Command::Redo);
+    }
+
+    /// The action of the menu item Cut (⌘ X).
+    fn cut(&self, _sender: Option<&AnyObject>) {
+        self.run_from_menu(Command::Cut);
+    }
+
+    /// The action of the menu item Copy (⌘ C).
+    fn copy(&self, _sender: Option<&AnyObject>) {
+        self.run_from_menu(Command::Copy);
+    }
+
+    /// The action of the menu item Paste (⌘ V).
+    fn paste(&self, _sender: Option<&AnyObject>) {
+        self.run_from_menu(Command::Paste);
+    }
+
+    /// The action of the menu item Select All (⌘ A).
+    fn select_all(&self, _sender: Option<&AnyObject>) {
+        self.run_from_menu(Command::SelectAll);
+    }
+
+    /// The action of the entries of the context menu: the tag is the entry's
+    /// place in the menu. The command goes through the main queue, after the
+    /// call that shows the menu.
+    fn context_menu_entry(&self, sender: Option<&AnyObject>) {
+        let item = sender.and_then(|sender| sender.downcast_ref::<NSMenuItem>());
+        let tag = item.and_then(|item| usize::try_from(item.tag()).ok());
+        let command = tag.and_then(|tag| MENU.with(|menu| menu.borrow().get(tag).copied()));
+        if let Some(command) = command {
+            post(self.ivars().id.get(), Event::Command(command));
+        }
+    }
+
+    /// The system's key for the menu of what has the keys, ⌃ ⏎ unless the user
+    /// has it otherwise.
+    fn show_context_menu(&self, _sender: Option<&AnyObject>) {
+        self.end_gestures();
+        self.dispatch(&Event::ContextMenu(None));
+    }
+
+    /// The secondary button asks for the context menu.
+    fn right_mouse_down(&self, event: &NSEvent) {
+        self.end_gestures();
+        self.dispatch(&Event::ContextMenu(Some(self.pixel_point(event))));
+    }
+
+    /// The middle button closes a tab, and those of the thumb go back and
+    /// forward. The system counts the buttons from zero on: left, right,
+    /// middle, then the others.
+    fn other_mouse_down(&self, event: &NSEvent) {
+        self.end_gestures();
+        match event.buttonNumber() {
+            2 => {
+                let (x, y) = self.pixel_point(event);
+                self.dispatch(&Event::MiddlePress { x, y });
+            }
+            3 => self.dispatch(&Event::Command(Command::Back)),
+            4 => self.dispatch(&Event::Command(Command::Forward)),
+            _ => {}
+        }
+    }
+
+    fn mouse_down(&self, event: &NSEvent) {
+        self.end_gestures();
+        // Control with a click is the secondary click on macOS.
+        if event
+            .modifierFlags()
+            .contains(NSEventModifierFlags::Control)
+        {
+            self.dispatch(&Event::ContextMenu(Some(self.pixel_point(event))));
+            return;
+        }
+        // The system counts the clicks in a row after its own settings.
+        let clicks = u32::try_from(event.clickCount()).unwrap_or(1);
+        self.mouse(event, MouseAction::Press { clicks });
+    }
+
+    fn mouse_dragged(&self, event: &NSEvent) {
+        self.mouse(event, MouseAction::Drag);
+    }
+
+    fn mouse_up(&self, event: &NSEvent) {
+        self.mouse(event, MouseAction::Release);
+        let at = self.pixel_point(event);
+        if self.ivars().pointer.get().is_some() {
+            self.ivars().pointer.set(Some(at));
+        }
+        self.shape_pointer(at);
+    }
+
+    fn mouse_entered(&self, event: &NSEvent) {
+        self.move_pointer(self.pixel_point(event));
+    }
+
+    fn mouse_moved(&self, event: &NSEvent) {
+        self.move_pointer(self.pixel_point(event));
+    }
+
+    fn mouse_exited(&self, _event: &NSEvent) {
+        self.leave_pointer();
+    }
+
+    /// AppKit asks for the shape of the pointer; the own answer of
+    /// `NSView` is the arrow.
+    fn cursor_update(&self, event: &NSEvent) {
+        self.shape_pointer(self.pixel_point(event));
+    }
+
+    /// AppKit asks for each service, many times while the menu Services is
+    /// open, whether this view has what the service takes and takes what it
+    /// gives: text, and only a selected one goes out.
+    fn valid_requestor(
+        &self,
+        taken: Option<&NSPasteboardType>,
+        given: Option<&NSPasteboardType>,
+    ) -> Option<Retained<AnyObject>> {
+        let text = NSPasteboardTypeString;
+        let is_text =
+            |kind: Option<&NSPasteboardType>| kind.is_none_or(|kind| kind.isEqualToString(text));
+        if is_text(taken) && is_text(given) && (taken.is_none() || self.has_selection()) {
+            Some(self.retain().into())
+        } else {
+            self.view_finds_requestor(taken, given)
+        }
+    }
+}
+
+// For the menu bar.
+impl EditorView {
+    /// Before a menu of the menu bar shows: every command goes to this view,
+    /// and what one of them switches has a check mark while it is on. A command
+    /// without a key is dimmed while it can do nothing; the others are not,
+    /// because their keys come this way.
+    fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
+        menu_bar::command_of(Some(item)).is_none_or(|command| {
+            item.setState(if self.is_on(command) {
+                NSControlStateValueOn
+            } else {
+                NSControlStateValueOff
+            });
+            menu::shortcut_label(command).is_some() || self.can_do(command)
+        })
+    }
+}
+
+// For the services of other programs.
+impl EditorView {
+    /// A service takes what Copy takes.
+    fn write_selection(
+        &self,
+        pasteboard: &NSPasteboard,
+        _types: &NSArray<NSPasteboardType>,
+    ) -> bool {
+        self.has_selection() && self.run_with(Command::Copy, pasteboard)
+    }
+
+    /// What a service gives comes as Paste brings it.
+    fn read_selection(&self, pasteboard: &NSPasteboard) -> bool {
+        self.run_with(Command::Paste, pasteboard)
+    }
+}
+
+// What screen readers ask the window for. The view itself is no part of it, so
+// that its parts lie right in the window.
+impl EditorView {
+    fn accessibility_children(&self) -> Option<Retained<NSArray<Element>>> {
+        self.top_elements()
+    }
+
+    fn accessibility_children_in_order(&self) -> Option<Retained<NSArray<Element>>> {
+        self.top_elements()
+    }
+
+    fn accessibility_focused(&self) -> Option<Retained<Element>> {
+        self.focused_element()
+    }
+
+    fn accessibility_hit_test(&self, point: NSPoint) -> Option<Retained<AnyObject>> {
+        let own = self.element_at(point).map(Into::into);
+        // Between the parts lies the window.
+        own.or_else(|| self.window().map(Into::into))
     }
 }
 
 impl EditorView {
     fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(ViewIvars {
+        let state = ViewIvars {
             window: RefCell::new(None),
             layer: CAMetalLayer::new(),
             state: RefCell::new(None),
@@ -806,9 +708,8 @@ impl EditorView {
             before_full_screen: Cell::new(None),
             owed: Cell::new(Owed::Nothing),
             access: Access::default(),
-        });
-        // SAFETY: the signature of NSView's initWithFrame:.
-        let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
+        };
+        let view = Self::initWithFrame(frame, state, mtm);
         view.setWantsLayer(true);
         view.setLayerContentsRedrawPolicy(NSViewLayerContentsRedrawPolicy::DuringViewResize);
         // A stale frame stays at the top left during a resize instead of being
@@ -825,7 +726,6 @@ impl EditorView {
         // these events and which lets go of the area when it ends.
         let area = unsafe {
             NSTrackingArea::initWithRect_options_owner_userInfo(
-                NSTrackingArea::alloc(),
                 NSRect::ZERO,
                 options,
                 Some(&view),
@@ -862,8 +762,7 @@ impl EditorView {
     /// Lets the system draw the title bar of the window light or dark as the
     /// app wants it, or else as everywhere.
     fn take_appearance(&self, appearance: Option<Appearance>) {
-        // SAFETY: constants of AppKit.
-        let (light, dark) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
+        let (light, dark) = (NSAppearanceNameAqua, NSAppearanceNameDarkAqua);
         let own = appearance.and_then(|appearance| {
             NSAppearance::appearanceNamed(match appearance {
                 Appearance::Light => light,
@@ -1143,4 +1042,16 @@ impl EditorView {
 /// alert.
 pub(crate) fn quiet() -> bool {
     std::env::var_os("BRACEFLY_CAPTURE").is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EditorView;
+    use crate::apple::tests::on_a_mac::compared_with_macos;
+
+    #[test]
+    fn macos_can_call_what_it_wants_to() {
+        let compared = compared_with_macos::<EditorView>();
+        assert!(compared >= 30, "{compared}");
+    }
 }

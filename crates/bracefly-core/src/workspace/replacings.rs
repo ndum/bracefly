@@ -18,7 +18,7 @@ use std::sync::Arc;
 use super::editor::place_below;
 use super::quick_open::below;
 use super::tree;
-use crate::file::file_key;
+use crate::file::{file_key, name_key};
 use crate::folder_search::job::Job;
 use crate::folder_search::replace::{Failure, Outcome, Step, TextChange, Way};
 pub(super) use messages::{ask, either, files_in, limit_text, matches_in, question};
@@ -143,10 +143,10 @@ struct Running {
 
 impl Running {
     /// What the step did by now to the file whose path from the folder is
-    /// `place` in lower case.
+    /// `place`, as [`name_key`] spells it.
     fn change_of(&self, place: &str) -> Option<Arc<TextChange>> {
         let mut files = self.files.iter();
-        let index = files.position(|file| file.path.to_lowercase() == place)?;
+        let index = files.position(|file| name_key(&file.path) == place)?;
         if let Some(outcome) = &self.files[index].outcome {
             return outcome.as_ref().ok()?.clone();
         }
@@ -190,13 +190,13 @@ pub(super) struct Replacings {
     reports: Vec<(u64, Report)>,
 }
 
-/// Gives the entry at `place`, a path in lower case, the name `name` in each
+/// Gives the entry at `place`, a path as [`name_key`] spells it, the name `name` in each
 /// of `paths` that leads to it or through it.
 fn rename_in<'a>(paths: impl Iterator<Item = &'a mut String>, place: &str, name: &str) {
     let depth = place.split('/').count();
     for path in paths {
         let mut parts: Vec<&str> = path.split('/').collect();
-        if parts.len() >= depth && parts[..depth].join("/").to_lowercase() == place {
+        if parts.len() >= depth && name_key(&parts[..depth].join("/")) == place {
             parts[depth - 1] = name;
             *path = parts.join("/");
         }
@@ -226,7 +226,7 @@ impl Replacings {
     }
 
     /// Whether a step runs or waits.
-    fn is_busy(&self) -> bool {
+    const fn is_busy(&self) -> bool {
         self.running.is_some() || !self.waiting.is_empty()
     }
 
@@ -384,7 +384,7 @@ impl Replacings {
         }
         let mut files = record.files.iter();
         files
-            .find(|(path, _)| path.to_lowercase() == place)
+            .find(|(path, _)| name_key(path) == place)
             .map(|(_, change)| Arc::clone(change))
     }
 

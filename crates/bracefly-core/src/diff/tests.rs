@@ -154,8 +154,8 @@ fn large_parts_with_nothing_to_say_to_each_other_take_no_time() {
 #[test]
 fn a_row_in_order_is_as_long_as_it_can_be() {
     let order = |seconds: &[usize]| -> Vec<usize> {
-        let pairs = seconds.iter().copied().enumerate().collect();
-        longest_in_order(pairs)
+        let pairs: Vec<_> = seconds.iter().copied().enumerate().collect();
+        longest_in_order(&pairs)
             .into_iter()
             .map(|(_, second)| second)
             .collect()

@@ -246,7 +246,7 @@ impl History {
 
     /// Ends the open step, so that the next change starts a new one: after a
     /// move of the cursor, a command or a save.
-    pub(crate) fn seal(&mut self) {
+    pub(crate) const fn seal(&mut self) {
         self.open = false;
     }
 
@@ -266,13 +266,13 @@ impl History {
 
     /// Whether there is a step to undo.
     #[must_use]
-    pub(crate) fn can_undo(&self) -> bool {
+    pub(crate) const fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
     /// Whether there is a step to undo or to redo.
     #[must_use]
-    pub(crate) fn has_steps(&self) -> bool {
+    pub(crate) const fn has_steps(&self) -> bool {
         self.can_undo() || !self.redo.is_empty()
     }
 

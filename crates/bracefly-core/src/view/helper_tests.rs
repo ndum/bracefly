@@ -302,9 +302,19 @@ fn enter_goes_a_level_deeper_after_what_opens_a_block() {
         after_enter(Language::Html, "<p>text</p>‸"),
         "<p>text</p>\n‸"
     );
+    // Every element of JSX has a closing tag, whatever HTML has of that name, and one
+    // without a name holds several.
+    for name in ["div", "Link", "Col", "input", ""] {
+        for language in [Language::JavaScript, Language::Tsx] {
+            assert_eq!(
+                after_enter(language, &format!("x = <{name}>‸</{name}>")),
+                format!("x = <{name}>\n    ‸\n</{name}>")
+            );
+        }
+    }
     assert_eq!(
-        after_enter(Language::JavaScript, "x = <div>‸</div>"),
-        "x = <div>\n    ‸\n</div>"
+        after_enter(Language::JavaScript, "x = <br />‸"),
+        "x = <br />\n‸"
     );
     // Markdown keeps the indentation only.
     assert_eq!(after_enter(Language::Markdown, "  see (‸"), "  see (\n  ‸");
@@ -450,6 +460,22 @@ fn comment_line_uses_the_marks_of_the_language_and_toggles() {
         after_command(Language::PlainText, "te‸xt", Command::CommentLine),
         "te‸xt"
     );
+}
+
+/// Comment Line takes the cursor to the next line, and so does Redo, so that the next press
+/// comments that one.
+#[test]
+fn redo_of_a_comment_leaves_the_cursor_where_the_comment_did() {
+    let mut view = view(Language::Yaml, "a‸: 1\nb: 2\nc: 3");
+    assert!(command(&mut view, Command::CommentLine));
+    let commented = shown(&view);
+    assert_eq!(commented, "# a: 1\nb: ‸2\nc: 3");
+    command(&mut view, Command::Undo);
+    assert_eq!(shown(&view), "a‸: 1\nb: 2\nc: 3");
+    command(&mut view, Command::Redo);
+    assert_eq!(shown(&view), commented);
+    command(&mut view, Command::CommentLine);
+    assert_eq!(shown(&view), "# a: 1\n# b: 2\nc: 3‸");
 }
 
 #[test]

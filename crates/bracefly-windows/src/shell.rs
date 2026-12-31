@@ -5,15 +5,13 @@ use std::io;
 use std::path::Path;
 
 use bracefly_core::system_error::SystemError;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Shell::{
-    FO_DELETE, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW,
-    SHFileOperationW,
-};
-use windows::core::PCWSTR;
 
 use crate::dialog::Modal;
 use crate::wide;
+use crate::win32::{
+    FO_DELETE, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, HWND, PCWSTR,
+    SHFILEOPSTRUCTW, SHFileOperationW,
+};
 
 /// `ERROR_CANCELLED`, the answer of the shell when the user said no.
 const REFUSED: i32 = 1223;
@@ -77,8 +75,8 @@ fn reason_of(code: i32) -> SystemError {
 #[cfg(test)]
 mod tests {
     use super::{move_to_trash, reason_of};
+    use crate::win32::HWND;
     use bracefly_core::system_error::SystemError;
-    use windows::Win32::Foundation::HWND;
 
     #[test]
     fn the_shell_says_why_it_takes_nothing() {

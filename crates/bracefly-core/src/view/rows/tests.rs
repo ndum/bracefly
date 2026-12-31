@@ -208,7 +208,6 @@ fn cells_of(cluster: &str, cell: usize, tab_width: usize) -> usize {
     let widened = characters.any(|character| character == '\u{FE0F}' || is_flag(character));
     match first {
         '\t' => tab_width - cell % tab_width,
-        '\r' => 0,
         _ if unicode::is_wide(first) || widened => 2,
         _ => 1,
     }
@@ -308,7 +307,7 @@ const PARTS: [&str; 24] = [
 /// stretch.
 fn random_text(random: &mut Random) -> String {
     let mut text = String::new();
-    for _ in 0..random.below(6) + 1 {
+    for _ in 0..=random.below(6) {
         let most = random.pick(&[1, 6, 20, 90]);
         let line: String = (0..random.below(most))
             .map(|_| random.pick(&PARTS))

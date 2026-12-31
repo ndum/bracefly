@@ -6,6 +6,7 @@
 //! program that Finder starts knows little of that. For the same reason the
 //! programs are told here that they write UTF-8.
 
+use crate::apple::{NSLocale, autoreleasepool};
 use std::ffi::{OsStr, OsString, c_char, c_int, c_ulong, c_void};
 use std::fs::File;
 use std::io;
@@ -17,8 +18,7 @@ use std::ptr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use bracefly_core::terminal::{Launch, Program, Running, Shell, Size};
-use objc2_foundation::NSLocale;
+use bracefly_core::terminal::{Between, Launch, Program, Running, Shell, Size};
 
 /// `struct winsize` of `sys/ttycom.h`.
 #[repr(C)]
@@ -239,7 +239,8 @@ fn locale() -> Option<(&'static str, String)> {
     if ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().any(is_set) {
         return None;
     }
-    let own = NSLocale::currentLocale().localeIdentifier().to_string();
+    // A program can start from any thread.
+    let own = autoreleasepool(|| NSLocale::currentLocale().localeIdentifier().to_string());
     let own = format!("{}.UTF-8", own.split('@').next().unwrap_or_default());
     Some(if Path::new("/usr/share/locale").join(&own).is_dir() {
         ("LANG", own)
@@ -342,7 +343,7 @@ pub(crate) fn start(launch: &Launch<'_>, size: Size) -> io::Result<Running> {
         output: Box::new(File::from(own)),
         errors: None,
         program: Arc::new(program),
-        has_console: false,
+        between: Between::Nothing,
     })
 }
 

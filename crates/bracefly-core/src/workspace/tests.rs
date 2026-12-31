@@ -112,8 +112,7 @@ fn active_name(workspace: &Workspace) -> String {
 fn text(workspace: &Workspace) -> String {
     workspace
         .active_view()
-        .map(|view| view.text.to_string())
-        .unwrap_or_default()
+        .map_or_default(|view| view.text.to_string())
 }
 
 /// A workspace with untitled tabs holding `texts`.
@@ -658,7 +657,9 @@ fn an_older_session_does_not_replace_a_later_one() {
     assert!(last.contains("Replace"));
     let tasks = window.platform.held.take().expect("held tasks");
     assert_eq!(tasks.len(), 1);
-    tasks.into_iter().for_each(|task| drop(task()));
+    for task in tasks {
+        drop(task());
+    }
     assert_eq!(text(), last);
 }
 
@@ -836,16 +837,12 @@ fn typed_words_match_substrings_and_word_starts() {
 
 /// The rows of the tree, each with its depth and name.
 fn rows(workspace: &Workspace) -> Vec<(usize, String)> {
-    workspace
-        .tree
-        .as_ref()
-        .map(|tree| {
-            tree.rows
-                .iter()
-                .map(|row| (row.depth, row.name.clone()))
-                .collect()
-        })
-        .unwrap_or_default()
+    workspace.tree.as_ref().map_or_default(|tree| {
+        tree.rows
+            .iter()
+            .map(|row| (row.depth, row.name.clone()))
+            .collect()
+    })
 }
 
 #[test]
@@ -1362,17 +1359,13 @@ fn the_tree_dims_what_git_ignores_and_the_heavy_folders() {
     std::fs::write(place.join("node_modules").join("pkg.json"), "{}").expect("a file");
     let mut workspace = Workspace::open(std::slice::from_ref(&place)).expect("the folder opens");
     let dimmed = |workspace: &Workspace| -> Vec<(String, bool)> {
-        workspace
-            .tree
-            .as_ref()
-            .map(|tree| {
-                tree.rows
-                    .iter()
-                    .skip(1)
-                    .map(|row| (row.name.clone(), row.ignored))
-                    .collect()
-            })
-            .unwrap_or_default()
+        workspace.tree.as_ref().map_or_default(|tree| {
+            tree.rows
+                .iter()
+                .skip(1)
+                .map(|row| (row.name.clone(), row.ignored))
+                .collect()
+        })
     };
     let expected: Vec<(String, bool)> = [
         ("node_modules", true),
@@ -1424,10 +1417,7 @@ fn a_file_changed_outside_is_reloaded_and_the_editors_own_saves_are_not() {
     workspace.started(&mut platform);
     assert_eq!(
         platform.watches,
-        [Watch {
-            folder: place.clone(),
-            scope: Scope::Entries,
-        }]
+        [Watch::new(place.clone(), Scope::Entries)]
     );
     typed(&mut workspace, "X");
     save_due(&mut workspace, &mut platform);
@@ -1586,7 +1576,7 @@ fn the_folder_is_watched_as_a_tree_and_its_tree_follows_changes() {
 /// Opens the file at `path` in `workspace` as the lists do, and takes its text
 /// as the end of their event does.
 fn open_path(workspace: &mut Workspace, path: &Path, platform: &mut TestPlatform) {
-    workspace.open_path(path.to_path_buf(), platform);
+    workspace.open_path(path, platform);
     workspace.follow_readings();
 }
 

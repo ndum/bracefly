@@ -84,6 +84,18 @@ fn the_parts_are_read_from_the_top_down_and_the_boxes_last() {
 }
 
 /// What is drawn later lies above, in whatever order the parts are read.
+/// A program can ask before anybody could describe the window.
+#[test]
+fn a_window_that_nobody_described_has_itself() {
+    let before = Window::default();
+    assert_eq!(before.focus().part.role, Role::Window);
+    assert_eq!(before.at(5.0, 5.0).part.role, Role::Window);
+    assert_eq!((names(&before).len(), before.active()), (0, None));
+    let button = Part::new(Role::Button, "one", at(0.0, 0.0));
+    let now = window(vec![button], Vec::new(), Some(&before));
+    assert_eq!(now.since(&before), [News::Parts(0)]);
+}
+
 #[test]
 fn the_part_at_a_point_is_the_one_that_was_drawn_last() {
     let part = |name: &str, y: f32| Part::new(Role::Button, name, at(0.0, y));
@@ -752,7 +764,7 @@ fn words_are_found_wherever_a_piece_ends() {
         let content: String = (0..random.below(60))
             .map(|_| random.pick(&letters))
             .collect();
-        let words: String = (0..1 + random.below(4))
+        let words: String = (0..=random.below(4))
             .map(|_| random.pick(&letters))
             .collect();
         let own = text(&content);
@@ -861,6 +873,31 @@ fn shown() -> Text {
         rows: vec![row(0..4, 4, 0.0), row(4..7, 8, 20.0), row(8..8, 8, 40.0)],
         ..text("abcdefg\n")
     }
+}
+
+/// One sign can be made of several characters. Between two of them there is no place: what
+/// covers a part of it covers all, and a cursor shows behind it.
+#[test]
+fn a_cursor_within_a_sign_has_its_place_behind_it() {
+    let mut own = shown();
+    own.rows.truncate(1);
+    own.rows[0].stops = vec![(0, 0.0), (3, 20.0), (4, 30.0)];
+    let places = |start, end| -> Vec<(f32, f32)> {
+        let places = own.places(Span { start, end }).into_iter();
+        places.map(|own| (own.x, own.width)).collect()
+    };
+    assert_eq!(
+        (places(0, 0), places(3, 3)),
+        (vec![(0.0, 1.0)], vec![(20.0, 1.0)])
+    );
+    assert_eq!(
+        (places(1, 1), places(2, 2)),
+        (vec![(20.0, 1.0)], vec![(20.0, 1.0)])
+    );
+    assert_eq!(
+        (places(1, 2), places(2, 4)),
+        (vec![(0.0, 20.0)], vec![(0.0, 30.0)])
+    );
 }
 
 #[test]

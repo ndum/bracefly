@@ -548,7 +548,7 @@ impl Page {
         while self.frames.len() > 1 {
             self.close();
         }
-        self.frames.pop().map(|own| own.blocks).unwrap_or_default()
+        self.frames.pop().map_or_default(|own| own.blocks)
     }
 
     /// Counts the lines in `raw`, which was read.

@@ -269,6 +269,7 @@ fn large_folder(test: &str) -> Place {
 }
 
 #[test]
+#[expect(clippy::too_many_lines, reason = "one state after the other")]
 fn the_size_of_the_text_changes_nothing_of_the_interface() {
     let place = large_folder("text-size");
     let other = Viewport {

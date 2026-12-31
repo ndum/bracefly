@@ -7,9 +7,9 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use bracefly_core::terminal::Shell;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
 
 use crate::register;
+use crate::win32::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
 
 /// Where the newer PowerShell can be, each below the folder that a variable
 /// names: from its installer, from the Store, from .NET and from Scoop.

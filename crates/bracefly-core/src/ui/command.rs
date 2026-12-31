@@ -303,7 +303,7 @@ pub enum Command {
     /// Fetch the commits of all servers without changing a file.
     Fetch,
     /// List the branches, to switch to one or to begin one (Ctrl+Shift and the key with
-    /// ` on the US layout, ⌃ ⇧ with it).
+    /// the grave accent on the US layout, ⌃ ⇧ with it).
     Branches,
     /// Begin a branch (Ctrl+Alt+N, ⌥ ⌘ N).
     NewBranch,

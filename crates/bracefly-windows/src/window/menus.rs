@@ -1,12 +1,13 @@
 //! The menus that a window opens, with a message to itself, so that the app is free by then.
 
+use bracefly_core::ui::Event;
+
 use super::{Menu, Menus};
 use super::{Message, State};
 use super::{opened, post_event};
 use crate::menu::{command_of, context_menu, popup};
 use crate::title_bar;
-use bracefly_core::ui::Event;
-use windows::Win32::Foundation::LRESULT;
+use crate::win32::LRESULT;
 
 /// Opens the menu that came with the message, and runs what the user chooses.
 ///
@@ -24,7 +25,7 @@ pub(super) unsafe fn open_menu(state: *mut State, message: Message) -> LRESULT {
         };
         // While the menu is open, the window gets its messages and
         // may even close: its state is not touched after it.
-        let language = (*state).app.language();
+        let language = (*state).language;
         if let Some(command) = context_menu(window, &entries, at, language) {
             post_event(window, Event::Command(command));
         }
@@ -47,7 +48,7 @@ pub(super) unsafe fn open_menu_bar(state: *mut State, message: Message) -> LRESU
             return LRESULT(0);
         };
         // As above, the state is not touched after they have opened.
-        let language = (*state).app.language();
+        let language = (*state).language;
         let make = |menu: usize| popup(&menus[menu].entries, language);
         let tell = |open| post_event(window, Event::MenuOpen(open));
         let chosen = title_bar::run(window, &menus, first, by_key, make, tell);

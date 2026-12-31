@@ -209,12 +209,14 @@ impl<L: LoadedFont> FontList<L> {
     }
 
     /// What became of the font chosen last for the text, and of that for the terminals.
+    #[must_use]
     pub const fn chosen_fonts(&self) -> [TextFont; 2] {
         [self.text.1, self.terminal.1]
     }
 
     /// The measures of the font of the interface, of that of the text and of that of the
     /// terminals in `style`, for a window of `scale`.
+    #[must_use]
     pub fn metrics(&self, style: &Style, scale: f32) -> [FontMetrics; 3] {
         let design = |face: Face| self[face].design();
         [

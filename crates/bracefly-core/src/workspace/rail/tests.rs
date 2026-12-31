@@ -171,6 +171,38 @@ fn without_a_folder_the_first_button_opens_one() {
     assert!(driven.workspace.tree.is_some());
 }
 
+/// Whoever closes the view of the changes, which had the keys, has the text get them.
+#[test]
+fn the_tree_that_takes_the_place_of_the_changes_leaves_the_keys_to_the_text() {
+    let place = three_files("rail-changes");
+    let mut driven = Driven::new(&place);
+    driven.open(&place, "src/main.rs");
+    let before = driven.whole_text();
+    press(&mut driven, 2);
+    assert_eq!(driven.workspace.keys, Keys::Changes);
+    press(&mut driven, 0);
+    assert_eq!(driven.workspace.keys, Keys::Text);
+    driven.typed("x");
+    assert_eq!(driven.whole_text(), format!("x{before}"));
+}
+
+/// A folder that opens shows its tree, also where the view of the changes was open before.
+#[test]
+fn a_folder_that_opens_takes_the_place_of_the_changes() {
+    let place = three_files("rail-behind");
+    let mut driven = Driven::of(Workspace::new());
+    press(&mut driven, 2);
+    assert!(!driven.workspace.shows_files());
+    driven.platform.open = Some(place.0.clone());
+    driven.run(crate::ui::Command::Open);
+    assert!(driven.workspace.shows_files());
+    assert_eq!(driven.workspace.keys, Keys::Tree);
+    assert_eq!(
+        marked(&mut driven),
+        [true, false, false, false, false, false]
+    );
+}
+
 #[test]
 fn a_press_beside_the_buttons_does_nothing() {
     let place = three_files("rail-beside");

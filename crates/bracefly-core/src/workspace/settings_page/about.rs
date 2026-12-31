@@ -207,17 +207,11 @@ fn home_of(program: &Path) -> Option<&Path> {
 
 /// The work of others in the program, with the license that it is under.
 fn works(language: Language) -> Vec<(Cow<'static, str>, &'static str)> {
-    let bindings = if cfg!(target_os = "macos") {
-        language.pick("objc2 by Mads Marquart", "objc2 von Mads Marquart")
-    } else {
-        language.pick("windows-rs by Microsoft", "windows-rs von Microsoft")
-    };
     let mut works = vec![
         (
             Cow::Borrowed("Unicode Character Database"),
             "Unicode License v3",
         ),
-        (bindings, "MIT"),
         (
             language.pick(
                 "The Rust standard library and its components",

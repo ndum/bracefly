@@ -87,6 +87,7 @@ impl Talk {
             Asked::Calls => "stackTrace",
             Asked::Scopes(_) => "scopes",
             Asked::Variables(_) => "variables",
+            Asked::Step => "step",
             Asked::Leave => "disconnect",
             Asked::Other => "other",
         }
@@ -398,6 +399,23 @@ fn a_start_that_fails_says_why() {
     let mut talk = Talk::new(Vec::new());
     let news = talk.answer("initialize", false, r#""message":"too old""#);
     assert_eq!(news, [News::Failed("too old".to_owned())]);
+    // What stands for a name can have names in it, which stay as they are, and a name that
+    // stands for nothing as well.
+    let failed = |format: &str, variables: &str| {
+        let error = format!(r#"{{"format":"{format}","variables":{{{variables}}}}}"#);
+        super::reason(&json(&format!(r#"{{"body":{{"error":{error}}}}}"#)))
+    };
+    let twice = r#""a":"{b}{b}","b":"{a}{a}""#;
+    assert_eq!(
+        failed("no {a} in {b}: {c} {", twice),
+        "no {b}{b} in {a}{a}: {c} {"
+    );
+    let long = failed(
+        &"{a}".repeat(40),
+        &format!(r#""a":"{}""#, "\u{E4}".repeat(1_000)),
+    );
+    assert_eq!(long.chars().count(), 4_001);
+    assert!(long.ends_with("\u{E4}\u{2026}"));
 }
 
 #[test]
@@ -438,4 +456,36 @@ fn a_debugger_can_want_a_terminal_and_another_talk() {
     assert!(talk.client.receive(&json("[1]")).is_empty());
     let stray = json(r#"{"type":"response","request_seq":999,"success":true}"#);
     assert!(talk.client.receive(&stray).is_empty());
+}
+
+/// A debugger is a program of somebody else, and what it debugs has a say in what it tells.
+#[test]
+fn damaged_messages_of_a_debugger_end_soon() {
+    let answer = |command: &str, body: &str| {
+        format!(
+            "{{\"seq\":3,\"type\":\"response\",\"request_seq\":1,\"command\":\"{command}\",\"success\":\
+             true,\"body\":{body}}}"
+        )
+    };
+    let samples = [
+        answer("initialize", r#"{"supportsConfigurationDoneRequest":true}"#),
+        answer("stackTrace", r#"{"stackFrames":[{"id":1,"name":"f","line":3,"source":{"path":"/a.py"}}]}"#),
+        answer("setBreakpoints", r#"{"breakpoints":[{"id":1,"verified":true,"line":3}]}"#),
+        r#"{"seq":4,"type":"event","event":"stopped","body":{"threadId":1,"reason":"breakpoint"}}"#.to_owned(),
+        r#"{"seq":5,"type":"event","event":"output","body":{"category":"stdout","output":"a\n"}}"#.to_owned(),
+        r#"{"seq":6,"type":"request","command":"runInTerminal","arguments":{"cwd":"","args":["a"],"env":{"B":null}}}"#.to_owned(),
+    ];
+    let samples: Vec<&str> = samples.iter().map(String::as_str).collect();
+    crate::testing::outlives(&samples, 0xDA9, |text| {
+        let mut talk = Talk::new(vec![points("/a.py", &[3])]);
+        for _ in 0..2 {
+            if let Some(message) = Json::read(&String::from_utf8_lossy(text)) {
+                let _ = talk.client.receive(&message);
+            }
+            for step in [Step::Over, Step::Resume] {
+                talk.client.step(step);
+            }
+            let _ = talk.client.take_out();
+        }
+    });
 }

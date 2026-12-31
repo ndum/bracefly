@@ -4,6 +4,7 @@
 
 mod jvm;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::start::{Start, Words, name_of, plain, read_small};
@@ -125,7 +126,7 @@ fn file_in(folder: &Path, named: &str) -> Option<PathBuf> {
 /// The entries of the folder `named` in `folder`, in the order of their names.
 fn entries_in(folder: &Path, named: &str) -> Vec<PathBuf> {
     let own = near::reached(folder, named);
-    own.map(|own| entries(&own)).unwrap_or_default()
+    own.map_or_default(|own| entries(&own))
 }
 
 /// The starts in the order of their ranks, of which there are four, zero the
@@ -249,17 +250,22 @@ fn members(folder: &Path, manifest: &Table) -> Vec<PathBuf> {
     let listed = workspace.and_then(|table| toml::get(table, "members")?.as_array());
     let names = listed.into_iter().flatten().filter_map(Value::as_str);
     let mut members = Vec::new();
+    let mut seen = HashSet::new();
     let mut stars = 0;
     for member in names.take(ENTRIES) {
-        match member.split_once('*') {
-            Some(_) if stars == LISTED => {}
+        // One that is named twice is one member, and nobody reads it again and again.
+        let new: Vec<PathBuf> = match member.split_once('*') {
+            Some(_) if stars == LISTED => Vec::new(),
             Some((before, _)) => {
                 stars += 1;
                 let folders = entries_in(folder, before).into_iter();
-                members.extend(folders.filter(|path| near::is_file(&path.join("Cargo.toml"))));
+                let is_package = |path: &PathBuf| near::is_file(&path.join("Cargo.toml"));
+                folders.filter(is_package).collect()
             }
-            None => members.extend(near::reached(folder, member)),
-        }
+            None => near::reached(folder, member).into_iter().collect(),
+        };
+        let new = new.into_iter().map(|path| path.components().collect());
+        members.extend(new.filter(|path: &PathBuf| seen.insert(path.clone())));
         if members.len() >= ENTRIES {
             break;
         }

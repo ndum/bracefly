@@ -214,6 +214,10 @@ impl Breakpoints {
 
     /// The entry at `from` lies at `to` now, and so do the files in it.
     pub(super) fn moved(&mut self, from: &Path, to: &Path) {
+        // A rename can end with the name that was there.
+        if from == to {
+            return;
+        }
         // What lay there before is another entry.
         self.forget(to);
         for file in &mut self.files {
@@ -357,7 +361,7 @@ impl Workspace {
     /// Sets the breakpoint on `line` of the active text, or on that of its
     /// cursor, or takes it away.
     pub(super) fn toggle_breakpoint(
-        &mut self,
+        &self,
         line: Option<usize>,
         platform: &mut dyn Platform,
     ) -> bool {

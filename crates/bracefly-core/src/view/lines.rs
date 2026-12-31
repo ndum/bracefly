@@ -92,20 +92,20 @@ impl TextView {
 
     /// Replaces `range` with `text` as one change of an action of
     /// [`Self::for_each_block`], and moves every cursor along: a position for
-    /// which `inside` holds goes where `place` puts it in the changed text,
-    /// given the text before the change and whether its cursor has a
-    /// selection; positions after the range move with the text, and the
-    /// others stay.
+    /// which `inside` holds, which also gets whether a selection ends there, goes
+    /// where `place` puts it in the changed text, given the text before the
+    /// change and whether its cursor has a selection; positions after the range
+    /// move with the text, and the others stay.
     fn replace_placing(
         &mut self,
         range: Range<usize>,
         text: &str,
-        inside: impl Fn(usize) -> bool,
+        inside: impl Fn(usize, bool) -> bool,
         place: impl Fn(&Self, usize, bool) -> usize,
     ) {
-        let map = |view: &Self, at: usize, selected: bool| -> usize {
-            if inside(at) {
-                place(view, at, selected)
+        let map = |view: &Self, at: usize, selection: Option<&Range<usize>>| -> usize {
+            if inside(at, selection.is_some_and(|own| own.end == at)) {
+                place(view, at, selection.is_some())
             } else if at >= range.end {
                 at - (range.end - range.start) + text.len()
             } else {
@@ -123,9 +123,10 @@ impl TextView {
             touched.push(cursor);
         }
         for cursor in &mut touched {
-            let selected = cursor.selection().is_some();
-            cursor.cursor = map(self, cursor.cursor, selected);
-            cursor.anchor = cursor.anchor.map(|anchor| map(self, anchor, selected));
+            let selection = cursor.selection();
+            cursor.cursor = map(self, cursor.cursor, selection.as_ref());
+            let anchor = cursor.anchor;
+            cursor.anchor = anchor.map(|anchor| map(self, anchor, selection.as_ref()));
         }
         self.acted.follow(&range, text.len());
         for cursor in touched {
@@ -147,8 +148,20 @@ impl TextView {
     /// a line past the new lines means the end of the replaced text.
     pub(super) fn rewrite_lines(
         &mut self,
+        range: (usize, usize),
+        lines: &[String],
+        place: impl Fn(usize, usize, bool) -> (usize, usize),
+    ) {
+        self.rewrite_lines_above(range, lines, None, place);
+    }
+
+    /// The same, but a selection that ends right below the range, as one of whole lines
+    /// does, ends at the start of the new line `below` then.
+    fn rewrite_lines_above(
+        &mut self,
         (first, last): (usize, usize),
         lines: &[String],
+        below: Option<usize>,
         place: impl Fn(usize, usize, bool) -> (usize, usize),
     ) {
         let start = self.text.line_to_byte(first);
@@ -175,8 +188,14 @@ impl TextView {
         self.replace_placing(
             start..end,
             &text,
-            |at| at >= start && (at < end || (open_end && at == end)),
+            |at, is_end| {
+                let is_below = open_end || is_end && below.is_some();
+                at >= start && (at < end || at == end && is_below)
+            },
             |_, at, selected| {
+                if let Some(line) = below.filter(|_| at == end && !open_end) {
+                    return new_starts[line];
+                }
                 let line = old_starts.partition_point(|line_start| *line_start <= at) - 1;
                 let (line, offset) = place(line, at - old_starts[line], selected);
                 if line >= lengths.len() {
@@ -268,10 +287,15 @@ impl TextView {
     }
 
     /// Deletes the lines of the cursors and selections with their line endings;
-    /// each cursor keeps its column on the line that takes their place. Returns
-    /// whether anything changed.
+    /// each cursor keeps its column on the line that takes their place, and
+    /// what was selected went with them. Returns whether anything changed.
     pub(super) fn delete_lines(&mut self, viewport: &Viewport) -> bool {
         let blocks = self.line_blocks(true);
+        let before = self.begin_edit();
+        self.anchor = None;
+        for other in &mut self.others {
+            other.anchor = None;
+        }
         let changed = self.for_each_block(blocks, |view, (first, last)| {
             let block_start = view.text.line_to_byte(first);
             let end = view.line_end_with_ending(last);
@@ -289,7 +313,7 @@ impl TextView {
             view.replace_placing(
                 start..end,
                 "",
-                |at| at >= block_start && (at < end || (!next && at == end)),
+                |at, _| at >= block_start && (at < end || (!next && at == end)),
                 |view, at, _| {
                     let column = view.column_of(at);
                     if next {
@@ -305,6 +329,7 @@ impl TextView {
             );
             true
         });
+        self.end_edit(before);
         if changed {
             self.reveal(viewport);
         }
@@ -342,14 +367,11 @@ impl TextView {
                 lines.rotate_right(1);
             }
             // The lines of the block move by one; the end of a selection at
-            // the start of the line below the block stays after it.
-            let count = lines.len();
-            view.rewrite_lines(range, &lines, |line, offset, _| {
-                let line = if up {
-                    line.checked_sub(1).unwrap_or(count - 1)
-                } else {
-                    line + 1
-                };
+            // the start of the line below the block stays after it. On the line
+            // that they pass nothing stands but such an end of the block above it.
+            let below = up.then(|| lines.len() - 1);
+            view.rewrite_lines_above(range, &lines, below, |line, offset, _| {
+                let line = if up { line.saturating_sub(1) } else { line + 1 };
                 (line, offset)
             });
             true
@@ -387,7 +409,11 @@ mod tests {
             let start = random.below(TEXT.len());
             let end = (start + random.below(6)).min(TEXT.len());
             let has_end = random.below(2) == 0;
-            let inside = |at: usize| at >= start && (at < end || (has_end && at == end));
+            // Or only where a selection ends.
+            let has_ends = random.below(2) == 0;
+            let inside = |at: usize, is_end: bool| {
+                at >= start && (at < end || at == end && (has_end || has_ends && is_end))
+            };
             let place = |at: usize, selected: bool| 100 + 2 * at + usize::from(selected);
             // Some of the last ones have acted already.
             let mut view = TextView::new(TEXT.into());
@@ -405,10 +431,10 @@ mod tests {
                 now.push(cursor);
             }
             let moved = |cursor: &Cursor| {
-                let selected = cursor.selection().is_some();
+                let selection = cursor.selection();
                 let to = |at: usize| {
-                    if inside(at) {
-                        place(at, selected)
+                    if inside(at, selection.as_ref().is_some_and(|own| own.end == at)) {
+                        place(at, selection.is_some())
                     } else if at >= end {
                         at - (end - start) + 2
                     } else {

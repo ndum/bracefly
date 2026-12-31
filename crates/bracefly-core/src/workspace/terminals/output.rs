@@ -19,7 +19,7 @@ impl Workspace {
 
     /// Has the terminal of the program show or not, once the panel below the
     /// text is another one or another part of it.
-    pub(in crate::workspace) fn show_output(&mut self, shows: bool) {
+    pub(in crate::workspace) const fn show_output(&mut self, shows: bool) {
         let shows = shows && self.terminals.output.is_some();
         if self.terminals.shows_output != shows {
             self.terminals.held = None;

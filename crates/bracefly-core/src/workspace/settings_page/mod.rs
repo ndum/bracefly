@@ -206,7 +206,7 @@ impl Page {
     }
 
     /// The field that has the keys.
-    fn field_mut(&mut self) -> Option<&mut Input> {
+    const fn field_mut(&mut self) -> Option<&mut Input> {
         if self.is_in_search() {
             self.search_mut()
         } else {
@@ -638,7 +638,7 @@ impl Workspace {
     }
 
     /// Takes the name `name` for the chosen setting from its list.
-    pub(super) fn take_name(&mut self, name: &str, platform: &mut dyn Platform) {
+    pub(super) fn take_name(&self, name: &str, platform: &mut dyn Platform) {
         self.edit_setting(&Edit::To(Value::String(name.to_owned())), platform);
     }
 

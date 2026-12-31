@@ -19,6 +19,9 @@ pub(crate) enum Tags {
     Html,
     /// Those of XML, which all have one.
     Xml,
+    /// Those of JSX: they all have one too, also where HTML has none, as in
+    /// `<Link>`, and one without a name holds several elements.
+    Jsx,
 }
 
 /// What opens and what ends a block of a language beside the brackets.

@@ -22,6 +22,20 @@ pub(super) fn row_height(viewport: &Viewport) -> f32 {
     viewport.interface.line_height + viewport.chrome.air
 }
 
+/// The row at `y`, from the top of a list that shows `rows` of them.
+pub(super) fn row_at(y: f32, rows: usize, viewport: &Viewport) -> Option<usize> {
+    if y < 0.0 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a row of the list, not negative"
+    )]
+    let row = (y / row_height(viewport)).floor() as usize;
+    (row < rows).then_some(row)
+}
+
 /// How far below the top of a row the baseline of its text lies.
 pub(super) fn text_in_row(viewport: &Viewport) -> f32 {
     (viewport.chrome.air / 2.0).round() + viewport.interface.ascent
@@ -177,16 +191,7 @@ impl Places {
 
     /// The row of the list at `y`, counted from the first row shown.
     pub(super) fn row_at(&self, y: f32, viewport: &Viewport) -> Option<usize> {
-        if y < self.list_top {
-            return None;
-        }
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a row of the list, not negative"
-        )]
-        let row = ((y - self.list_top) / row_height(viewport)).floor() as usize;
-        (row < self.rows).then_some(row)
+        row_at(y - self.list_top, self.rows, viewport)
     }
 
     /// The top of the row `row` shown, counted from the first.

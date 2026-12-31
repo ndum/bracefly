@@ -124,9 +124,9 @@ fn it_is_no_place_to_go_back_to() {
 #[test]
 fn no_command_of_a_text_does_anything_there() {
     for entry in PALETTE {
-        let (_place, mut driven) = after_two("commands");
-        driven.platform.save_as = Some(_place.join("app/c.txt"));
-        driven.platform.open = Some(_place.join("app/a.txt"));
+        let (place, mut driven) = after_two("commands");
+        driven.platform.save_as = Some(place.join("app/c.txt"));
+        driven.platform.open = Some(place.join("app/a.txt"));
         driven.platform.clipboard = Some("12".into());
         driven.platform.cancels = true;
         let command = entry.command;
@@ -140,7 +140,7 @@ fn no_command_of_a_text_does_anything_there() {
                 assert!(!doc.view.modified && doc.view.path.is_none(), "{command:?}");
             }
         }
-        assert!(!_place.join("app/c.txt").exists(), "{command:?}");
+        assert!(!place.join("app/c.txt").exists(), "{command:?}");
         assert!(driven.platform.asked.is_empty(), "{command:?}");
         // Without Git on the computer there can be no repository.
         let is_about_git = command == Command::CreateRepository;

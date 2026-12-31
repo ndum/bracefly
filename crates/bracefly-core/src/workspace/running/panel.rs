@@ -229,9 +229,7 @@ impl Workspace {
     /// The rows of the variables.
     fn variable_rows(&self) -> Vec<Row> {
         let stand = self.running.session().and_then(super::Session::stand);
-        stand
-            .map(|stand| stand.variables.rows())
-            .unwrap_or_default()
+        stand.map_or_default(|stand| stand.variables.rows())
     }
 
     /// What in the panel shows that the pointer is there.

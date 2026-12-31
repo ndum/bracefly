@@ -6,35 +6,23 @@
 //! questions in the language of the interface; the dialogs for files are in
 //! that of Windows.
 
-use crate::size;
 use std::path::{Path, PathBuf};
 
 use bracefly_core::ui::{self, SaveChoice, SaveQuestion};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
-use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-};
-use windows::Win32::UI::Controls::{
-    TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_ERROR_ICON, TD_INFORMATION_ICON,
-    TD_WARNING_ICON, TDCBF_OK_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION,
-    TDF_POSITION_RELATIVE_TO_WINDOW, TDF_SIZE_TO_CONTENT,
-};
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
-use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-use windows::Win32::UI::Shell::{
-    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FileOpenDialog,
-    FileSaveDialog, IFileOpenDialog, IFileSaveDialog, IModalWindow, IShellItem,
-    SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    IDCANCEL, IDNO, IDOK, IDYES, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING,
-    MB_OK, MB_OKCANCEL, MB_SETFOREGROUND, MB_YESNOCANCEL, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE,
-    MessageBoxW,
-};
-use windows::core::{BOOL, HRESULT, PCWSTR, s, w};
 
+use crate::size;
 use crate::wide;
+use crate::win32::{
+    BOOL, CLSCTX_INPROC_SERVER, COMDLG_FILTERSPEC, CoCreateInstance, CoTaskMemFree, EnableWindow,
+    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FileOpenDialog,
+    FileSaveDialog, GetProcAddress, HRESULT, HWND, IDCANCEL, IDNO, IDOK, IDYES, IFileOpenDialog,
+    IFileSaveDialog, IModalWindow, IShellItem, IsWindowEnabled, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    LoadLibraryExW, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK,
+    MB_OKCANCEL, MB_SETFOREGROUND, MB_YESNOCANCEL, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE,
+    MessageBoxW, PCWSTR, SHCreateItemFromParsingName, SIGDN_FILESYSPATH, TASKDIALOG_BUTTON,
+    TASKDIALOGCONFIG, TD_ERROR_ICON, TD_INFORMATION_ICON, TD_WARNING_ICON, TDCBF_OK_BUTTON,
+    TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW, TDF_SIZE_TO_CONTENT, w,
+};
 use crate::window::{open_windows, quiet};
 
 /// The variable with the path that a dialog for files answers in a check.
@@ -108,7 +96,7 @@ pub(crate) fn choose_file_to_open(owner: HWND) -> Option<PathBuf> {
     // COM as a single-threaded apartment.
     unsafe {
         let dialog: IFileOpenDialog =
-            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            CoCreateInstance(&FileOpenDialog, CLSCTX_INPROC_SERVER).ok()?;
         let options = dialog.GetOptions().ok()?;
         dialog
             .SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)
@@ -127,7 +115,7 @@ pub(crate) fn choose_folder(owner: HWND) -> Option<PathBuf> {
     // SAFETY: as for the file dialog above.
     unsafe {
         let dialog: IFileOpenDialog =
-            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            CoCreateInstance(&FileOpenDialog, CLSCTX_INPROC_SERVER).ok()?;
         let options = dialog.GetOptions().ok()?;
         dialog
             .SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)
@@ -169,7 +157,7 @@ fn save_dialog(suggested: &Path, every_file: &str) -> Option<IFileSaveDialog> {
     // SAFETY: as for opening; the texts live for the calls, which copy them.
     unsafe {
         let dialog: IFileSaveDialog =
-            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            CoCreateInstance(&FileSaveDialog, CLSCTX_INPROC_SERVER).ok()?;
         let options = dialog.GetOptions().ok()?;
         dialog
             .SetOptions(options | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM)
@@ -177,9 +165,8 @@ fn save_dialog(suggested: &Path, every_file: &str) -> Option<IFileSaveDialog> {
         dialog.SetFileTypes(&types).ok()?;
         dialog.SetFileName(PCWSTR(name.as_ptr())).ok()?;
         // Without one that is there, the dialog starts where it was last.
-        let folder = folder.and_then(|folder| {
-            SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(folder.as_ptr()), None).ok()
-        });
+        let folder =
+            folder.and_then(|folder| SHCreateItemFromParsingName(PCWSTR(folder.as_ptr())).ok());
         if let Some(folder) = folder {
             let _ = dialog.SetFolder(&folder);
         }
@@ -214,7 +201,7 @@ fn show_task() -> Option<ShowTask> {
     unsafe {
         let library =
             LoadLibraryExW(w!("comctl32.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-        let function = GetProcAddress(library, s!("TaskDialogIndirect"))?;
+        let function = GetProcAddress(library, c"TaskDialogIndirect".as_ptr())?;
         Some(std::mem::transmute::<
             unsafe extern "system" fn() -> isize,
             ShowTask,
@@ -296,7 +283,7 @@ impl Shown<'_> {
                 | TDF_POSITION_RELATIVE_TO_WINDOW
                 | TDF_SIZE_TO_CONTENT,
             pszWindowTitle: w!("Bracefly"),
-            Anonymous1: TASKDIALOGCONFIG_0 { pszMainIcon: icon },
+            pszMainIcon: icon,
             pszMainInstruction: PCWSTR(headline.as_ptr()),
             pszContent: PCWSTR(more.as_ptr()),
             cButtons: count,
@@ -312,7 +299,7 @@ impl Shown<'_> {
         // SAFETY: the texts and the buttons live for the call, which waits for the end
         // of the box.
         let shown = unsafe { show(&raw const config, &raw mut pressed, nothing, nothing.cast()) };
-        shown.is_ok().then_some(MESSAGEBOX_RESULT(pressed))
+        (shown.0 >= 0).then_some(MESSAGEBOX_RESULT(pressed))
     }
 
     /// The box with the words of Windows on its buttons.
@@ -414,9 +401,7 @@ pub fn show_last_message(message: &str) {
 #[cfg(test)]
 mod tests {
     use super::{COMDLG_FILTERSPEC, item_path, save_dialog, w, with_breaks};
-    use windows::Win32::System::Com::{
-        COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
-    };
+    use crate::win32::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
 
     #[test]
     fn a_long_word_goes_on_in_the_next_line() {
@@ -449,9 +434,7 @@ mod tests {
     fn saving_starts_with_the_name_the_folder_and_a_type_for_every_file() {
         // SAFETY: COM of this thread, for the objects made below, which are
         // gone before it ends.
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
-            .ok()
-            .expect("COM");
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.expect("COM");
         let folder = std::env::temp_dir()
             .canonicalize()
             .expect("the folder for temporary files");

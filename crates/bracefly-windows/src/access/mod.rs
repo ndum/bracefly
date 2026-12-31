@@ -16,22 +16,18 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bracefly_core::access::{Act, News, Window};
 use bracefly_core::frame::{Frame, Rect};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Accessibility::{
-    IRawElementProviderSimple, NotificationKind_Other, NotificationProcessing_MostRecent,
+
+use crate::win32::{
+    BSTR, ClientToScreen, HWND, IRawElementProviderSimple, LPARAM, LRESULT, NotificationKind_Other,
+    NotificationProcessing_MostRecent, POINT, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW,
     StructureChangeType_ChildrenInvalidated, UIA_AutomationFocusChangedEventId, UIA_EVENT_ID,
     UIA_ExpandCollapseExpandCollapseStatePropertyId, UIA_NamePropertyId, UIA_PROPERTY_ID,
     UIA_SelectionItem_ElementSelectedEventId, UIA_Text_TextChangedEventId,
     UIA_Text_TextSelectionChangedEventId, UIA_ToggleToggleStatePropertyId,
     UIA_ValueValuePropertyId, UiaClientsAreListening, UiaDisconnectProvider,
     UiaRaiseAutomationEvent, UiaRaiseAutomationPropertyChangedEvent, UiaRaiseNotificationEvent,
-    UiaRaiseStructureChangedEvent, UiaReturnRawElementProvider, UiaRootObjectId,
+    UiaRaiseStructureChangedEvent, UiaReturnRawElementProvider, UiaRootObjectId, VARIANT, WPARAM,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW};
-use windows::core::BSTR;
-
 use crate::window::{ACCESS_ACT, ACCESS_REFRESH, post_box};
 use element::{Element, Root, property};
 
@@ -51,7 +47,7 @@ pub(super) struct Shared {
 }
 
 impl Shared {
-    fn window(&self) -> HWND {
+    const fn window(&self) -> HWND {
         HWND(self.window as *mut _)
     }
 
@@ -129,16 +125,18 @@ impl Access {
             return None;
         }
         let shared = self.shared.get_or_insert_with(|| {
+            // While the app is busy, as with a dialog, there is no description.
+            let described = describe();
             Arc::new(Shared {
                 window: window.0 as isize,
-                tree: Mutex::new(Arc::new(describe().unwrap_or_default())),
-                is_old: AtomicBool::new(false),
+                is_old: AtomicBool::new(described.is_none()),
+                tree: Mutex::new(Arc::new(described.unwrap_or_default())),
                 is_closed: AtomicBool::new(false),
             })
         });
         let root: IRawElementProviderSimple = Root(Arc::clone(shared)).into();
         // SAFETY: the message that is handled now, with a provider that counts who holds it.
-        Some(unsafe { UiaReturnRawElementProvider(window, wparam, lparam, &root) })
+        Some(unsafe { UiaReturnRawElementProvider(window, wparam, lparam, Some(&root)) })
     }
 
     /// What the window was when it was described last.
@@ -260,7 +258,7 @@ fn tell(shared: &Arc<Shared>, tree: &Window, news: News, has_keys: bool) {
         News::Said(text) => {
             let provider = provider_of(shared, tree.focus().id);
             let (kind, order) = (NotificationKind_Other, NotificationProcessing_MostRecent);
-            let (text, topic) = (BSTR::from(text), BSTR::from("Bracefly"));
+            let (text, topic) = (BSTR::from(&*text), BSTR::from("Bracefly"));
             // SAFETY: a provider that counts who holds it, and two texts that outlive the
             // call.
             let _ = unsafe { UiaRaiseNotificationEvent(&provider, kind, order, &text, &topic) };

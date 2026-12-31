@@ -160,7 +160,7 @@ impl Value {
 
     /// The integer, if the value is one.
     #[must_use]
-    pub(crate) fn as_integer(&self) -> Option<i64> {
+    pub(crate) const fn as_integer(&self) -> Option<i64> {
         match self {
             Self::Integer(number) => Some(*number),
             _ => None,
@@ -169,7 +169,7 @@ impl Value {
 
     /// The number, if the value is one.
     #[must_use]
-    pub(crate) fn as_number(&self) -> Option<f64> {
+    pub(crate) const fn as_number(&self) -> Option<f64> {
         match self {
             #[expect(clippy::cast_precision_loss, reason = "a number for a setting")]
             Self::Integer(number) => Some(*number as f64),
@@ -180,7 +180,7 @@ impl Value {
 
     /// The boolean, if the value is one.
     #[must_use]
-    pub(crate) fn as_bool(&self) -> Option<bool> {
+    pub(crate) const fn as_bool(&self) -> Option<bool> {
         match self {
             Self::Boolean(value) => Some(*value),
             _ => None,
@@ -198,7 +198,7 @@ impl Value {
 
     /// The table, if the value is one.
     #[must_use]
-    pub(crate) fn as_table(&self) -> Option<&Table> {
+    pub(crate) const fn as_table(&self) -> Option<&Table> {
         match self {
             Self::Table(table) => Some(table),
             _ => None,
@@ -238,7 +238,7 @@ const DEEPEST: usize = 64;
 const ENTRIES: usize = 10_000;
 
 impl<'a> Reader<'a> {
-    fn error(&self, reason: Reason) -> Error {
+    const fn error(&self, reason: Reason) -> Error {
         Error {
             line: self.line,
             reason,

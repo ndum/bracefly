@@ -131,7 +131,7 @@ impl Workspace {
             servers,
             owner: owner.and_then(|new| new.owner.clone()),
             name: Input::starting_with(&name),
-            visibility: new.map(|new| new.visibility).unwrap_or_default(),
+            visibility: new.map_or_default(|new| new.visibility),
             address: Input::default(),
             open: None,
             trouble: None,

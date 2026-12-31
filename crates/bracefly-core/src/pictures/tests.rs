@@ -1,5 +1,6 @@
 //! Which files pictures are, and how large.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use super::size::measured;
@@ -353,7 +354,7 @@ fn a_drawing_shows_its_parts_only_so_often() {
         let mut text = "<g id=\"a0\"><rect width=\"1\" height=\"1\"/></g>".to_owned();
         for level in 1..=levels {
             let shown = shows(level - 1).repeat(count);
-            text += &format!("<g id=\"a{level}\">{shown}</g>");
+            let _ = write!(text, "<g id=\"a{level}\">{shown}</g>");
         }
         text
     };
@@ -369,6 +370,12 @@ fn a_drawing_shows_its_parts_only_so_often() {
     assert!(is_drawn(&(levels(0, 0, &by_use) + &letters)));
     // Many parts that stand in the file are as many as the file has.
     assert!(is_drawn(&"<rect/>".repeat(100_000)));
+    // One name that thousands of parts have and thousands show: to write down which shows
+    // which would take gigabytes.
+    let same = "<g id=\"a\"/>".repeat(30_000) + &"<use href=\"#a\"/>".repeat(30_000);
+    assert!(!is_drawn(&same));
+    let some = "<g id=\"a\"/>".repeat(100) + &"<use href=\"#a\"/>".repeat(100);
+    assert!(is_drawn(&some));
     for text in [
         // In a circle.
         "<g id=\"a\"><use href=\"#a\"/></g>",
@@ -388,6 +395,22 @@ fn a_drawing_shows_its_parts_only_so_often() {
     assert!(!is_drawn(&quoted));
 }
 
+/// `bytes` as four letters for three of them.
+fn to_base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for part in bytes.chunks(3) {
+        let of = |at: usize| u32::from(part.get(at).copied().unwrap_or(0));
+        let bits = of(0) << 16 | of(1) << 8 | of(2);
+        for letter in 0..4 {
+            let is_there = letter <= part.len();
+            let own = LETTERS[(bits >> (18 - 6 * letter) & 63) as usize];
+            text.push(if is_there { char::from(own) } else { '=' });
+        }
+    }
+    text
+}
+
 #[test]
 fn a_picture_in_a_drawing_is_measured() {
     let is_drawn = |address: &str, count: usize| {
@@ -405,6 +428,16 @@ fn a_picture_in_a_drawing_is_measured() {
     // One of 8,000 by 8,000 may show, but not again and again.
     let large = "data:image/gif;base64,R0lGODlhQB9AHw==";
     assert!(is_drawn(large, 1) && !is_drawn(large, 100));
+    // Several whose pixels together are more than a number holds.
+    let mut png = b"\x89PNG\r\n\x1A\n\0\0\0\rIHDR".to_vec();
+    png.extend([0xFF; 8]);
+    let many = |count: usize, address: &str| {
+        let picture = format!("<image href=\"{address}\"/>").repeat(count);
+        svg::alone(format!("<svg>{picture}</svg>").into_bytes()).is_some()
+    };
+    let huge = format!("data:image/png;base64,{}", to_base64(&png));
+    assert!((1..5).all(|count| !many(count, &huge)));
+    assert!(many(1, large) && !many(2, large));
     for address in [
         "data:image/gif,GIF89a",
         "data:image/png;base64,AA",
@@ -422,4 +455,29 @@ fn a_text_without_a_folder_has_no_files() {
     assert_eq!(file_in("a.png", nowhere, nowhere), None);
     assert_eq!(path_of("a.png", nowhere, nowhere), None);
     assert_eq!(path_of("/a.png", nowhere, nowhere), None);
+}
+
+/// A page can come from anybody, and its pictures with it.
+#[test]
+fn a_damaged_picture_is_measured_soon() {
+    let svg = "<?xml version=\"1.0\"?><!DOCTYPE svg><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 9 9\" \
+               width=\"9px\"><defs><g id=\"a\"><path d=\"M1 1h7v7z\"/></g><image href=\"data:image/png;base64,\
+               iVBORw0KGgo=\"/></defs><use href=\"#a\"/><style>a{fill:url(#b)}</style></svg>";
+    crate::testing::outlives(&[svg], 0x0576, |bytes| {
+        let _ = super::measured(bytes).map(|own| own.size());
+        let _ = super::svg::alone(bytes.to_vec());
+    });
+    // The kinds that begin with a number, and what follows it is anything.
+    let starts: [&[u8]; 5] = [
+        b"\x89PNG\r\n\x1A\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x10",
+        b"\xFF\xD8\xFF\xE1\0\x20Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\xFF\xC0\0\x11\x08\0\x10\0\x10",
+        b"GIF89a\x10\0\x10\0",
+        b"RIFF\x24\0\0\0WEBPVP8X\x0A\0\0\0\0\0\0\0\x0F\0\0\x0F\0\0",
+        b"BM\0\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x10\0\0\0\x10\0\0\0",
+    ];
+    let mut random = crate::testing::Random(0x9_1C7);
+    for _ in 0..4000 {
+        let bytes = crate::testing::damaged(random.pick(&starts), &mut random);
+        let _ = super::measured(&bytes).map(|own| own.size());
+    }
 }

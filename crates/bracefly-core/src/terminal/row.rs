@@ -345,6 +345,16 @@ impl Row {
         self.cells.resize(columns, Cell::default());
     }
 
+    /// The line with `columns` cells, which goes on in the next one if it did before.
+    pub(super) fn with_columns(mut self, columns: usize) -> Self {
+        let (length, wraps) = (self.cells.len(), self.wraps);
+        self.set_columns(columns);
+        if wraps {
+            self.go_on(length.min(columns));
+        }
+        self
+    }
+
     /// Adds `next`, in which the text of this line goes on.
     pub(super) fn append(&mut self, next: &Self) {
         self.cells.truncate(self.text_length());
@@ -405,6 +415,10 @@ struct Run {
     style: Style,
 }
 
+/// What stands in the text of a [`Line`] for a cell that belongs to no character, as the
+/// console of Windows has one for a mark. No cell of the screen holds this character.
+const GAP: char = '\0';
+
 /// A line that has left the screen: its characters as a text, and the looks in
 /// it. What is empty at its end and usual there is left out.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -427,10 +441,14 @@ impl From<&Row> for Line {
                     style: cell.style,
                 }),
             }
-            if matches!(cell.kind, Kind::Rest | Kind::Gap) {
-                continue;
+            match cell.kind {
+                Kind::Rest => continue,
+                Kind::Gap => {
+                    text.push(GAP);
+                    continue;
+                }
+                Kind::Narrow | Kind::Wide => text.push(cell.character),
             }
-            text.push(cell.character);
             if cell.has_more {
                 text.extend(row.text(column).skip(1));
             }
@@ -461,6 +479,13 @@ impl Line {
             marks: Vec::new(),
         };
         for character in self.text.chars() {
+            if character == GAP {
+                row.cells.push(Cell {
+                    kind: Kind::Gap,
+                    ..Cell::default()
+                });
+                continue;
+            }
             let kind = match width(character) {
                 0 if !row.cells.is_empty() => {
                     row.mark(row.cells.len() - 1, character);

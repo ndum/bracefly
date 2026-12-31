@@ -6,32 +6,28 @@ use std::sync::{Arc, Mutex};
 use bracefly_core::Rope;
 use bracefly_core::access::{Part, Role, Row, Text, Window};
 use bracefly_core::frame::{Frame, Rect};
-use windows::Win32::System::Com::SAFEARRAY;
-use windows::Win32::System::Ole::{
-    SafeArrayAccessData, SafeArrayDestroy, SafeArrayGetUBound, SafeArrayUnaccessData,
-};
-use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Accessibility::{
-    ExpandCollapseState_Collapsed, HeadingLevel2, IExpandCollapseProvider,
+
+use super::Shared;
+use super::element::{Element, Root};
+use crate::win32::{
+    BOOL, BSTR, ExpandCollapseState_Collapsed, HeadingLevel2, IExpandCollapseProvider,
     IRawElementProviderFragment, IRawElementProviderFragmentRoot, IRawElementProviderSimple,
     ISelectionItemProvider, ISelectionProvider, ITextProvider2, ITextRangeProvider,
-    IToggleProvider, IValueProvider, NavigateDirection_FirstChild, NavigateDirection_LastChild,
-    NavigateDirection_NextSibling, NavigateDirection_Parent, NavigateDirection_PreviousSibling,
-    TextPatternRangeEndpoint_End, TextPatternRangeEndpoint_Start, TextUnit_Character,
-    TextUnit_Line, TextUnit_Paragraph, TextUnit_Word, ToggleState_On, UIA_AcceleratorKeyPropertyId,
-    UIA_ButtonControlTypeId, UIA_ControlTypePropertyId, UIA_E_ELEMENTNOTAVAILABLE,
-    UIA_ExpandCollapsePatternId, UIA_HasKeyboardFocusPropertyId, UIA_HeadingLevelPropertyId,
-    UIA_HelpTextPropertyId, UIA_InvokePatternId, UIA_IsEnabledPropertyId, UIA_IsPasswordPropertyId,
+    IToggleProvider, IUnknown, IValueProvider, Interface, NavigateDirection_FirstChild,
+    NavigateDirection_LastChild, NavigateDirection_NextSibling, NavigateDirection_Parent,
+    NavigateDirection_PreviousSibling, SAFEARRAY, SafeArrayAccessData, SafeArrayDestroy,
+    SafeArrayGetUBound, SafeArrayUnaccessData, TextPatternRangeEndpoint_End,
+    TextPatternRangeEndpoint_Start, TextUnit_Character, TextUnit_Line, TextUnit_Paragraph,
+    TextUnit_Word, ToggleState_On, UIA_AcceleratorKeyPropertyId, UIA_ButtonControlTypeId,
+    UIA_ControlTypePropertyId, UIA_E_ELEMENTNOTAVAILABLE, UIA_ExpandCollapsePatternId,
+    UIA_HasKeyboardFocusPropertyId, UIA_HeadingLevelPropertyId, UIA_HelpTextPropertyId,
+    UIA_InvokePatternId, UIA_IsEnabledPropertyId, UIA_IsPasswordPropertyId,
     UIA_IsReadOnlyAttributeId, UIA_LevelPropertyId, UIA_NamePropertyId, UIA_PATTERN_ID,
     UIA_PROPERTY_ID, UIA_PositionInSetPropertyId, UIA_SelectionItemPatternId,
     UIA_SelectionPatternId, UIA_SizeOfSetPropertyId, UIA_TextPattern2Id, UIA_TextPatternId,
     UIA_TogglePatternId, UIA_TreeItemControlTypeId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
-    UiaPoint,
+    UiaPoint, VARIANT,
 };
-use windows::core::{BOOL, BSTR, IUnknown, Interface};
-
-use super::Shared;
-use super::element::{Element, Root};
 
 const AREA: Rect = Rect {
     x: 0.0,
@@ -147,17 +143,11 @@ fn property(of: &IRawElementProviderSimple, wanted: UIA_PROPERTY_ID) -> VARIANT 
 }
 
 fn words(of: &IRawElementProviderSimple, wanted: UIA_PROPERTY_ID) -> String {
-    let answer = property(of, wanted);
-    // SAFETY: the kind of the answer says that it holds a text.
-    unsafe {
-        let inside = &answer.Anonymous.Anonymous;
-        assert_eq!(inside.vt, windows::Win32::System::Variant::VT_BSTR);
-        inside.Anonymous.bstrVal.display().to_string()
-    }
+    property(of, wanted).text()
 }
 
 fn number(of: &IRawElementProviderSimple, wanted: UIA_PROPERTY_ID) -> i32 {
-    i32::try_from(&property(of, wanted)).expect("a number")
+    property(of, wanted).number()
 }
 
 fn pattern<T: Interface>(of: &IRawElementProviderSimple, wanted: UIA_PATTERN_ID) -> Option<T> {
@@ -181,20 +171,19 @@ fn taken<T: Copy>(array: *mut SAFEARRAY) -> Vec<T> {
     }
 }
 
+fn string(text: &BSTR) -> String {
+    String::from_utf16_lossy(text)
+}
+
 /// The objects of `array`, each of which is counted once more.
 fn objects(array: *mut SAFEARRAY) -> Vec<IUnknown> {
     // SAFETY: an array of objects that an object of this test made.
     unsafe {
         let last = SafeArrayGetUBound(array, 1).expect("an edge");
-        let mut data: *mut *mut core::ffi::c_void = std::ptr::null_mut();
+        let mut data: *mut Option<IUnknown> = std::ptr::null_mut();
         SafeArrayAccessData(array, (&raw mut data).cast()).expect("its data");
         let count = usize::try_from(last + 1).expect("not negative");
-        let all = (0..count).map(|index| {
-            let own = data.add(index).read();
-            IUnknown::from_raw_borrowed(&own)
-                .expect("an object")
-                .clone()
-        });
+        let all = (0..count).map(|index| (*data.add(index)).clone().expect("an object"));
         let all = all.collect();
         SafeArrayUnaccessData(array).expect("given back");
         SafeArrayDestroy(array).expect("gone");
@@ -226,7 +215,7 @@ fn a_part_says_what_it_is_and_how_it_is() {
     assert_eq!(words(&toggle, UIA_HelpTextPropertyId), "of the search");
     assert_eq!(words(&toggle, UIA_AcceleratorKeyPropertyId), "Alt+W");
     assert!(property(&file, UIA_AcceleratorKeyPropertyId).is_empty());
-    let truth = |of, wanted| bool::try_from(&property(of, wanted)).expect("a truth");
+    let truth = |of, wanted| property(of, wanted).truth();
     assert!(!truth(&toggle, UIA_IsEnabledPropertyId));
     assert!(!truth(&toggle, UIA_HasKeyboardFocusPropertyId));
     let text = element(&shared, Role::Field, "a.txt");
@@ -257,10 +246,11 @@ fn a_part_has_the_patterns_of_what_it_is() {
     unsafe {
         let own: IExpandCollapseProvider =
             pattern(&folder, UIA_ExpandCollapsePatternId).expect("one that opens");
-        assert_eq!(own.ExpandCollapseState(), Ok(ExpandCollapseState_Collapsed));
+        let state = own.ExpandCollapseState().expect("it");
+        assert_eq!(state, ExpandCollapseState_Collapsed);
         let own: ISelectionItemProvider =
             pattern(&folder, UIA_SelectionItemPatternId).expect("one that is chosen");
-        assert_eq!(own.IsSelected(), Ok(true.into()));
+        assert!(own.IsSelected().expect("it").as_bool());
         let list = own.SelectionContainer().expect("the tree");
         assert_eq!(words(&list, UIA_NamePropertyId), "Files");
         let own: ISelectionProvider = pattern(&files, UIA_SelectionPatternId).expect("a list");
@@ -269,14 +259,14 @@ fn a_part_has_the_patterns_of_what_it_is() {
         let chosen: IRawElementProviderSimple = chosen[0].cast().expect("a part");
         assert_eq!(words(&chosen, UIA_NamePropertyId), "src");
         let own: IToggleProvider = pattern(&toggle, UIA_TogglePatternId).expect("a toggle");
-        assert_eq!(own.ToggleState(), Ok(ToggleState_On));
+        assert_eq!(own.ToggleState().expect("it"), ToggleState_On);
         let own: IValueProvider = pattern(&size, UIA_ValuePatternId).expect("a value");
-        assert_eq!(own.Value().expect("it").display().to_string(), "13 px");
+        assert_eq!(string(&own.Value().expect("it")), "13 px");
         assert!(!own.IsReadOnly().expect("it").as_bool());
         // One from a list is chosen there.
         let own: IValueProvider = pattern(&font, UIA_ValuePatternId).expect("a value");
         assert!(own.IsReadOnly().expect("it").as_bool());
-        assert!(own.SetValue(windows::core::w!("14")).is_err());
+        assert!(own.SetValue(crate::win32::w!("14")).is_err());
     }
     let none = |of, wanted| pattern::<IUnknown>(of, wanted).is_none();
     assert!(none(&toggle, UIA_InvokePatternId) && none(&toggle, UIA_TextPatternId));
@@ -337,6 +327,22 @@ fn the_parts_lie_beside_and_within_each_other() {
     }
 }
 
+/// The first question can come while a box is open, when nobody can describe the window.
+#[test]
+fn a_window_without_a_description_answers_as_well() {
+    let shared = shared();
+    *shared.tree.lock().expect("it") = Arc::default();
+    let root: IRawElementProviderFragmentRoot = Root(Arc::clone(&shared)).into();
+    // SAFETY: an object of this test.
+    unsafe {
+        assert!(root.GetFocus().is_err());
+        let there = root.ElementProviderFromPoint(12.0, 22.0);
+        let there = there.expect("the window");
+        assert!(there.GetRuntimeId().expect("none").is_null());
+        assert!(there.Navigate(NavigateDirection_FirstChild).is_err());
+    }
+}
+
 #[test]
 fn a_text_is_read_and_selected_by_stretches() {
     let shared = shared();
@@ -344,19 +350,13 @@ fn a_text_is_read_and_selected_by_stretches() {
     let text: ITextProvider2 = pattern(&text, UIA_TextPattern2Id).expect("a text");
     let says = |range: &ITextRangeProvider| {
         // SAFETY: an object of this test.
-        unsafe { range.GetText(-1) }
-            .expect("a text")
-            .display()
-            .to_string()
+        string(&unsafe { range.GetText(-1) }.expect("a text"))
     };
     // SAFETY: objects of this test, and places for their answers.
     unsafe {
         let whole = text.DocumentRange().expect("all of it");
         assert_eq!(says(&whole), "one two\nthree");
-        assert_eq!(
-            whole.GetText(5).expect("a part").display().to_string(),
-            "one t"
-        );
+        assert_eq!(string(&whole.GetText(5).expect("a part")), "one t");
         let chosen = objects(text.GetSelection().expect("one"));
         let chosen: ITextRangeProvider = chosen[0].cast().expect("a stretch");
         assert_eq!(says(&chosen), "two");
@@ -373,29 +373,38 @@ fn a_text_is_read_and_selected_by_stretches() {
         assert_eq!(unit(TextUnit_Paragraph), "one two\n");
         let own = whole.Clone().expect("the same");
         let (start, end) = (TextPatternRangeEndpoint_Start, TextPatternRangeEndpoint_End);
-        own.MoveEndpointByRange(end, &whole, start).expect("moved");
+        own.MoveEndpointByRange(end, Some(&whole), start)
+            .expect("moved");
         own.ExpandToEnclosingUnit(TextUnit_Word).expect("a word");
-        assert_eq!(
-            (own.Move(TextUnit_Word, 1), says(&own)),
-            (Ok(1), "two".into())
-        );
-        assert_eq!(own.CompareEndpoints(start, &whole, start), Ok(1));
-        assert_eq!(whole.CompareEndpoints(start, &own, start), Ok(-1));
-        assert_eq!(own.Compare(&chosen), Ok(true.into()));
-        assert_eq!(own.Compare(&whole), Ok(false.into()));
-        assert_eq!(own.MoveEndpointByUnit(end, TextUnit_Character, 2), Ok(2));
+        assert_eq!(own.Move(TextUnit_Word, 1).expect("moved"), 1);
+        assert_eq!(says(&own), "two");
+        let order = |one: &ITextRangeProvider, other: &ITextRangeProvider| {
+            let order = one.CompareEndpoints(start, Some(other), start);
+            order.map_err(|error| error.raw_os_error())
+        };
+        let is_same = |one: &ITextRangeProvider, other: &ITextRangeProvider| {
+            one.Compare(Some(other)).expect("a truth").as_bool()
+        };
+        assert_eq!((order(&own, &whole), order(&whole, &own)), (Ok(1), Ok(-1)));
+        assert!(is_same(&own, &chosen) && !is_same(&own, &whole));
+        let moved = own.MoveEndpointByUnit(end, TextUnit_Character, 2);
+        assert_eq!(moved.expect("moved"), 2);
         assert_eq!(says(&own), "two\nt");
         // An end that goes before the start takes that along.
         let last = whole.Clone().expect("the same");
-        assert_eq!(last.MoveEndpointByUnit(start, TextUnit_Word, 2), Ok(2));
-        last.MoveEndpointByRange(end, &whole, start).expect("moved");
-        assert_eq!(last.CompareEndpoints(start, &whole, start), Ok(0));
+        let moved = last.MoveEndpointByUnit(start, TextUnit_Word, 2);
+        assert_eq!(moved.expect("moved"), 2);
+        last.MoveEndpointByRange(end, Some(&whole), start)
+            .expect("moved");
+        assert_eq!(order(&last, &whole), Ok(0));
         // Stretches of two texts have no order.
         let other = element(&shared, Role::Field, "Token");
         let other: ITextProvider2 = pattern(&other, UIA_TextPattern2Id).expect("a text");
         let other = other.DocumentRange().expect("all of it");
-        assert_eq!(whole.Compare(&other), Ok(false.into()));
-        assert!(whole.CompareEndpoints(start, &other, start).is_err());
+        assert!(!is_same(&whole, &other));
+        // ERROR_INVALID_PARAMETER, as for one that is none of the editor's.
+        assert_eq!(order(&whole, &other), Err(Some(87)));
+        assert!(!whole.Compare(None).expect("a truth").as_bool());
         // Two rows, each with its place.
         let places: Vec<f64> = taken(own.GetBoundingRectangles().expect("places"));
         assert_eq!(places, [32.0, 0.0, 24.0, 16.0, 0.0, 16.0, 8.0, 16.0]);
@@ -412,7 +421,7 @@ fn a_text_is_read_and_selected_by_stretches() {
         let own = whole
             .GetAttributeValue(UIA_IsReadOnlyAttributeId)
             .expect("a truth");
-        assert_eq!(bool::try_from(&own), Ok(false));
+        assert!(!own.truth());
         let around = whole.GetEnclosingElement().expect("the field");
         assert_eq!(words(&around, UIA_NamePropertyId), "a.txt");
         assert!(objects(whole.GetChildren().expect("none")).is_empty());
@@ -428,8 +437,9 @@ fn what_is_gone_says_so() {
     let text: ITextProvider2 = pattern(&text, UIA_TextPattern2Id).expect("a text");
     // SAFETY: objects of this test.
     let whole = unsafe { text.DocumentRange() }.expect("all of it");
-    let is_gone = |error: windows::core::Error| {
-        assert_eq!(error.code().0.cast_unsigned(), UIA_E_ELEMENTNOTAVAILABLE);
+    let is_gone = |error: std::io::Error| {
+        let code = error.raw_os_error().map(i32::cast_unsigned);
+        assert_eq!(code, Some(UIA_E_ELEMENTNOTAVAILABLE));
     };
     *shared.tree.lock().expect("it") = Arc::default();
     // SAFETY: objects of this test.

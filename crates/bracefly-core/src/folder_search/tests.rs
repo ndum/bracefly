@@ -7,6 +7,7 @@ use std::sync::Arc;
 use super::{Guard, LARGEST, LIMIT, Patterns, Portion, Query, Reason, Run, Skipped, order};
 use crate::Rope;
 use crate::encoding::Encoding;
+use crate::near::Followed;
 use crate::regex::{Options, Regex};
 use crate::testing::Place;
 
@@ -18,6 +19,7 @@ fn place(test: &str) -> Place {
 pub(super) fn query(root: &Path, pattern: &str) -> Query {
     Query {
         root: root.to_path_buf(),
+        followed: Followed::default(),
         regex: Regex::with_options(pattern, Options::default()).expect("a pattern"),
         patterns: Patterns::default(),
         include_ignored: false,
@@ -571,4 +573,46 @@ fn a_file_that_is_skipped_wakes_whoever_waits() {
     run.stop();
     reader.join().expect("the reader returns");
     mark("-");
+}
+
+/// Windows signs in at another computer as soon as somebody asks for a file there, and a
+/// folder that the patterns name can be a link to one. This one leads back to the test.
+#[test]
+#[cfg(windows)]
+fn a_named_folder_that_leads_to_another_computer_is_not_searched() {
+    use crate::near::{far_end, word_for};
+    let place = place("far");
+    place.write("work/sub/a.txt", "one\n");
+    place.write("home/deep/b.txt", "one\n");
+    if !place.link_away("work/away", "home") {
+        return;
+    }
+    std::os::windows::fs::symlink_dir("away\\deep", place.join("work/over")).expect("a link");
+    let work = place.join("work");
+    let found = |patterns: &str, followed: &Followed| {
+        let named = Query {
+            patterns: Patterns::parse(patterns),
+            followed: followed.clone(),
+            ..query(&work, "one")
+        };
+        let found = search(named, 2);
+        let found = found.files.iter().map(|file| file.path.clone());
+        found.collect::<Vec<_>>()
+    };
+    let nothing = Followed::default();
+    assert_eq!(found("sub/", &nothing), ["sub/a.txt"]);
+    for named in ["away/", "away/deep/", "over/", "sub/, away/deep/"] {
+        let found = found(named, &nothing);
+        assert!(
+            found.iter().all(|path| path == "sub/a.txt"),
+            "{named}: {found:?}"
+        );
+    }
+    // The user has agreed to one of the links.
+    let link = work.join("away");
+    let end = far_end(&link).expect("a link to another computer");
+    let agreed = Followed::default();
+    agreed.learn(&[word_for(&link, &end)]);
+    assert_eq!(found("away/deep/", &agreed), ["away/deep/b.txt"]);
+    assert_eq!(found("over/", &agreed), [""; 0]);
 }

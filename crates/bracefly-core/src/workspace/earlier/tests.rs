@@ -12,7 +12,7 @@ use crate::frame::{Color, Frame, Glyph, Quad, Rect, Viewport};
 use crate::leveled::Columns;
 use crate::rope::Rope;
 use crate::testing::{Place, glyphs_of, quads_of, turn};
-use crate::ui::{Command, Event, Key, Language, MouseAction};
+use crate::ui::{App, Command, Event, Key, Language, MouseAction};
 use crate::view::Reformed;
 use crate::workspace::Keys;
 use crate::workspace::describing_tests::described;
@@ -110,7 +110,6 @@ fn layout(driven: &Driven) -> Layout {
 }
 
 fn frame(driven: &mut Driven) -> Frame {
-    use crate::ui::App;
     driven
         .workspace
         .frame(&driven.window.unwrap_or_else(whole_window))
@@ -258,6 +257,31 @@ fn a_narrow_page_has_one_column() {
     }
 }
 
+/// The name of a button is cut where it has little room. One in which nothing of it had
+/// room would only be a box.
+#[test]
+fn the_button_for_the_whole_text_shows_its_name_or_is_not_there() {
+    let (_place, mut driven) = two_states("button");
+    let mut widths = Vec::new();
+    for width in (420..1000).step_by(4) {
+        driven.window = Some(Viewport {
+            width,
+            ..whole_window()
+        });
+        driven.send(&Event::Tick);
+        // This looks at the names of all buttons as well.
+        let window = driven.window.expect("a window");
+        let told = described(&mut driven.workspace, &window);
+        let mut nodes = told.nodes().iter();
+        let button = nodes.find(|node| node.part.name == "Restore This Version");
+        widths.push(button.map(|button| button.part.rect.width));
+    }
+    let first = widths.iter().position(Option::is_some).expect("one");
+    assert!(first > 0 && widths[first..].iter().all(Option::is_some));
+    let widths: Vec<f32> = widths.into_iter().flatten().collect();
+    assert!(widths.is_sorted() && widths[0] < widths[widths.len() - 1]);
+}
+
 #[test]
 fn a_place_comes_back_with_its_arrow_and_undo_takes_that_back() {
     let (place, mut driven) = two_states("back");
@@ -326,7 +350,6 @@ fn the_keys_go_through_times_and_places() {
     assert_eq!(at(&driven), (0, 0));
     // F7 is that of the debugger, which the page turns into its own.
     let f7 = |driven: &mut Driven, shift: bool| {
-        use crate::ui::App;
         let command = if shift {
             Command::PreviousDifference
         } else {
@@ -365,7 +388,6 @@ fn the_keys_go_through_times_and_places() {
     driven.typed("x");
     assert_eq!(driven.workspace.tabs[0].doc().view.text.to_string(), text);
     // Without the keys of the page F7 stays with the debugger.
-    use crate::ui::App;
     let meant = |driven: &Driven| driven.workspace.of_shortcut(Command::StepInto, true);
     assert_eq!(meant(&driven), Some(Command::NextDifference));
     driven.workspace.keys = Keys::Tree;
@@ -536,7 +558,7 @@ fn the_history_of_a_file_opens_from_the_tree() {
 #[test]
 fn a_page_without_states_says_why() {
     let (place, mut driven) = window_with("why", "");
-    place.write("app/.git/HEAD", "ref: refs/heads/main\n");
+    place.repository("app/.git");
     place.write("app/.gitignore", "*.log\n");
     for (name, refusal, words) in [
         ("app/b.txt", None, "No earlier versions yet"),

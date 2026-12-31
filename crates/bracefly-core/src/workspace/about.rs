@@ -82,51 +82,6 @@ const IN_RUST_ON_MACOS: &[Part] = &[
     (&["object"], &["Copyright (c) 2015 The Gimli Developers"]),
 ];
 
-/// The bindings to Windows.
-const WINDOWS: &[Part] = &[(
-    &[
-        "windows",
-        "windows-collections",
-        "windows-core",
-        "windows-future",
-        "windows-link",
-        "windows-numerics",
-        "windows-reference",
-        "windows-result",
-        "windows-strings",
-        "windows-threading",
-        "windows-time",
-    ],
-    &["Copyright (c) Microsoft Corporation."],
-)];
-
-/// The bindings to macOS.
-const MACOS: &[Part] = &[
-    (
-        &["bitflags"],
-        &["Copyright (c) 2014 The Rust Project Developers"],
-    ),
-    (
-        &[
-            "block2",
-            "dispatch2",
-            "objc2",
-            "objc2-app-kit",
-            "objc2-core-foundation",
-            "objc2-core-graphics",
-            "objc2-core-services",
-            "objc2-core-text",
-            "objc2-encode",
-            "objc2-foundation",
-            "objc2-io-surface",
-            "objc2-metal",
-            "objc2-quartz-core",
-            "objc2-security",
-        ],
-        &["Copyright 2026 Mads Marquart"],
-    ),
-];
-
 /// The projects whose values the colour schemes of the terminals have.
 const SCHEMES: &[Part] = &[
     (&["Catppuccin"], &["Copyright (c) 2021 Catppuccin"]),
@@ -141,14 +96,10 @@ const SCHEMES: &[Part] = &[
     (&["Tokyo Night"], &["Author: Folke Lemaitre"]),
 ];
 
-/// The parts in the program for macOS or for Windows: those in the standard
-/// library of Rust, and the bindings to the system.
-const fn parts(is_macos: bool) -> ([&'static [Part]; 2], &'static [Part]) {
-    if is_macos {
-        ([IN_RUST, IN_RUST_ON_MACOS], MACOS)
-    } else {
-        ([IN_RUST, &[]], WINDOWS)
-    }
+/// The parts of the standard library of Rust in the program for macOS or for Windows.
+/// There is no code of others besides them.
+const fn parts(is_macos: bool) -> [&'static [Part]; 2] {
+    [IN_RUST, if is_macos { IN_RUST_ON_MACOS } else { &[] }]
 }
 
 /// `names` as a list in a sentence of `language`.
@@ -164,25 +115,21 @@ fn listed(names: &[&str], language: Language) -> String {
 }
 
 /// The licenses of all `parts` and of the colour schemes, each under its names.
-fn notices(language: Language, parts: ([&[Part]; 2], &[Part])) -> String {
-    let (in_rust, bindings) = parts;
+fn notices(language: Language, parts: [&[Part]; 2]) -> String {
     let library = language.pick(
         "The standard library of Rust",
         "Die Standardbibliothek von Rust",
     );
     let mut text = format!("{library}\n    {RUST}\n");
     let mut add = |names: String, notices: &[&str]| {
-        text.push_str(&format!("{names}\n"));
+        text.extend([&names, "\n"]);
         for notice in notices {
-            text.push_str(&format!("    {notice}\n"));
+            text.extend(["    ", notice, "\n"]);
         }
     };
     let within = language.pick("part of that library", "Bestandteil dieser Bibliothek");
-    for (names, notices) in in_rust.into_iter().flatten() {
+    for (names, notices) in parts.into_iter().flatten() {
         add(format!("{}, {within}", listed(names, language)), notices);
-    }
-    for (names, notices) in bindings {
-        add(listed(names, language), notices);
     }
     let colors = language.pick(
         "color scheme for the terminal",
@@ -200,7 +147,7 @@ const NEWS_IN_GERMAN: &str = include_str!("about/news-de.md");
 
 /// The subjects that it is about, as the headings call them in English and in German, each
 /// with its icon.
-const SUBJECTS: [(Icon, &str, &str); 14] = [
+const SUBJECTS: [(Icon, &str, &str); 15] = [
     (Icon::Files, "Folders and windows", "Ordner und Fenster"),
     (Icon::Keyboard, "Editing", "Bearbeiten"),
     (Icon::Lines, "Suggestions", "Vorschläge"),
@@ -230,6 +177,7 @@ const SUBJECTS: [(Icon, &str, &str); 14] = [
         "Accessibility and input methods",
         "Barrierefreiheit und Eingabemethoden",
     ),
+    (Icon::Shield, "Security", "Sicherheit"),
     (
         Icon::Fetch,
         "Installation and updates",
@@ -293,7 +241,7 @@ fn licenses(language: Language, is_macos: bool) -> String {
     let mut text = format!("{about}\n");
     let mut add = |title: &str, body: &str| {
         let line = "=".repeat(title.chars().count());
-        text.push_str(&format!("\n\n{title}\n{line}\n\n{}\n", body.trim()));
+        text.extend(["\n\n", title, "\n", &line, "\n\n", body.trim(), "\n"]);
     };
     // Windows has a font for code of its own.
     if is_macos {

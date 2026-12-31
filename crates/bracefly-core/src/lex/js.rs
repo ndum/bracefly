@@ -324,7 +324,7 @@ struct Line<'a, 't> {
 }
 
 impl<'a> Line<'a, '_> {
-    fn bytes(&self) -> &'a [u8] {
+    const fn bytes(&self) -> &'a [u8] {
         self.text.as_bytes()
     }
 

@@ -289,9 +289,7 @@ pub(super) fn tab_of(tab: &Table) -> TabRecord {
             Some("right") => Side::Right,
             _ => Side::Left,
         },
-        preview: { toml::get(tab, SHOWS).and_then(Value::as_str) }
-            .map(Mode::from_id)
-            .unwrap_or_default(),
+        preview: { toml::get(tab, SHOWS).and_then(Value::as_str) }.map_or_default(Mode::from_id),
     }
 }
 
@@ -639,5 +637,16 @@ mod tests {
         // Something else is no session.
         assert!(read_session("version = 2\n").is_none());
         assert!(read_session("not toml").is_none());
+    }
+
+    /// The file lies where every program of the user can write.
+    #[test]
+    fn a_damaged_session_is_read_soon() {
+        let sample = "version = 1\nrecent = [\"a.txt\"]\napproved = [\"git in\\na\\nb\"]\n\n[[window]]\nfolder = 'C:\\a'\n\
+                      placement = [1, 2, 300, 400]\nactive = 1\n\n[[window.tab]]\npath = 'a.txt'\ncursor = 7\n\
+                      first_line = 2\nbreakpoints = [1, 2]\n";
+        crate::testing::outlives(&[sample], 0x5E55, |text| {
+            let _ = read_session(&String::from_utf8_lossy(text)).is_some();
+        });
     }
 }

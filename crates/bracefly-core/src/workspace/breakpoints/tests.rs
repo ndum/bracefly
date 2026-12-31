@@ -247,6 +247,11 @@ fn the_session_brings_them_back() {
 fn a_renamed_file_keeps_them_and_one_in_the_trash_does_not() {
     let (place, mut driven) = python("moved");
     driven.click_number(3);
+    // A name that stays the same changes nothing.
+    driven.choose_in_tree("tide.py");
+    driven.run(Command::Rename);
+    driven.key(Key::Enter);
+    assert_eq!(driven.points(&place, "tide.py"), [3]);
     driven.choose_in_tree("tide.py");
     driven.run(Command::Rename);
     driven.run(Command::SelectAll);

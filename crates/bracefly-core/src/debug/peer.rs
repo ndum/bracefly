@@ -53,14 +53,14 @@ impl Peer {
     }
 
     /// The next message of the editor.
-    pub(crate) fn hears(&mut self) -> Json {
+    pub(crate) fn hears(&self) -> Json {
         let heard = self.heard.recv_timeout(LONGEST);
         heard.unwrap_or_else(|why| panic!("the editor says nothing: {why}"))
     }
 
     /// The next message, which asks for `command`: its number and its
     /// arguments.
-    pub(crate) fn asked(&mut self, command: &str) -> (i64, Json) {
+    pub(crate) fn asked(&self, command: &str) -> (i64, Json) {
         let message = self.hears();
         assert_eq!(message.get("command").as_text(), Some(command), "{message}");
         let number = message.get("seq").as_integer().expect("a number");

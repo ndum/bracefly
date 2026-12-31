@@ -51,13 +51,13 @@ fn root_of(path: &Path) -> PathBuf {
 impl Reach {
     /// Asks for the drives of `paths`, of a session that lies at `session`.
     pub(super) fn of<'a>(session: &Path, paths: impl Iterator<Item = &'a Path>) -> Self {
-        Self::asking(root_of(session), paths, PATIENCE, Path::is_dir)
+        Self::asking(&root_of(session), paths, PATIENCE, Path::is_dir)
     }
 
     /// The same with `is_there`, which tells whether a drive answers, asked
     /// for up to `patience` about all but `own`.
     fn asking<'a>(
-        own: PathBuf,
+        own: &Path,
         paths: impl Iterator<Item = &'a Path>,
         patience: Duration,
         is_there: fn(&Path) -> bool,
@@ -99,7 +99,7 @@ mod tests {
     use crate::ui::{App, Command, Language};
     use crate::workspace::driven::{Driven, folder, started};
     use crate::workspace::session::TabRecord;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::time::{Duration, Instant};
 
     /// A drive or a volume that is not there.
@@ -209,7 +209,7 @@ mod tests {
         };
         let begun = Instant::now();
         let reach = Reach::asking(
-            PathBuf::from("/"),
+            Path::new("/"),
             paths.iter().map(Path::new),
             Duration::from_secs(1),
             is_there,

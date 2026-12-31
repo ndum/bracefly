@@ -363,4 +363,20 @@ mod tests {
             ]
         );
     }
+
+    /// Whoever made the repository has a say in what `git` lists.
+    #[test]
+    fn a_damaged_list_ends_soon() {
+        let commit =
+            "0123456789\0a b\0A\0a@example.org\x001700000000\0HEAD -> main, tag: v1\0One\0Two\n\0";
+        let changed = "R087\0a.rs\0b c.rs\0M\0c\0A\0d\0";
+        let of_file = format!("{commit}\nM\0b c.rs\0{commit}\nR087\0a.rs\0b c.rs\0");
+        crate::testing::outlives(&[commit, changed, &of_file], 0x106, |text| {
+            let text = String::from_utf8_lossy(text);
+            for commit in read(&text) {
+                let _ = (commit.short(), commit.message());
+            }
+            let _ = (read_changed(&text), read_of_file(&text));
+        });
+    }
 }

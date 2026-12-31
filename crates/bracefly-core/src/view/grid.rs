@@ -35,8 +35,9 @@ fn plain_blocks<const SIZE: usize>(bytes: &[u8]) -> usize {
 }
 
 /// Lays out the characters of a line in cells, a grapheme cluster at a time: a
-/// tab reaches the next tab stop, a carriage return takes no cell, and any
-/// other cluster one or two, by the rule of [`unicode::cells`].
+/// tab reaches the next tab stop, and any other cluster takes one or two, by
+/// the rule of [`unicode::cells`]. None takes no cell at all, so what shows of
+/// a line has an end.
 struct Layout {
     segmenter: Segmenter,
     /// The cells from one tab stop to the next.
@@ -65,7 +66,6 @@ impl Layout {
             self.column += self.width;
             self.width = match character {
                 '\t' => self.tab_width - self.column % self.tab_width,
-                '\r' => 0,
                 _ if unicode::is_wide(character) => 2,
                 _ => 1,
             };
@@ -79,7 +79,7 @@ impl Layout {
     }
 
     /// The cell after the clusters so far.
-    fn end(&self) -> usize {
+    const fn end(&self) -> usize {
         self.column + self.width
     }
 
@@ -277,7 +277,7 @@ pub(super) struct Shown {
 impl Shown {
     /// The bytes that show, with the line ending when the end of the row
     /// does.
-    pub(super) fn bytes(&self) -> Range<usize> {
+    pub(super) const fn bytes(&self) -> Range<usize> {
         let end = if self.piece.bytes.end == self.row.bytes.end {
             self.row.end
         } else {

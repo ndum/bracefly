@@ -14,6 +14,7 @@ pub(crate) mod config;
 pub(crate) mod credentials;
 pub(crate) mod fetched;
 pub(crate) mod hosts;
+mod inside;
 pub(crate) mod log;
 pub(crate) mod look;
 mod reach;
@@ -36,9 +37,10 @@ use crate::system_error::SystemError;
 use crate::terminal::{Launch, Program, Running};
 use crate::ui::Starter;
 
-/// How long a call that only reads may take, and the most that it may write.
+/// How long a call that only reads may take, and the most that it may write. The tests
+/// do with less, so that they are done with it sooner.
 const PATIENCE: Duration = Duration::from_secs(60);
-const MOST: u64 = 64 << 20;
+const MOST: u64 = if cfg!(test) { 4 << 20 } else { 64 << 20 };
 
 /// The variables that tie `git` to one repository. An editor that `git` started for a
 /// message has them, and what it starts itself is about any other repository.
@@ -80,16 +82,30 @@ const ALONE: [(&str, &str); 2] = [("GIT_ALLOW_PROTOCOL", "none"), ("GIT_NO_LAZY_
 /// The settings that every call gets. Whatever watches the files would end with the call,
 /// and repositories inside of this one, with settings of their own, are left alone: also by
 /// the message of a merge, for which `git` would look into them. No file of a commit gets
-/// into the folder of the repository by a name that the disk takes for that.
-const SETTINGS: [&str; 7] = [
+/// into the folder of the repository by a name that the disk takes for that. A folder with
+/// files is no repository only because it looks like the inside of one. And with several
+/// threads `git` reads its index from places that this names itself.
+const SETTINGS: [&str; 9] = [
     "commit.status=false",
     "core.fsmonitor=false",
     "core.protectHFS=true",
     "core.protectNTFS=true",
     "fetch.recurseSubmodules=false",
+    "index.threads=1",
     "push.recurseSubmodules=no",
+    "safe.bareRepository=explicit",
     "submodule.recurse=false",
 ];
+
+/// Those of a call that only reads besides. Two lists that `git` keeps to be faster hold names
+/// of files, and it goes to these as they stand there: that of all packs and that of the
+/// folders with new files. A call that changes something would throw the second one away, which
+/// it does not read itself.
+const WITHOUT_LISTS: [&str; 2] = [WITHOUT_PACKS, "core.untrackedCache=false"];
+const WITHOUT_PACKS: &str = "core.multiPackIndex=false";
+
+/// The variable with the folder above which `git` looks for no repository.
+const CEILING: &str = "GIT_CEILING_DIRECTORIES";
 
 /// The variable with the command that `git` runs for ssh.
 const SSH: &str = "GIT_SSH_COMMAND";
@@ -169,7 +185,7 @@ impl Repository {
         let list = match Content::up_to(&list, MOST) {
             Content::Nothing => return Vec::new(),
             Content::Unread => return vec!["Rebase: ?".to_owned()],
-            content => content.text().unwrap_or_default(),
+            content @ Content::Bytes(_) => content.text().unwrap_or_default(),
         };
         let lines = list.lines().map(str::trim);
         let runs = lines.filter(|line| {
@@ -179,7 +195,7 @@ impl Repository {
         runs.map(|line| format!("Rebase: {line}")).collect()
     }
 
-    /// The locks that calls of `git` hold, or left behind.
+    /// The locks that calls of `git` here hold, or left behind.
     fn locks(&self) -> Vec<PathBuf> {
         /// How deep the folders with the branches are looked at.
         const DEEP: usize = 8;
@@ -198,6 +214,8 @@ impl Repository {
         gather(&self.folder, 0, &mut found);
         if self.common != self.folder {
             gather(&self.common, 0, &mut found);
+            // The index there is the one of another folder with files of this repository.
+            found.retain(|lock| !is_of_index(lock, &self.common));
         }
         gather(&self.common.join("refs"), DEEP, &mut found);
         found
@@ -205,7 +223,7 @@ impl Repository {
 
     /// What the repository is in the middle of.
     pub(crate) fn state(&self) -> State {
-        let has = |name: &str| self.folder.join(name).exists();
+        let has = |name: &str| near::exists(&self.folder.join(name));
         if has("rebase-merge") || has("rebase-apply") {
             State::Rebase
         } else if has("MERGE_HEAD") {
@@ -220,6 +238,12 @@ impl Repository {
     }
 }
 
+/// Whether `lock` is one of the index in `folder`, or of what is checked out with it.
+fn is_of_index(lock: &Path, folder: &Path) -> bool {
+    let name = lock.strip_prefix(folder).unwrap_or(lock).to_string_lossy();
+    matches!(&*name, "index.lock" | "HEAD.lock") || name.starts_with("next-index-")
+}
+
 /// What a repository can be in the middle of.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum State {
@@ -232,14 +256,47 @@ pub(crate) enum State {
 }
 
 /// The nearest folder at or above `place` that holds a repository; `None` when that leads to
-/// another computer.
+/// another computer. `git` goes on looking above a folder `.git` that holds none, and gives
+/// up at a file of this name that leads to none.
 pub(crate) fn root_of(place: &Path) -> Option<&Path> {
-    let mut above = place.ancestors();
-    let own = above.find(|folder| {
+    for folder in place.ancestors() {
         let dot = folder.join(".git");
-        near::exists(&dot) || near::leads_far(&dot)
-    })?;
-    near::exists(&own.join(".git")).then_some(own)
+        if near::leads_far(&dot) {
+            return None;
+        }
+        if near::exists(&dot) {
+            let own = folder_of(folder)?;
+            if holds_repository(&own) {
+                return Some(folder);
+            }
+            if !dot.is_dir() {
+                return None;
+            }
+        }
+    }
+    None
+}
+
+/// Whether another repository begins in `folder`, as far as that says it here.
+fn holds_one(folder: &Path) -> bool {
+    folder_of(folder).is_some_and(|own| holds_repository(&own))
+}
+
+/// Whether `folder` holds a repository, by the same signs as for `git`: what is checked out,
+/// and the folders for objects and references. Where these are no matter of this computer
+/// the look at the repository says so ([`reach`]).
+fn holds_repository(folder: &Path) -> bool {
+    let head = near::read_text(&folder.join("HEAD")).unwrap_or_default();
+    let named = head.strip_prefix("ref:").map(str::trim_start);
+    let is_commit = head.len() >= 40 && head.bytes().take(40).all(|sign| sign.is_ascii_hexdigit());
+    if !is_commit && !named.is_some_and(|name| name.starts_with("refs/")) {
+        return false;
+    }
+    let named = near::read_text(&folder.join("commondir")).unwrap_or_default();
+    near::reached(folder, named.trim()).is_none_or(|common| {
+        let mut both = ["objects", "refs"].iter().map(|name| common.join(name));
+        both.all(|path| near::exists(&path) || near::leads_far(&path))
+    })
 }
 
 /// The folder with the state of the repository whose files lie in `root`: its `.git`, or
@@ -279,6 +336,10 @@ pub(crate) enum Failure {
     NotStarted(SystemError),
     /// It did not end in time.
     Late,
+    /// It wrote more than anybody reads, and a part could be taken for the whole.
+    TooMuch,
+    /// The files with the settings became others while it read them, again and again.
+    Changing,
     /// The user stopped it.
     Stopped,
     /// It ended with this number and these words.
@@ -313,7 +374,9 @@ impl Task {
     /// Ends it.
     pub(crate) fn stop(&self) {
         self.is_stopped.store(true, Ordering::Relaxed);
-        if let Some(program) = lock(&self.program).take() {
+        // Whoever ends a program can wait for it, and nobody else waits for that.
+        let program = lock(&self.program).take();
+        if let Some(program) = program {
             program.end();
         }
     }
@@ -347,6 +410,8 @@ pub(crate) struct Git {
     starter: Starter,
     ssh: Ssh,
     runs_no_hooks: bool,
+    /// Whether it leaves the list of all packs alone.
+    skips_packs: bool,
 }
 
 impl std::fmt::Debug for Git {
@@ -383,6 +448,7 @@ impl Git {
                 asks_elsewhere: environment.variable("SSH_ASKPASS_REQUIRE").is_some(),
             },
             runs_no_hooks: false,
+            skips_packs: false,
         })
     }
 
@@ -438,6 +504,14 @@ impl Git {
         }
     }
 
+    /// The same without the list of all packs, which can name any file.
+    fn without_packs(&self) -> Self {
+        Self {
+            skips_packs: true,
+            ..self.clone()
+        }
+    }
+
     /// The commit that is checked out in `folder` without a branch, if that is so.
     fn commit_without_branch(&self, folder: &Path) -> Option<String> {
         let has_branch = self
@@ -464,13 +538,29 @@ impl Git {
             nowhere.push(self.program.join("none"));
             all.extend(["-c".into(), nowhere]);
         }
+        if self.skips_packs {
+            all.extend(["-c".into(), WITHOUT_PACKS.into()]);
+        }
         all.extend_from_slice(arguments);
+        // What lies above the folder is another repository, of which nobody has looked at
+        // the settings.
+        let mut variables = variables.to_vec();
+        if let Some(above) = folder.parent() {
+            let above = above.to_string_lossy().into_owned();
+            let above = if cfg!(windows) {
+                above.replace('\\', "/")
+            } else {
+                above
+            };
+            variables.retain(|(name, _)| !name.eq_ignore_ascii_case(CEILING));
+            variables.push((CEILING.to_owned(), Some(above)));
+        }
         let launch = Launch {
             program: &self.program,
             arguments: &all,
             is_shell: false,
             folder: Some(folder),
-            variables,
+            variables: &variables,
             size: None,
         };
         (self.starter)(&launch).map_err(Failure::NotStarted)
@@ -499,13 +589,29 @@ impl Git {
         arguments: &[&str],
         task: Option<&Task>,
     ) -> Result<Vec<u8>, Failure> {
+        let (output, is_whole) = self.read_start(folder, arguments, task)?;
+        is_whole.then_some(output).ok_or(Failure::TooMuch)
+    }
+
+    /// The same for something of which also the first part is worth something: with whether
+    /// it is the whole.
+    pub(crate) fn read_start(
+        &self,
+        folder: &Path,
+        arguments: &[&str],
+        task: Option<&Task>,
+    ) -> Result<(Vec<u8>, bool), Failure> {
         let mut all: Vec<OsString> = vec!["--no-optional-locks".into()];
+        // No other system signs in by itself where a name leads.
+        for setting in WITHOUT_LISTS.iter().filter(|_| cfg!(windows)) {
+            all.extend(["-c".into(), setting.into()]);
+        }
         all.extend(arguments.iter().map(OsString::from));
         let running = self.start(folder, &all, &self.alone())?;
         if let Some(task) = task {
             task.begin(&running.program);
         }
-        let said = streams::gather(running, |_: &mut dyn Write| {}, MOST, PATIENCE);
+        let said = streams::gather(running, |_: &mut dyn Write| {}, MOST + 1, PATIENCE);
         if task.is_some_and(Task::is_stopped) {
             return Err(Failure::Stopped);
         }
@@ -516,7 +622,8 @@ impl Git {
             code,
         } = said.ok_or(Failure::Late)?;
         if code == 0 {
-            Ok(output)
+            let is_whole = output.len() as u64 <= MOST;
+            Ok((output, is_whole))
         } else {
             Err(Failure::Said(code, words_of(&errors, &output)))
         }
@@ -674,6 +781,13 @@ fn words_of(errors: &[u8], output: &[u8]) -> String {
         lines.insert(0, "\u{2026}".to_owned());
     }
     lines.join("\n")
+}
+
+/// How the files of `repository` stand, for a user who has agreed to everything.
+#[cfg(test)]
+pub(crate) fn status_of(git: &Git, repository: &Repository) -> Result<status::Status, Failure> {
+    let inside = inside::Inside::around(repository, &config::Own::default());
+    status::Status::of(git, repository, &inside)
 }
 
 #[cfg(test)]

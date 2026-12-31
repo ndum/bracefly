@@ -253,7 +253,7 @@ impl Workspace {
     }
 
     /// Switches Preserve Case (Alt+E, ⌃ ⌥ E in the row of Replace).
-    pub(super) fn toggle_preserve_case(&mut self) -> bool {
+    pub(super) const fn toggle_preserve_case(&mut self) -> bool {
         self.search.preserve_case = !self.search.preserve_case;
         true
     }

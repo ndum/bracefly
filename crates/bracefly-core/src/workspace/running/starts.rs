@@ -5,13 +5,11 @@
 //! somewhere. Who asks for a start in the meantime means the file that is in
 //! front by then, so the start waits for the end of the look.
 
-use std::fs;
-use std::io::{ErrorKind, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::super::settings_file::Trouble;
-use super::super::{Workspace, naming};
+use super::super::{Workspace, naming, own_files};
 use crate::debug::runs::{self, FILE, FOLDER};
 use crate::debug::start::{Start, read_small};
 use crate::frame::Viewport;
@@ -151,7 +149,7 @@ impl Starts {
 
     /// Closes the bar about it until there is something else to tell; returns
     /// whether that was the one that shows.
-    pub(in crate::workspace) fn close_bar(&mut self) -> bool {
+    pub(in crate::workspace) const fn close_bar(&mut self) -> bool {
         self.trouble.is_some() && !std::mem::replace(&mut self.is_closed, true)
     }
 }
@@ -220,6 +218,13 @@ impl Workspace {
         }
         starts.is_old = false;
         starts.of.clone_from(&front);
+        // Nothing can be started where a link leads to another computer.
+        let is_near = |path: &Path| self.followed.reaches(path);
+        let front = front.filter(|front| is_near(&front.root));
+        let front = front.map(|front| Front {
+            file: front.file.filter(|(file, _)| is_near(file)),
+            ..front
+        });
         let Some(front) = front else {
             changed |= starts.shown().is_some();
             starts.take(Found::default());
@@ -276,19 +281,13 @@ impl Workspace {
             return false;
         };
         let text = runs::new_file(self.running.starts.current(), &root, self.language);
-        let folder = root.join(FOLDER);
-        let path = folder.join(FILE);
-        let made = fs::create_dir_all(&folder).and_then(|()| match fs::File::create_new(&path) {
-            Ok(mut file) => file.write_all(text.as_bytes()),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
-            Err(error) => Err(error),
-        });
-        if let Err(error) = made {
+        let path = root.join(FOLDER).join(FILE);
+        if let Err(error) = own_files::make_first(&path, &text) {
             platform.show_error(&naming::not_created(error, self.language));
             return false;
         }
         self.running.starts.files_changed();
-        self.open_path(path, platform)
+        self.open_path(&path, platform)
     }
 
     /// Whether `start` may run: one of the folder's own file does so for the

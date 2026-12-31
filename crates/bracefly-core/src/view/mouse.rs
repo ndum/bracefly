@@ -103,7 +103,7 @@ impl TextView {
     }
 
     /// Ends the drag in hand: the button of the mouse is up.
-    pub(crate) fn end_drag(&mut self) {
+    pub(crate) const fn end_drag(&mut self) {
         self.drag = None;
         self.gesture = None;
         self.beyond = None;

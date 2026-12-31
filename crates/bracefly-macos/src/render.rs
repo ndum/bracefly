@@ -4,29 +4,24 @@
 //! instance per quad from the core's render module, a vertex and a fragment
 //! function that macOS compiles at the start, and the atlas textures that Core
 //! Text fills, one for coverage and one for emoji. It draws into the drawables
-//! of the view's CAMetalLayer, and only when a frame differs from the last one;
-//! the layer keeps showing the last frame meanwhile.
+//! of the view's `CAMetalLayer`, and only when a frame differs from the last
+//! one; the layer keeps showing the last frame meanwhile.
 
+use crate::apple::{
+    CAMetalLayer, CGColorSpaceCreateWithName, CGSize, MTLBlendFactor, MTLBlendOperation, MTLBuffer,
+    MTLClearColor, MTLCommandBuffer, MTLCommandQueue, MTLCompileOptions,
+    MTLCreateSystemDefaultDevice, MTLDevice, MTLLanguageVersion, MTLLoadAction, MTLOrigin,
+    MTLPixelFormat, MTLPrimitiveType, MTLRegion, MTLRenderPassDescriptor,
+    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions, MTLSize,
+    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage, NSError, NSString, Retained,
+    autoreleasepool, kCGColorSpaceSRGB,
+};
 use std::ptr::NonNull;
 use std::sync::OnceLock;
 
 use bracefly_core::frame::{FontMetrics, Frame, TextFont, Viewport};
 use bracefly_core::render::{FrameBands, GlyphAtlas, GlyphBitmap, GlyphTextures, Instance, Pixels};
 use bracefly_core::ui::Style;
-use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::ProtocolObject;
-use objc2_core_foundation::CGSize;
-use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
-use objc2_foundation::{NSError, NSString, ns_string};
-use objc2_metal::{
-    MTLBlendFactor, MTLBlendOperation, MTLBlitCommandEncoder, MTLBuffer, MTLClearColor,
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompileOptions,
-    MTLCreateSystemDefaultDevice, MTLDevice, MTLDrawable, MTLLanguageVersion, MTLLibrary,
-    MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRegion, MTLRenderCommandEncoder,
-    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
-    MTLResourceOptions, MTLSize, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
-};
-use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 
 use crate::Error;
 use crate::text::WindowFonts;
@@ -36,10 +31,10 @@ use crate::text::WindowFonts;
 const SHADER: &str = include_str!("../shaders/quad.metal");
 
 /// A buffer of Metal.
-type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
+type Buffer = Retained<MTLBuffer>;
 
 /// A texture of Metal.
-type Texture = Retained<ProtocolObject<dyn MTLTexture>>;
+type Texture = Retained<MTLTexture>;
 
 /// A drawable's pixels on their way into a buffer the processor can read,
 /// once the commands that copy them are complete.
@@ -68,7 +63,7 @@ pub(crate) struct Capture {
 
 /// The textures that hold the rasterised glyphs.
 struct AtlasTextures {
-    device: Retained<ProtocolObject<dyn MTLDevice>>,
+    device: Retained<MTLDevice>,
     /// The texture of the glyphs that take the colour of the text; none before
     /// the first frame.
     coverage: Option<Texture>,
@@ -95,15 +90,11 @@ impl GlyphTextures for AtlasTextures {
             Pixels::Coverage => MTLPixelFormat::R8Unorm,
             Pixels::Color => MTLPixelFormat::RGBA8Unorm,
         };
-        // SAFETY: a plain two-dimensional texture without mipmaps.
-        let description = unsafe {
+        let side = side as usize;
+        let description =
             MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
-                format,
-                side as usize,
-                side as usize,
-                false,
-            )
-        };
+                format, side, side, false,
+            );
         description.setUsage(MTLTextureUsage::ShaderRead);
         let texture = self.device.newTextureWithDescriptor(&description);
         *self.of(pixels) = Some(texture.ok_or_else(|| Error::new("Metal gives no atlas texture"))?);
@@ -120,8 +111,8 @@ impl GlyphTextures for AtlasTextures {
 
 /// What the renderers of all windows draw with.
 struct Gpu {
-    device: Retained<ProtocolObject<dyn MTLDevice>>,
-    pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    device: Retained<MTLDevice>,
+    pipeline: Retained<MTLRenderPipelineState>,
 }
 
 static GPU: OnceLock<Result<Gpu, Error>> = OnceLock::new();
@@ -130,11 +121,11 @@ static GPU: OnceLock<Result<Gpu, Error>> = OnceLock::new();
 /// waits for the connection to the window server. AppKit needs the driver of
 /// the graphics for the first window as well.
 pub(crate) fn prepare() {
-    std::thread::spawn(|| {
-        autoreleasepool(|_| {
+    bracefly_core::on_thread(Box::new(|| {
+        autoreleasepool(|| {
             GPU.get_or_init(Gpu::new);
         });
-    });
+    }));
 }
 
 impl Gpu {
@@ -149,10 +140,10 @@ impl Gpu {
             .newLibraryWithSource_options_error(&NSString::from_str(SHADER), Some(&options))
             .map_err(|error| ns_error("the shader cannot be compiled", &error))?;
         let vertex = library
-            .newFunctionWithName(ns_string!("vs_main"))
+            .newFunctionWithName(&NSString::from_str("vs_main"))
             .ok_or_else(|| Error::new("the shader lacks vs_main"))?;
         let fragment = library
-            .newFunctionWithName(ns_string!("ps_main"))
+            .newFunctionWithName(&NSString::from_str("ps_main"))
             .ok_or_else(|| Error::new("the shader lacks ps_main"))?;
 
         let description = MTLRenderPipelineDescriptor::new();
@@ -177,9 +168,9 @@ impl Gpu {
 
 /// The renderer of one window.
 pub(crate) struct Renderer {
-    device: Retained<ProtocolObject<dyn MTLDevice>>,
-    queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
-    pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    device: Retained<MTLDevice>,
+    queue: Retained<MTLCommandQueue>,
+    pipeline: Retained<MTLRenderPipelineState>,
     layer: Retained<CAMetalLayer>,
     glyphs: GlyphAtlas,
     textures: AtlasTextures,
@@ -190,7 +181,7 @@ pub(crate) struct Renderer {
     buffer: Option<(Buffer, usize)>,
     /// The commands of the last frame, which may still read the atlases and the
     /// instance buffer.
-    last: Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>>,
+    last: Option<Retained<MTLCommandBuffer>>,
     size: (u32, u32),
     /// The pixels per point of the layer.
     scale: f64,
@@ -217,8 +208,7 @@ impl Renderer {
         layer.setOpaque(true);
         // The colours of the frame are sRGB, as on Windows; the system matches
         // them to the display.
-        // SAFETY: the name is a constant of Core Graphics.
-        let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
+        let srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
         layer.setColorspace(srgb.as_deref());
 
         let textures = AtlasTextures {
@@ -410,7 +400,7 @@ impl Renderer {
             commands.waitUntilScheduled();
             drawable.present();
         } else {
-            commands.presentDrawable(ProtocolObject::from_ref(&*drawable));
+            commands.presentDrawable(&drawable);
             commands.commit();
         }
         crate::facts::frame_shows();
@@ -430,8 +420,8 @@ impl Renderer {
     /// read once the commands are complete.
     fn copy_for_capture(
         &self,
-        commands: &ProtocolObject<dyn MTLCommandBuffer>,
-        texture: &ProtocolObject<dyn MTLTexture>,
+        commands: &MTLCommandBuffer,
+        texture: &MTLTexture,
     ) -> Result<Readback, Error> {
         let (width, height) = (texture.width(), texture.height());
         let row = width * 4;
@@ -490,7 +480,7 @@ impl Renderer {
 }
 
 /// Copies `bitmap` into its atlas with its top left corner at `x`, `y`.
-fn upload_glyph(atlas: &ProtocolObject<dyn MTLTexture>, x: u32, y: u32, bitmap: &GlyphBitmap) {
+fn upload_glyph(atlas: &MTLTexture, x: u32, y: u32, bitmap: &GlyphBitmap) {
     let region = MTLRegion {
         origin: MTLOrigin {
             x: x as usize,
@@ -551,10 +541,10 @@ fn ns_error(what: &str, error: &NSError) -> Error {
 
 #[cfg(test)]
 mod tests {
+    use crate::apple::CAMetalLayer;
     use bracefly_core::frame::{Color, Fill, Frame, Quad, Rect, Viewport};
     use bracefly_core::render::covered;
     use bracefly_core::ui::Style;
-    use objc2_quartz_core::CAMetalLayer;
 
     use super::{Drawn, Gpu, Renderer};
 

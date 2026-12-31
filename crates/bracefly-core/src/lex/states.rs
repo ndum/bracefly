@@ -187,7 +187,7 @@ impl LineStates {
 
     /// The bytes they take.
     #[cfg(test)]
-    pub(super) fn bytes(&self) -> usize {
+    pub(super) const fn bytes(&self) -> usize {
         self.states.capacity() * size_of::<u32>()
     }
 }

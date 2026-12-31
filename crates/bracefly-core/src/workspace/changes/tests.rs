@@ -773,7 +773,7 @@ fn an_act_goes_on_once_the_user_agrees_to_what_came_meanwhile() {
         "{question}"
     );
     assert!(
-        question.contains("6 more are not shown here") && question.contains(".git/config"),
+        question.contains("6 more are not shown here") && question.contains("the folder .git"),
         "{question}"
     );
     assert_eq!(last(&trial).0, "First");
@@ -934,6 +934,33 @@ fn branches_are_switched_made_renamed_and_deleted_by_their_names() {
     let left = trial.act(&["for-each-ref", "--format=%(refname:short)", "refs/heads"]);
     assert_eq!(left.lines().collect::<Vec<_>>(), ["feature/a", "fix/c"]);
     assert_eq!(driven.errors(), [""; 0]);
+}
+
+/// The list shows at once what was known of the branches, and there can be more of them once
+/// they are read again. The chosen one stays the chosen one.
+#[test]
+fn the_chosen_branch_stays_chosen_when_the_list_is_read_again() {
+    let Some((trial, mut driven)) = with_changes("chosen") else {
+        return;
+    };
+    for name in ["one", "two"] {
+        trial.act(&["branch", name]);
+    }
+    driven.run(Command::DeleteBranch);
+    settle(&mut driven);
+    driven.key(Key::Escape);
+    driven.platform.held = Some(Vec::new());
+    driven.run(Command::DeleteBranch);
+    driven.key(Key::Down);
+    trial.act(&["branch", "another"]);
+    for task in driven.platform.held.take().expect("the reading") {
+        driven.platform.background.extend(task());
+    }
+    driven.send(&Event::Tick);
+    driven.key(Key::Enter);
+    settle(&mut driven);
+    let left = trial.act(&["for-each-ref", "--format=%(refname:short)", "refs/heads"]);
+    assert_eq!(left.lines().collect::<Vec<_>>(), ["another", "main", "one"]);
 }
 
 #[test]
@@ -1604,6 +1631,90 @@ fn a_link_in_the_place_of_a_file_in_conflict_is_not_followed() {
     press(&mut driven, Target::Commit, 1);
     settle(&mut driven);
     assert_eq!(driven.platform.questions, []);
+}
+
+/// A pull can put a link to another computer in the place of a folder. This one leads back
+/// to a folder with a file of the same name, whose text shows nowhere.
+#[test]
+#[cfg(windows)]
+fn the_changes_show_nothing_from_behind_a_link_to_another_computer() {
+    let Some((trial, mut driven)) = with_changes("page-away") else {
+        return;
+    };
+    trial.write("sub/a.txt", "one\n");
+    trial.commit("Second");
+    trial.place.write("home/a.txt", "far\n");
+    std::fs::remove_dir_all(trial.root().join("sub")).expect("it goes");
+    if !trial.place.link_away("work/sub", "home") {
+        return;
+    }
+    changes(&mut driven);
+    settle(&mut driven);
+    driven.run(Command::ToggleChanges);
+    let place = |driven: &Driven| {
+        let mut files = driven.workspace.changed_files().iter();
+        files.position(|change| change.path == "sub/a.txt")
+    };
+    // `git` would go there, so nobody asks it before the user agrees.
+    assert_eq!(place(&driven), None);
+    driven.platform.cancels = true;
+    press(&mut driven, Target::Trust, 1);
+    settle(&mut driven);
+    let questions = std::mem::take(&mut driven.platform.questions);
+    let [(question, action)] = &questions[..] else {
+        panic!("{questions:?}");
+    };
+    let far = trial.place.away("home");
+    let shown = question.lines().find_map(|line| line.strip_prefix("sub: "));
+    // A long one lacks its middle.
+    let is_it = shown.is_some_and(|shown| match shown.split_once(" … ") {
+        Some((start, end)) => far.starts_with(start) && far.ends_with(end),
+        None => shown == far,
+    });
+    assert!(is_it && action == "Allow", "{question}");
+    assert_eq!(place(&driven), None);
+    driven.platform.cancels = false;
+    press(&mut driven, Target::Trust, 1);
+    settle(&mut driven);
+    // The editor itself does not go there even now.
+    let index = place(&driven).expect("a file that is gone");
+    press(&mut driven, Target::File(index), 2);
+    settle(&mut driven);
+    let page = driven.page().join("\n");
+    assert!(page.contains("one") && !page.contains("far"), "{page}");
+}
+
+/// What a link in the place of a file leads to is none of the user's texts, and the local
+/// history does not get it.
+#[test]
+#[cfg(windows)]
+fn what_a_link_to_another_computer_leads_to_does_not_go_into_the_history() {
+    let Some((trial, driven)) = with_changes("history-away") else {
+        return;
+    };
+    drop(driven);
+    trial.place.write("home/a.txt", "far\n");
+    std::fs::remove_file(trial.root().join("a.txt")).expect("it goes");
+    if !trial.place.link_away("work/a.txt", "home/a.txt") {
+        return;
+    }
+    let session = Some(trial.place.join("own/session.toml"));
+    let mut windows = started(&trial.place, session, &[trial.root()], Language::English);
+    let mut driven = windows.pop().expect("a window");
+    driven.platform.environment = environment_for_git(&trial.place);
+    driven.platform.real = Some(real_starter());
+    settle(&mut driven);
+    driven.run(Command::ToggleChanges);
+    let chosen = driven.workspace.chosen_change().expect("a change");
+    assert!(chosen.ends_with("a.txt"), "{chosen:?}");
+    driven.key(Key::Delete);
+    settle(&mut driven);
+    assert_eq!(driven.errors(), [""; 0]);
+    let file = trial.root().join("a.txt");
+    let text = std::fs::read_to_string(&file).expect("a text");
+    assert_eq!(text, "one\ntwo\nthree\n");
+    let states = driven.workspace.editor.borrow().chronicle.states(&file);
+    assert_eq!(states.len(), 0);
 }
 
 /// Git puts no marks into a file that only one side still has, so its text says nothing.

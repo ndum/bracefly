@@ -6,29 +6,30 @@
 //! and closes it then. Before Windows 11 24H2 the closing waits until somebody
 //! has read what is left, which the reader of the output does meanwhile.
 
-use crate::size;
 use std::ffi::{OsStr, OsString, c_void};
 use std::fs::File;
+use std::io::Result;
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bracefly_core::terminal::{Launch, Program, Running, Size};
-use windows::Win32::System::Console::{
-    COORD, ClosePseudoConsole, CreatePseudoConsole, HPCON, ResizePseudoConsole,
-    SetConsoleCtrlHandler,
-};
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-};
-use windows::Win32::System::Threading::{
-    INFINITE, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, TerminateProcess, WaitForSingleObject,
-};
-use windows::core::{Owned, Result};
+use bracefly_core::terminal::{Between, Launch, Program, Running, Size};
 
-use crate::handle_of;
 use crate::process::{self, Attributes};
+use crate::size;
+use crate::win32::{
+    COORD, ClosePseudoConsole, CreatePseudoConsole, CreateToolhelp32Snapshot, HANDLE, HPCON,
+    INFINITE, JOB_OBJECT_LIMIT_BREAKAWAY_OK, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+    ResizePseudoConsole, SetConsoleCtrlHandler, TH32CS_SNAPPROCESS, TerminateJobObject,
+    TerminateProcess, WaitForSingleObject,
+};
+use crate::{build_number, handle_of};
+
+/// The first build of Windows whose console hands on what it does not know: that of
+/// Windows Server 2022. All versions of Windows 10 up to 22H2 have the one of 2019.
+const NEWER_CONSOLE: u32 = 20_348;
 
 /// How much memory the thread that waits for the end of a program has.
 const SMALL_STACK: usize = 64 * 1024;
@@ -41,6 +42,9 @@ struct Console {
     /// The number of the process, and its name without the ending.
     id: u32,
     name: String,
+    /// What holds the program together with all that it starts, also what has no console
+    /// or a window. A shell has none: what somebody starts there may outlive it.
+    job: Option<OwnedHandle>,
 }
 
 /// A process: its number, that of the one that started it, and its name
@@ -59,6 +63,37 @@ fn coordinates(size: Size) -> COORD {
     }
 }
 
+/// Starts what `launch` says in `console` and, with one, in `job`.
+fn start_in(
+    console: HPCON,
+    job: Option<&OwnedHandle>,
+    launch: &Launch<'_>,
+) -> Result<(OwnedHandle, u32)> {
+    let jobs = job.map(handle_of);
+    let mut attributes = Attributes::new(1 + u32::from(jobs.is_some()))?;
+    // SAFETY: the value of the first attribute is the console itself, and that of the
+    // other one lives until the program has started.
+    unsafe {
+        let console = console.0 as *const c_void;
+        let kind = PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE;
+        attributes.set(kind, console, size_of::<HPCON>())?;
+        if let Some(job) = &jobs {
+            let (first, size) = ((&raw const *job).cast(), size_of::<HANDLE>());
+            attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, first, size)?;
+        }
+    }
+    // Whoever started the editor can have it ignore Control+C, as some shells
+    // do with what runs in the background, and every program that it starts
+    // would ignore it as well.
+    // SAFETY: it changes how this process and its children take the key.
+    unsafe {
+        let _ = SetConsoleCtrlHandler(None, false);
+    }
+    // With no handles at all the program takes those of its console, and not
+    // the ones that the editor may have been started with.
+    process::create(launch, &mut attributes, [None; 3])
+}
+
 /// Starts what `launch` says in a console of `size`.
 ///
 /// # Errors
@@ -72,36 +107,23 @@ pub(crate) fn start(launch: &Launch<'_>, size: Size) -> Result<Running> {
     // the output ends with the console.
     let console = unsafe {
         let size = coordinates(size);
-        Owned::new(CreatePseudoConsole(
-            size,
-            handle_of(&input),
-            handle_of(&output),
-            0,
-        )?)
+        CreatePseudoConsole(size, handle_of(&input), handle_of(&output), 0)?
     };
-    let mut attributes = Attributes::new(1)?;
-    // SAFETY: the value of this attribute is the console itself.
-    unsafe {
-        let console = console.0 as *const c_void;
-        let kind = PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE;
-        attributes.set(kind, console, size_of::<HPCON>())?;
-    }
-    // Whoever started the editor can have it ignore Control+C, as some shells
-    // do with what runs in the background, and every program that it starts
-    // would ignore it as well.
-    // SAFETY: it changes how this process and its children take the key.
-    unsafe {
-        let _ = SetConsoleCtrlHandler(None, false);
-    }
-    // With no handles at all the program takes those of its console, and not
-    // the ones that the editor may have been started with.
-    let (process, id) = process::create(launch, &mut attributes, [None; 3])?;
+    // Whoever starts something that is to outlive all others can take it out of the job, as
+    // where there is none. Without a job a program still runs.
+    let job = (!launch.is_shell).then(|| process::new_job(JOB_OBJECT_LIMIT_BREAKAWAY_OK));
+    let job = job.and_then(Result::ok);
+    let (process, id) = start_in(console, job.as_ref(), launch).inspect_err(|_| {
+        // SAFETY: nobody else has the console.
+        unsafe { ClosePseudoConsole(console) };
+    })?;
     let ended = process.try_clone();
     let program = Arc::new(Console {
-        console: Mutex::new(Some(Owned::into_raw(console))),
+        console: Mutex::new(Some(console)),
         process,
         id,
         name: name_of(launch.program.as_os_str()),
+        job,
     });
     let waiting = Arc::clone(&program);
     let wait = move || {
@@ -116,14 +138,18 @@ pub(crate) fn start(launch: &Launch<'_>, size: Size) -> Result<Running> {
     let thread = std::thread::Builder::new().stack_size(SMALL_STACK);
     if let Err(error) = thread.spawn(wait) {
         program.end();
-        return Err(error.into());
+        return Err(error);
     }
     Ok(Running {
         input: Box::new(File::from(to_program)),
         output: Box::new(File::from(from_program)),
         errors: None,
         program,
-        has_console: true,
+        between: if build_number() < NEWER_CONSOLE {
+            Between::OldConsole
+        } else {
+            Between::Console
+        },
     })
 }
 
@@ -131,8 +157,11 @@ impl Console {
     /// Closes the console, which ends what still runs in it. It can take as
     /// long as its output takes to be read.
     fn close(&self) {
-        let mut console = self.console.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(console) = console.take() else {
+        // Nobody waits for the lock while the console closes.
+        let console = { self.console.lock() }
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(console) = console else {
             return;
         };
         // SAFETY: the console is taken away above, so it is closed once.
@@ -163,9 +192,12 @@ impl Program for Console {
 
     fn end(&self) {
         // The thread that waits for this closes the console, which ends the
-        // others in it.
-        // SAFETY: the handle of the process is open as long as this lives.
+        // others in it. What a program left behind that ended by itself stays.
+        // SAFETY: the handles are open as long as this lives.
         unsafe {
+            if let Some(job) = self.job.as_ref().filter(|_| self.code().is_none()) {
+                let _ = TerminateJobObject(handle_of(job), 1);
+            }
             let _ = TerminateProcess(handle_of(&self.process), 1);
         }
     }

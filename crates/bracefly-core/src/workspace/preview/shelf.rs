@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use super::layout::{Laid, Shown, Sizes};
 use crate::markdown::Target;
+use crate::near::Followed;
 use crate::pictures::{self, Bitmap, Decoder, Stamp};
 use crate::ui::{Event, Platform};
 use crate::workspace::slot::Slot;
@@ -147,6 +148,7 @@ impl Shelf {
         laid: &Laid,
         (from, to): (f32, f32),
         base: &Base,
+        followed: &Followed,
         platform: &mut dyn Platform,
     ) {
         let Some(decode) = platform.picture_decoder() else {
@@ -163,9 +165,10 @@ impl Shelf {
                 .map(|source| (Target::clone(source), self.stamps.get(source).copied()))
                 .collect();
             if !sources.is_empty() {
-                let base = base.clone();
+                let (base, followed) = (base.clone(), followed.clone());
                 self.looking = Some(Slot::of(Event::Previewed, platform, move || {
-                    looked(sources, &base)
+                    let is_near = followed.reaches(&base.1);
+                    looked(sources, &base, is_near)
                 }));
             }
         }
@@ -187,19 +190,21 @@ impl Shelf {
         let missing = missing.filter(|key| !self.bitmaps.contains_key(key));
         let missing: Vec<Key> = missing.collect();
         if !missing.is_empty() {
-            let base = base.clone();
+            let (base, followed) = (base.clone(), followed.clone());
             self.reading = Some(Slot::of(Event::Previewed, platform, move || {
-                read(missing, &base, decode)
+                let is_near = followed.reaches(&base.1);
+                read(missing, &base, is_near, decode)
             }));
         }
     }
 }
 
 /// How large the pictures `sources` are, except for those whose files are the same as
-/// at the look before, which gave the stamps.
-fn looked(sources: Vec<(Target, Option<Stamp>)>, base: &Base) -> Found {
+/// at the look before, which gave the stamps. None shows where the folder is not near:
+/// by a link it lies on another computer now.
+fn looked(sources: Vec<(Target, Option<Stamp>)>, base: &Base, is_near: bool) -> Found {
     let look = |(source, before): (Target, Option<Stamp>)| {
-        let file = file_of(&source, base);
+        let file = file_of(&source, base).filter(|_| is_near);
         let stamp = file.as_deref();
         let stamp = stamp.and_then(|file| pictures::stamp_of(file, &base.1));
         if before == Some(stamp) {
@@ -212,11 +217,12 @@ fn looked(sources: Vec<(Target, Option<Stamp>)>, base: &Base) -> Found {
     sources.into_iter().filter_map(look).collect()
 }
 
-/// The pixels of the pictures `keys`.
-fn read(keys: Vec<Key>, base: &Base, decode: Decoder) -> Read {
+/// The pixels of the pictures `keys`; none where the folder is not near.
+fn read(keys: Vec<Key>, base: &Base, is_near: bool, decode: Decoder) -> Read {
     let read = |key: Key| {
         let (source, size) = &key;
-        let bitmap = file_of(source, base).and_then(|file| at(&file, &base.1, *size, decode));
+        let file = file_of(source, base).filter(|_| is_near);
+        let bitmap = file.and_then(|file| at(&file, &base.1, *size, decode));
         (key, bitmap)
     };
     keys.into_iter().map(read).collect()

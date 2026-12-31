@@ -20,6 +20,7 @@
 //! takes copies nor makes any.
 
 use std::convert::Infallible;
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -40,6 +41,7 @@ use crate::comparing::BLOCK;
 use crate::editorconfig::{Conventions, Properties};
 use crate::encoding::Encoding;
 use crate::file::{LineEnding, TextFile, WriteOut, file_key};
+use crate::near::Followed;
 use crate::reading::Reader;
 use crate::save::{FileStamp, Version, Writer};
 use crate::toml::{self, Table, Value};
@@ -196,6 +198,16 @@ impl Left {
     pub(super) fn folder(&self) -> Option<&Path> {
         self.head.folder.as_deref()
     }
+
+    /// Whether a link, but none of those `followed`, puts its file on another computer.
+    pub(super) fn leads_away(&self, followed: &Followed) -> bool {
+        { self.head.path() }.is_some_and(|path| !followed.reaches(path))
+    }
+
+    /// Its tab, with the place that it had in the row.
+    pub(super) fn tab(&self) -> (usize, TabRecord) {
+        (self.head.index, self.head.tab.clone())
+    }
 }
 
 /// The copies of an editor.
@@ -210,6 +222,11 @@ pub(super) struct Copies {
     left: Vec<Left>,
     /// The number of the last copy.
     last: u64,
+}
+
+/// The number of the copy with the name `name`.
+fn number_of(name: &OsStr) -> Option<u64> {
+    name.to_str()?.strip_suffix(ENDING)?.parse().ok()
 }
 
 impl Copies {
@@ -255,13 +272,11 @@ impl Copies {
         let entries = self.folder.as_deref().map(fs::read_dir);
         for entry in entries.into_iter().flatten().flatten().flatten() {
             let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with('.') {
+            if name.to_string_lossy().starts_with('.') {
                 let _ = fs::remove_file(entry.path());
                 continue;
             }
-            let number = name.strip_suffix(ENDING);
-            let Some(number) = number.and_then(|number| number.parse().ok()) else {
+            let Some(number) = number_of(&name) else {
                 continue;
             };
             self.last = self.last.max(number);
@@ -274,23 +289,33 @@ impl Copies {
         }
     }
 
-    /// Whether a copy of the text of the file at `path` is left.
-    pub(super) fn has(&self, path: &Path) -> bool {
-        self.place_of(path).is_some()
+    /// Whether a copy of the text of the file at `path` is left. No other copy is asked for
+    /// that lies behind a link to another computer which is not among `followed`.
+    pub(super) fn has(&self, path: &Path, followed: &Followed) -> bool {
+        self.place_of(path, followed).is_some()
     }
 
-    fn place_of(&self, path: &Path) -> Option<usize> {
+    fn place_of(&self, path: &Path, followed: &Followed) -> Option<usize> {
         if self.left.is_empty() {
             return None;
         }
         let key = file_key(path)?;
-        let is_it = |left: &Left| left.head.path().and_then(file_key).as_ref() == Some(&key);
+        let is_it = |left: &Left| {
+            let own = left.head.path().filter(|_| !left.leads_away(followed));
+            own.and_then(file_key).as_ref() == Some(&key)
+        };
         self.left.iter().position(is_it)
     }
 
     /// Takes the copy that is left of the text of the file at `path`.
-    pub(super) fn take(&mut self, path: &Path) -> Option<Left> {
-        self.place_of(path).map(|index| self.left.remove(index))
+    pub(super) fn take(&mut self, path: &Path, followed: &Followed) -> Option<Left> {
+        self.place_of(path, followed)
+            .map(|index| self.left.remove(index))
+    }
+
+    /// Leaves `left` for the next start.
+    pub(super) fn leave(&mut self, left: Left) {
+        self.left.push(left);
     }
 
     /// Takes all that are left, those further to the left in their rows first.
@@ -300,8 +325,17 @@ impl Copies {
 
     /// The file of another copy, if the editor has the folder.
     fn next(&mut self) -> Option<PathBuf> {
+        let had_it = self.lock.is_some();
         if !self.claim() {
             return None;
+        }
+        if !had_it {
+            // There was no folder at the start. Another editor can have made it since and
+            // ended without a goodbye: its copies wait there for the next start.
+            let entries = self.folder.as_deref().map(fs::read_dir);
+            let entries = entries.into_iter().flatten().flatten().flatten();
+            let numbers = entries.filter_map(|entry| number_of(&entry.file_name()));
+            self.last = numbers.fold(self.last, u64::max);
         }
         self.last += 1;
         let name = format!("{}{ENDING}", self.last);
@@ -455,13 +489,14 @@ impl Document {
     /// Takes the text of its copy, which is there now as `read`. What has
     /// become of its file since shows as every change from outside does, and
     /// when nothing is in the way the text is saved after the pause.
-    pub(super) fn begin_from_copy(&mut self, read: TextFile) {
+    pub(super) fn begin_from_copy(&mut self, read: &TextFile) {
         let Some(Left { file, head, before }) = self.copied.left.take() else {
             return;
         };
         let mut text = read.text.clone();
-        text.remove(0..before);
-        self.begin(TextFile { text, ..read }, None);
+        // Another program can have been at the copy since its head was read.
+        text.remove(0..text.floor_char_boundary(before.min(text.len_bytes())));
+        self.begin(TextFile { text, ..*read }, None);
         self.view.begin_unsaved(head.encoding, head.line_ending);
         self.stamp = head.stamp;
         self.writes_over = true;
@@ -552,11 +587,25 @@ impl Workspace {
     /// Copies the texts of the window that need it by now, and returns how
     /// long until the next one does.
     pub(super) fn schedule_copies(&self, platform: &mut dyn Platform) -> Option<Duration> {
-        self.editor.borrow().copies.folder.as_ref()?;
         let (is_automatic, pause) = {
             let settings = self.settings();
             (settings.save_pause().is_some(), settings.typing_pause())
         };
+        self.copy_texts(is_automatic, pause, platform)
+    }
+
+    /// Copies all of them now, also those that are about to be saved by themselves.
+    pub(super) fn copy_at_once(&self, platform: &mut dyn Platform) {
+        self.copy_texts(false, Duration::ZERO, platform);
+    }
+
+    fn copy_texts(
+        &self,
+        is_automatic: bool,
+        pause: Duration,
+        platform: &mut dyn Platform,
+    ) -> Option<Duration> {
+        self.editor.borrow().copies.folder.as_ref()?;
         let now = Instant::now();
         let mut next = None::<Duration>;
         let active = self.tabs.active_index();

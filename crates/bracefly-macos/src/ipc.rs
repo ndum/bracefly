@@ -17,6 +17,7 @@
 //! there, and the terminal is. So the start asks the system for it, which
 //! knows the editor by its bundle.
 
+use crate::apple::DispatchQueue;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::{File, Permissions};
@@ -32,8 +33,6 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bracefly_core::ui::HandOver;
-
-use dispatch2::DispatchQueue;
 
 /// The most bytes a request may have.
 const LONGEST: usize = 1 << 20;
@@ -218,8 +217,10 @@ fn read_request(stream: &mut UnixStream) -> Option<(Vec<PathBuf>, bool)> {
 /// Tells the command line tool that waits with the number `number` that it
 /// may end, by a word and the end of its connection.
 pub(crate) fn release(number: u64) {
-    let mut waiting = locked(&WAITING);
-    let stream = waiting.as_mut().and_then(|waiting| waiting.remove(&number));
+    // The word can take its time, and nobody else waits for that.
+    let stream = locked(&WAITING)
+        .as_mut()
+        .and_then(|waiting| waiting.remove(&number));
     if let Some(mut stream) = stream {
         let _ = stream.write_all(b"done");
     }

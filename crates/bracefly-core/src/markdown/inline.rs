@@ -371,7 +371,9 @@ impl<'t> Running<'t> {
         self.at = behind;
         self.emphasize(open.delimiter);
         if open.is_picture {
-            let name = super::plain(&self.parts[open.part + 1..]);
+            // Each of many pictures in pictures has the names of all those in it.
+            let mut name = super::plain(&self.parts[open.part + 1..]);
+            name.truncate(name.floor_char_boundary(LONGEST_NAME));
             self.parts.truncate(open.part);
             let is_gone = |(from, ..): &mut (usize, usize, Look)| *from >= open.part;
             while self.looks.pop_if(is_gone).is_some() {}

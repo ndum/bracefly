@@ -14,7 +14,7 @@ use super::{Keys, Workspace, label};
 use crate::access::{Part, Role, around};
 use crate::frame::{Frame, Layer, Quad, Rect, Viewport};
 use crate::icons::Icon;
-use crate::ui::{Command, Event, MouseAction, Platform};
+use crate::ui::{Command, Event, Platform};
 
 /// A button of the rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -236,16 +236,7 @@ impl Workspace {
         viewport: &Viewport,
         platform: &mut dyn Platform,
     ) -> Option<bool> {
-        let (x, y, is_press) = match event {
-            Event::Mouse {
-                action: MouseAction::Press { .. },
-                x,
-                y,
-                ..
-            } => (*x, *y, true),
-            Event::Scroll { x, y, .. } => (*x, *y, false),
-            _ => return None,
-        };
+        let (x, y, is_press) = event.press_or_wheel()?;
         let height = viewport.area().height;
         if x >= 0.0 || y >= height {
             return None;
@@ -282,7 +273,13 @@ impl Workspace {
             && had_keys != Keys::Tree
             && self.tabs.active_index() < self.tabs.len()
         {
-            self.keys = had_keys;
+            // The view of the changes gave its place to the tree, and nobody else has the
+            // keys that it had.
+            self.keys = if had_keys == Keys::Changes {
+                Keys::Text
+            } else {
+                had_keys
+            };
         }
         Some(changed)
     }

@@ -318,7 +318,7 @@ impl<'a> Laid<'a> {
         self.rows.px(LINE).max(1.0)
     }
 
-    pub(super) fn height(&self) -> f32 {
+    pub(super) const fn height(&self) -> f32 {
         self.areas[1].height
     }
 
@@ -739,7 +739,7 @@ impl Writer<'_> {
     }
 
     /// Whether the page has the button of `command`: what starts belongs to a folder.
-    fn offers(&self, command: Command) -> bool {
+    const fn offers(&self, command: Command) -> bool {
         match command {
             Command::EditRuns => self.around.has_folder,
             Command::CheckForUpdates => self.around.has_updates,

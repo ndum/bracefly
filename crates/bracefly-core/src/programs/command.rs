@@ -118,7 +118,7 @@ pub(crate) fn typed(words: &[String], shell: &str) -> String {
         if !word.is_empty() && word.chars().all(is_plain) && !(is_other && word.contains('\\')) {
             line.push_str(&word);
         } else if shell == "cmd" {
-            line.push_str(&format!("\"{}\"", word.replace('"', "")));
+            line.extend(["\"", &word.replace('"', ""), "\""]);
         } else if is_power {
             let sign = if index == 0 { "& " } else { "" };
             line.push_str(sign);
@@ -132,7 +132,7 @@ pub(crate) fn typed(words: &[String], shell: &str) -> String {
             }
             line.push('\'');
         } else {
-            line.push_str(&format!("'{}'", word.replace('\'', r"'\''")));
+            line.extend(["'", &word.replace('\'', r"'\''"), "'"]);
         }
     }
     line

@@ -32,6 +32,24 @@ fn outside(driven: &Driven) -> Option<Outside> {
         .outside
 }
 
+/// Something can change between the look at a file and the beginning of the watch on its
+/// folder, of which no system tells.
+#[test]
+fn what_came_before_the_watch_began_is_looked_for() {
+    let files = [("a.txt", "a\n"), ("sub/b.txt", "b\n")];
+    let place = folder("outside-watched", &files);
+    let mut driven = Driven::new(&place);
+    driven.open(&place, "a.txt");
+    assert!(!driven.send(&Event::Watched));
+    place.write("a.txt", "theirs\n");
+    assert!(driven.send(&Event::Watched));
+    assert_eq!(driven.whole_text(), "theirs\n");
+    assert!(!driven.send(&Event::Watched));
+    place.write("c.txt", "c\n");
+    assert!(driven.send(&Event::Watched));
+    assert!(driven.rows_shown().iter().any(|row| row.contains("c.txt")));
+}
+
 #[test]
 fn a_save_leaves_alone_what_another_program_wrote_since() {
     let (place, mut driven) = typed_in("unseen", "a.txt");

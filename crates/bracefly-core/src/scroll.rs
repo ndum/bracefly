@@ -88,7 +88,7 @@ pub(crate) fn split(place: f64) -> (f64, f32) {
 }
 
 /// The whole number in `size`, a number of lines or cells of a window.
-pub(crate) fn count(size: f32) -> usize {
+pub(crate) const fn count(size: f32) -> usize {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

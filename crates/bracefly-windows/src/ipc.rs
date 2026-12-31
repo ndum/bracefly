@@ -30,35 +30,22 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bracefly_core::ui::HandOver;
-use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ,
-    GENERIC_WRITE, HANDLE, HLOCAL, HWND, LocalFree,
-};
-use windows::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
-use windows::Win32::Security::{
-    EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-    TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenOwner, TokenUser,
-};
-use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_SHARE_MODE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
-    ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
-};
-use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE,
-    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
-    WaitNamedPipeW,
-};
-use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken,
-    PROCESS_QUERY_LIMITED_INFORMATION,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, MSG, PM_REMOVE, PeekMessageW, WM_APP,
-};
-use windows::core::PCWSTR;
 
 use crate::file::for_owner_alone;
+use crate::guard::is_elevated;
+use crate::win32::{
+    AllowSetForegroundWindow, CloseHandle, ConnectNamedPipe, CreateFileW, CreateNamedPipeW,
+    ERROR_ACCESS_DENIED, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_SUCCESS, EqualSid,
+    FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_SHARE_MODE, GENERIC_READ, GENERIC_WRITE, GetCurrentProcess,
+    GetCurrentProcessId, GetNamedPipeServerProcessId, GetSecurityInfo, GetTokenInformation, HANDLE,
+    HLOCAL, HWND, LocalFree, MSG, OPEN_EXISTING, OWNER_SECURITY_INFORMATION, OpenProcess,
+    OpenProcessToken, PCWSTR, PIPE_ACCESS_DUPLEX, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
+    PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, PM_REMOVE,
+    PROCESS_QUERY_LIMITED_INFORMATION, PSECURITY_DESCRIPTOR, PSID, PeekMessageW,
+    ProcessIdToSessionId, ReadFile, SE_KERNEL_OBJECT, SECURITY_IDENTIFICATION,
+    SECURITY_SQOS_PRESENT, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TokenOwner, TokenUser, WM_APP,
+    WaitNamedPipeW, WriteFile,
+};
 use crate::window::{opened, post_box};
 use crate::{handle_of, wide};
 
@@ -101,7 +88,7 @@ impl Pipe {
         // SAFETY: a connected pipe of this process, whose other end reads what
         // comes until the pipe ends.
         unsafe {
-            let _ = WriteFile(self.handle(), Some(word), None, None);
+            let _ = WriteFile(self.handle(), word, None, None);
         }
     }
 }
@@ -238,26 +225,40 @@ pub fn claim(instance: &str) -> Option<Channel> {
 /// start is served in a thread of its own too, so that one that sends
 /// nothing holds up no other.
 pub(crate) fn serve(channel: Channel) {
-    std::thread::spawn(move || {
+    let listen = move || {
         let mut pipe = channel.first;
         loop {
-            // SAFETY: a pipe instance of this process.
-            let connected = unsafe { ConnectNamedPipe(pipe.handle(), None) };
-            match connected {
-                Err(error) if error.code() != ERROR_PIPE_CONNECTED.to_hresult() => drop(pipe),
-                _ => {
-                    // A start that nobody can serve now hears the end of its pipe.
-                    let _ = std::thread::Builder::new().spawn(move || take(pipe));
-                }
-            }
-            pipe = loop {
-                match create_instance(&channel.name, false) {
-                    Some(next) => break next,
-                    None => std::thread::sleep(PAUSE),
-                }
-            };
+            pipe = connect(pipe, &channel.name, |pipe| {
+                // A start that nobody can serve now hears the end of its pipe.
+                let _ = std::thread::Builder::new().spawn(move || take(pipe));
+            });
         }
-    });
+    };
+    // Without a thread the pipe goes, and a later start becomes an editor of its own.
+    let _ = std::thread::Builder::new().spawn(listen);
+}
+
+/// Waits for a start at the instance `pipe` of the pipe `name`, gives it to `serve` and
+/// returns the instance for the next one. That is there before `serve` can end the first
+/// one: a start that comes when there is none finds no editor and becomes a second one.
+fn connect(pipe: Pipe, name: &[u16], serve: impl FnOnce(Pipe)) -> Pipe {
+    // SAFETY: a pipe instance of this process.
+    let connected = unsafe { ConnectNamedPipe(pipe.handle(), None) };
+    let next = create_instance(name, false);
+    match connected {
+        Err(error) if !ERROR_PIPE_CONNECTED.is(&error) => drop(pipe),
+        _ => serve(pipe),
+    }
+    next.unwrap_or_else(|| {
+        loop {
+            std::thread::sleep(PAUSE);
+            // There can be none of this editor by now, and nobody joins the pipe that
+            // somebody else made with this name meanwhile.
+            if let Some(next) = create_instance(name, true) {
+                break next;
+            }
+        }
+    })
 }
 
 /// A new instance of the pipe `name`, which only the user can open; with
@@ -309,7 +310,7 @@ fn read_request(handle: HANDLE) -> Option<(Vec<PathBuf>, bool)> {
     loop {
         let mut read = 0_u32;
         // SAFETY: a connected pipe and a buffer of its size.
-        unsafe { ReadFile(handle, Some(&mut buffer), Some(&raw mut read), None) }.ok()?;
+        unsafe { ReadFile(handle, &mut buffer, Some(&raw mut read), None) }.ok()?;
         if read == 0 {
             return None;
         }
@@ -330,8 +331,10 @@ fn read_request(handle: HANDLE) -> Option<(Vec<PathBuf>, bool)> {
 /// Tells the command line tool that waits with the number `number` that it
 /// may end, by a word and the end of its pipe.
 pub(crate) fn release(number: u64) {
-    let mut waiting = locked(&WAITING);
-    let pipe = waiting.as_mut().and_then(|waiting| waiting.remove(&number));
+    // The word can take its time, and nobody else waits for that.
+    let pipe = locked(&WAITING)
+        .as_mut()
+        .and_then(|waiting| waiting.remove(&number));
     if let Some(pipe) = pipe {
         pipe.say(b"done");
     }
@@ -394,7 +397,7 @@ fn is_own_pipe(handle: HANDLE) -> bool {
             None,
             Some(&raw mut description),
         );
-        let is_own = known.is_ok() && !owner.is_invalid() && is_own(owner);
+        let is_own = known == ERROR_SUCCESS && !owner.is_invalid() && is_own(owner);
         if !description.is_invalid() {
             LocalFree(Some(HLOCAL(description.0)));
         }
@@ -402,19 +405,23 @@ fn is_own_pipe(handle: HANDLE) -> bool {
     }
 }
 
-/// Whether the process numbered `process` runs as the user of this one.
-pub(crate) fn same_user(process: u32) -> bool {
+/// Whether the process numbered `process` runs as the user of this one, and with the rights
+/// of an administrator as well where this one has them: any other program of the user could
+/// come by them otherwise.
+pub(crate) fn has_same_rights(process: u32) -> bool {
     // SAFETY: a handle for queries only, closed below.
     let Ok(handle) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process) })
     else {
         return false;
     };
     let theirs = identifier_of(handle, TokenUser);
+    // SAFETY: the pseudo handle of this process, which needs no closing.
+    let is_enough = !is_elevated(unsafe { GetCurrentProcess() }) || is_elevated(handle);
     // SAFETY: the handle is no longer used; the structure begins with the address of an
     // identifier, which lies in the buffer behind it.
     unsafe {
         let _ = CloseHandle(handle);
-        theirs.is_some_and(|theirs| is_own(PSID(theirs[0] as *mut c_void)))
+        is_enough && theirs.is_some_and(|theirs| is_own(PSID(theirs[0] as *mut c_void)))
     }
 }
 
@@ -442,22 +449,20 @@ pub fn hand_over(instance: &str, paths: &[PathBuf], wait: bool) -> HandOver {
         match opened {
             Ok(handle) => break handle,
             // Every instance is taken: wait for the next one, a few times.
-            Err(error) if error.code() == ERROR_PIPE_BUSY.to_hresult() && tries < 5 => {
+            Err(error) if ERROR_PIPE_BUSY.is(&error) && tries < 5 => {
                 tries += 1;
                 // SAFETY: the name ends in a zero.
                 unsafe {
                     let _ = WaitNamedPipeW(PCWSTR(name.as_ptr()), 2000);
                 }
             }
-            Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+            Err(error) if ERROR_ACCESS_DENIED.is(&error) => {
                 return HandOver::Refused;
             }
             Err(_) => return HandOver::NoEditor,
         }
     };
-    let outcome = if !is_own_pipe(handle) {
-        HandOver::Foreign
-    } else {
+    let outcome = if is_own_pipe(handle) {
         let mut server = 0_u32;
         // SAFETY: a connected pipe, whose editor of this user may take the foreground.
         unsafe {
@@ -470,6 +475,8 @@ pub fn hand_over(instance: &str, paths: &[PathBuf], wait: bool) -> HandOver {
         } else {
             HandOver::NoEditor
         }
+    } else {
+        HandOver::Foreign
     };
     // SAFETY: the handle is no longer used.
     unsafe {
@@ -487,7 +494,7 @@ pub fn hand_over(instance: &str, paths: &[PathBuf], wait: bool) -> HandOver {
 fn send(handle: HANDLE, paths: &[PathBuf], wait: bool) -> bool {
     let request = encode(paths, wait);
     // SAFETY: a connected pipe and the bytes of the request.
-    if unsafe { WriteFile(handle, Some(&request), None, None) }.is_err() {
+    if unsafe { WriteFile(handle, &request, None, None) }.is_err() {
         return false;
     }
     let mut buffer = [0_u8; 64];
@@ -496,8 +503,7 @@ fn send(handle: HANDLE, paths: &[PathBuf], wait: bool) -> bool {
         let mut read = 0_u32;
         // SAFETY: a connected pipe and a buffer of its size; the read ends
         // with the editor's word or the end of the pipe.
-        let ended =
-            unsafe { ReadFile(handle, Some(&mut buffer), Some(&raw mut read), None) }.is_err();
+        let ended = unsafe { ReadFile(handle, &mut buffer, Some(&raw mut read), None) }.is_err();
         if ended || read == 0 {
             return is_taken;
         }
@@ -509,23 +515,19 @@ fn send(handle: HANDLE, paths: &[PathBuf], wait: bool) -> bool {
 mod tests {
     use super::{
         CloseHandle, CreateNamedPipeW, FILE_FLAG_FIRST_PIPE_INSTANCE, HandOver, PCWSTR,
-        PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, PIPE_WAIT, Request, claim, decode, encode, hand_over,
-        pipe_name, release, serve, set_target, units_of, waiting_for,
+        PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, PIPE_WAIT, Request, WaitNamedPipeW, claim, connect,
+        decode, encode, hand_over, pipe_name, release, serve, set_target, units_of, waiting_for,
     };
     use crate::hidden::HiddenWindow;
+    use crate::win32::{
+        ACL_REVISION, ConvertSecurityDescriptorToStringSecurityDescriptorW,
+        DACL_SECURITY_INFORMATION, ERROR_SUCCESS, GetSecurityInfo, HLOCAL, InitializeAcl,
+        InitializeSecurityDescriptor, LocalFree, PSECURITY_DESCRIPTOR, PWSTR, SDDL_REVISION_1,
+        SE_KERNEL_OBJECT, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SetSecurityDescriptorDacl,
+    };
     use std::path::PathBuf;
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
-    use windows::Win32::Foundation::{HLOCAL, LocalFree};
-    use windows::Win32::Security::Authorization::{
-        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
-        SE_KERNEL_OBJECT,
-    };
-    use windows::Win32::Security::{
-        ACL_REVISION, DACL_SECURITY_INFORMATION, InitializeAcl, InitializeSecurityDescriptor,
-        PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SetSecurityDescriptorDacl,
-    };
-    use windows::core::PWSTR;
 
     /// The next request that comes to `window`.
     fn request_for(window: &HiddenWindow) -> Request {
@@ -576,7 +578,7 @@ mod tests {
                 None,
                 Some(&raw mut description),
             );
-            assert!(known.is_ok());
+            assert_eq!(known, ERROR_SUCCESS);
             ConvertSecurityDescriptorToStringSecurityDescriptorW(
                 description,
                 SDDL_REVISION_1,
@@ -636,6 +638,25 @@ mod tests {
         assert_eq!(answer(waiting), HandOver::Done);
         set_target(None);
         assert_eq!(hand_over(&instance, &paths, false), HandOver::NoEditor);
+    }
+
+    /// One that comes while another one is served, or as that ends, finds the editor.
+    #[test]
+    fn there_is_an_instance_for_the_next_start_at_any_time() {
+        let instance = format!("-next-{}", std::process::id());
+        let channel = claim(&instance).expect("a pipe");
+        let is_there = || {
+            // SAFETY: the name ends in a zero.
+            unsafe { WaitNamedPipeW(PCWSTR(channel.name.as_ptr()), 1) }.as_bool()
+        };
+        assert!(is_there());
+        let started = start(&instance, &[PathBuf::from(r"C:\work\a.txt")], false);
+        let mut was_there = false;
+        let next = connect(channel.first, &channel.name, |_| was_there = is_there());
+        assert!(was_there && is_there());
+        assert_eq!(answer(started), HandOver::NoEditor);
+        drop(next);
+        assert!(!is_there());
     }
 
     /// The pipe of an editor that runs as administrator lets no other start

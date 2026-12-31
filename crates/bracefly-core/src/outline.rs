@@ -449,18 +449,16 @@ impl<'a> Line<'a> {
         let at = name.as_ptr() as usize - self.text.as_ptr() as usize;
         Some((at..at + name.len(), String::new(), None))
     }
+}
 
-    /// The cells of blanks before the line.
-    fn indentation(&self) -> usize {
-        let blanks = self
-            .text
-            .chars()
-            .take_while(|own| matches!(own, ' ' | '\t'));
-        blanks.fold(0, |cells, blank| match blank {
-            '\t' => cells + TAB - cells % TAB,
-            _ => cells + 1,
-        })
-    }
+/// The cells of blanks before `line`, of which the names of a file ask every one.
+#[inline]
+pub(crate) fn indentation(line: &str) -> usize {
+    let blanks = line.chars().take_while(|own| matches!(own, ' ' | '\t'));
+    blanks.fold(0, |cells, blank| match blank {
+        '\t' => cells + TAB - cells % TAB,
+        _ => cells + 1,
+    })
 }
 
 /// The functions and types that a line of code with these `tokens` defines, each
@@ -589,7 +587,7 @@ impl Outline {
         if found.is_empty() {
             return;
         }
-        let level = line.indentation();
+        let level = indentation(line.text);
         let depth = self.depth_of(level);
         if style == Style::Keys && (depth >= LEVELS || (is_leaf && depth > 0)) {
             return;
@@ -627,7 +625,7 @@ pub(crate) fn of(text: &Rope, language: Language, limits: Limits) -> Vec<Place> 
             line_text.push_str(chunk);
         }
         let content = line_text.trim_end_matches(['\n', '\r']);
-        if content.len() > limits.line && content.chars().count() > limits.line {
+        if !limits.have_room_for(content) {
             continue;
         }
         tokens.clear();

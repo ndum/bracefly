@@ -77,10 +77,18 @@ pub struct Row {
 }
 
 impl Row {
-    /// The left edge of what begins at byte `at`.
+    /// The left edge of what begins at byte `at` or holds it.
     fn left_of(&self, at: usize) -> f32 {
         let after = self.stops.partition_point(|(byte, _)| *byte <= at);
         let stop = self.stops.get(after.saturating_sub(1));
+        stop.map_or(self.rect.x, |(_, x)| *x)
+    }
+
+    /// The right edge of what ends at byte `at` or holds it. A cursor shows there as well:
+    /// somebody can have typed the first part of what makes one sign with the next.
+    fn right_of(&self, at: usize) -> f32 {
+        let before = self.stops.partition_point(|(byte, _)| *byte < at);
+        let stop = self.stops.get(before).or_else(|| self.stops.last());
         stop.map_or(self.rect.x, |(_, x)| *x)
     }
 }
@@ -421,7 +429,12 @@ impl Text {
             if !is_there {
                 return None;
             }
-            let (left, right) = (row.left_of(start), row.left_of(end));
+            let right = row.right_of(end);
+            let left = if span.is_empty() {
+                right
+            } else {
+                row.left_of(start)
+            };
             Some(Rect {
                 x: left,
                 width: (right - left).max(1.0),

@@ -99,13 +99,13 @@ pub(super) fn selection(workspace: &Workspace) -> Range<usize> {
 }
 
 /// Selects `range` in the active tab, as a drag of the mouse would.
-pub(super) fn select(workspace: &mut Workspace, range: Range<usize>) {
+pub(super) fn select(workspace: &Workspace, range: Range<usize>) {
     let tab = &workspace.tabs[workspace.tabs.active_index()];
     tab.doc_mut().view_of(tab.id).show_match(range, &window());
 }
 
 /// Puts the active tab's cursor at `at`.
-pub(super) fn place(workspace: &mut Workspace, at: usize) {
+pub(super) fn place(workspace: &Workspace, at: usize) {
     let tab = &workspace.tabs[workspace.tabs.active_index()];
     tab.doc_mut().view_of(tab.id).place_cursor(at, &window());
 }
@@ -240,7 +240,7 @@ fn escape_closes_the_bar_and_leaves_the_match_selected() {
 #[test]
 fn a_selection_becomes_the_query_unless_it_is_a_match() {
     let mut workspace = with_texts(&["x a.b y a.b z"]);
-    select(&mut workspace, 2..5);
+    select(&workspace, 2..5);
     run(&mut workspace, Command::Find);
     assert_eq!(workspace.search.input.text(), "a.b");
     assert_eq!(workspace.search.input.selection(), (0, 3));
@@ -254,7 +254,7 @@ fn a_selection_becomes_the_query_unless_it_is_a_match() {
     // With Regex on, a new selection becomes an escaped query.
     run(&mut workspace, Command::ToggleRegex);
     press(&mut workspace, Key::Escape, false, false);
-    select(&mut workspace, 0..5);
+    select(&workspace, 0..5);
     run(&mut workspace, Command::Find);
     assert_eq!(workspace.search.input.text(), "x a\\.b");
     assert_eq!(counter(&mut workspace), "1/1");
@@ -340,7 +340,7 @@ fn in_selection_searches_the_selection_and_follows_the_edits() {
     assert_eq!(note(&workspace), Some(Note::NoSelection));
     // A selection made in the text is.
     click(&mut workspace, 300.0, 60.0);
-    select(&mut workspace, 3..9);
+    select(&workspace, 3..9);
     run(&mut workspace, Command::ToggleInSelection);
     assert_eq!(note(&workspace), None);
     assert_eq!(selection(&workspace), 3..5);
@@ -349,7 +349,7 @@ fn in_selection_searches_the_selection_and_follows_the_edits() {
     assert_eq!(quads(&mut workspace, SCOPE).len(), 1);
     // Typing before the scope moves it along.
     click(&mut workspace, 300.0, 60.0);
-    place(&mut workspace, 0);
+    place(&workspace, 0);
     typed(&mut workspace, "ab ");
     assert_eq!(text(&workspace), "ab ab ab ab ab");
     assert_eq!(counter(&mut workspace), "2 matches");
@@ -578,7 +578,11 @@ fn a_large_text_finds_its_matches_again_once_the_typing_pauses() {
     let wait = workspace.search_wait().expect("a wake");
     assert!(wait <= PAUSE && wait > PAUSE / 2);
     if let Some(bar) = workspace.tabs[0].bar.as_mut() {
-        bar.due = Some(std::time::Instant::now() - std::time::Duration::from_millis(1));
+        bar.due = Some(
+            std::time::Instant::now()
+                .checked_sub(std::time::Duration::from_millis(1))
+                .unwrap(),
+        );
     }
     assert!(workspace.handle(&Event::Tick, &window(), &mut TestPlatform::default()));
     assert_eq!(counter(&mut workspace), "3 matches");
@@ -700,7 +704,7 @@ fn a_bar_opened_by_find_next_searches_from_the_cursor() {
     run(&mut workspace, Command::Find);
     typed(&mut workspace, "foo");
     press(&mut workspace, Key::Escape, false, false);
-    place(&mut workspace, 8);
+    place(&workspace, 8);
     // No "foo" after the cursor: the bar opens with the note only.
     run(&mut workspace, Command::FindNext);
     assert!(bar_open(&workspace) && !focused(&workspace));
@@ -717,7 +721,7 @@ fn a_bar_opened_by_find_next_searches_from_the_cursor() {
     // The same after the cursor moved in the text while the bar was open:
     // from the start of the text the first "bar" is the one at 0.
     click(&mut workspace, 300.0, 60.0);
-    place(&mut workspace, 0);
+    place(&workspace, 0);
     click(&mut workspace, 20.0, 38.0);
     run(&mut workspace, Command::SelectAll);
     typed(&mut workspace, "bar");

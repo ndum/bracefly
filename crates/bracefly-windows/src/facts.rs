@@ -1,30 +1,22 @@
 //! What Windows says of the computer and of this program at the moment, for the
 //! section About of the settings.
 
-use crate::size;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use bracefly_core::system_error::SystemError;
 use bracefly_core::ui::Facts;
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, FILETIME, HWND};
-use windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1;
-use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
-};
-use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
-use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
-use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
-use windows::Win32::UI::Shell::Common::ITEMIDLIST;
-use windows::Win32::UI::Shell::{
-    ILCreateFromPathW, ILFree, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SHELLEXECUTEINFOW,
-    ShellExecuteExW, ShellExecuteW,
-};
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{PCWSTR, w};
 
+use crate::size;
 use crate::wide;
+use crate::win32::{
+    DXGI_ADAPTER_DESC1, ERROR_FILE_NOT_FOUND, FILETIME, GetCurrentProcess, GetMonitorInfoW,
+    GetProcessTimes, GetSystemTimePreciseAsFileTime, HWND, ILCreateFromPathW, ILFree, ITEMIDLIST,
+    K32GetProcessMemoryInfo, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, PCWSTR,
+    PROCESS_MEMORY_COUNTERS, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SHELLEXECUTEINFOW,
+    SW_SHOWNORMAL, ShellExecuteExW, ShellExecuteW, w,
+};
 use crate::window::quiet;
 
 /// How long it took from the start of this process to its first frame.
@@ -53,9 +45,9 @@ pub(crate) fn draws_with(card: &DXGI_ADAPTER_DESC1, is_software: bool) {
 
 /// How long ago this process began.
 fn since_start() -> Option<Duration> {
-    let [mut begun, mut ended, mut system, mut own] = [FILETIME::default(); 4];
+    let [mut begun, mut ended, mut system, mut own, mut now] = [FILETIME::default(); 5];
     // SAFETY: the handle names this process, and the results outlive the calls.
-    let now = unsafe {
+    unsafe {
         GetProcessTimes(
             GetCurrentProcess(),
             &raw mut begun,
@@ -64,8 +56,8 @@ fn since_start() -> Option<Duration> {
             &raw mut own,
         )
         .ok()?;
-        GetSystemTimePreciseAsFileTime()
-    };
+        GetSystemTimePreciseAsFileTime(&raw mut now);
+    }
     let steps =
         |time: FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
     // Both count in steps of 100 nanoseconds.
@@ -103,8 +95,7 @@ fn screen(window: HWND) -> Option<(u32, u32)> {
 
 /// All of it for the program in `window`.
 pub(crate) fn of(window: HWND) -> Facts {
-    let card = CARD.lock().unwrap_or_else(PoisonError::into_inner);
-    let card = card.clone();
+    let card = CARD.lock().unwrap_or_else(PoisonError::into_inner).clone();
     Facts {
         graphics: format!("Direct3D 11, {card}"),
         screen: screen(window),
@@ -160,7 +151,7 @@ pub(crate) fn show_folder(window: HWND, folder: &Path) -> Result<(), SystemError
         ..SHELLEXECUTEINFOW::default()
     };
     // SAFETY: the order says its size, and everything in it outlives the call.
-    unsafe { ShellExecuteExW(&raw mut order) }.map_err(|error| std::io::Error::from(error).into())
+    unsafe { ShellExecuteExW(&raw mut order) }.map_err(Into::into)
 }
 
 /// Opens `address`, which the core has looked at, in the browser or in the program for
@@ -200,9 +191,8 @@ pub(crate) fn open_address(window: HWND, address: &str) -> Result<(), SystemErro
 #[cfg(test)]
 mod tests {
     use super::{Duration, Item, frame_shows, memory, of, since_start};
+    use crate::win32::{HWND, SHGetPathFromIDListW};
     use std::path::PathBuf;
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::Shell::SHGetPathFromIDListW;
 
     /// The programs beside a folder that Windows tries for its name are not meant.
     #[test]

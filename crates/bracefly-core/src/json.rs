@@ -439,4 +439,18 @@ mod tests {
         list.set("a", Json::Null);
         assert_eq!(list, Json::List(Vec::new()));
     }
+
+    #[test]
+    fn a_damaged_text_ends_soon() {
+        let sample =
+            r#"{"a": [1, -2.5e3, true, null, "b\u00e9\n\ud83d\ude00"], "c": {"d": {}, "": []}}"#;
+        crate::testing::outlives(&[sample, "[[[1, 2], [3]], \"x\"]"], 0x15_0A, |text| {
+            let text = String::from_utf8_lossy(text);
+            if let Some(read) = Json::read(&text) {
+                let told = read.to_string();
+                let again = Json::read(&told).map(|own| own.to_string());
+                assert_eq!(again, Some(told));
+            }
+        });
+    }
 }

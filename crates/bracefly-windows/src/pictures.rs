@@ -3,27 +3,21 @@
 //! knows shapes, colours and gradients, but no letters. Both work on the thread that
 //! asks and need no graphics card.
 
+use std::io::Result;
+
 use bracefly_core::pictures::Format;
 use bracefly_core::render::GlyphBitmap;
-use windows::Win32::Foundation::E_FAIL;
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_SIZE_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
+
+use crate::win32::{
+    CLSCTX_INPROC_SERVER, CLSID_WICImagingFactory, COINIT_MULTITHREADED, CoCreateInstance,
+    CoInitializeEx, CoUninitialize, D2D_SIZE_F, D2D1_ALPHA_MODE_PREMULTIPLIED,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_PIXEL_FORMAT, D2D1_RENDER_TARGET_PROPERTIES,
+    D2D1CreateFactory, DXGI_FORMAT_R8G8B8A8_UNORM, E_FAIL, GUID_WICPixelFormat32bppPRGBA,
+    ID2D1DeviceContext5, ID2D1Factory, IWICBitmapSource, IWICImagingFactory, Interface,
+    SHCreateMemStream, WICBitmapCacheOnLoad, WICBitmapDitherTypeNone,
+    WICBitmapInterpolationModeHighQualityCubic, WICBitmapPaletteTypeCustom,
+    WICDecodeMetadataCacheOnDemand,
 };
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES, D2D1CreateFactory,
-    ID2D1DeviceContext5, ID2D1Factory,
-};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM;
-use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPRGBA, IWICBitmapSource, IWICImagingFactory,
-    WICBitmapCacheOnLoad, WICBitmapDitherTypeNone, WICBitmapInterpolationModeHighQualityCubic,
-    WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
-};
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-};
-use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::core::{Interface, Result};
 
 /// COM on this thread, as long as it lives.
 struct Com;
@@ -74,7 +68,7 @@ pub(crate) fn decode(
 
 fn factory() -> Result<IWICImagingFactory> {
     // SAFETY: the thread has COM, and the class has that interface.
-    unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
+    unsafe { CoCreateInstance(&CLSID_WICImagingFactory, CLSCTX_INPROC_SERVER) }
 }
 
 /// The pixels of `source`, which has `size`, with colours multiplied by their alpha.
@@ -146,10 +140,10 @@ fn drawn(bytes: &[u8], raw: (u32, u32), (width, height): (u32, u32)) -> Result<V
             &GUID_WICPixelFormat32bppPRGBA,
             WICBitmapCacheOnLoad,
         )?;
-        let direct: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+        let direct: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED)?;
         let target = direct.CreateWicBitmapRenderTarget(&bitmap, &raw const properties)?;
         let context: ID2D1DeviceContext5 = target.cast()?;
-        let stream = SHCreateMemStream(Some(bytes)).ok_or(E_FAIL)?;
+        let stream = SHCreateMemStream(bytes).ok_or(E_FAIL)?;
         let view = D2D_SIZE_F {
             width: raw_width,
             height: raw_height,
@@ -157,7 +151,7 @@ fn drawn(bytes: &[u8], raw: (u32, u32), (width, height): (u32, u32)) -> Result<V
         let drawing = context.CreateSvgDocument(&stream, view)?;
         context.BeginDraw();
         context.Clear(None);
-        context.SetTransform((&raw const matrix).cast());
+        context.SetTransform(&raw const matrix);
         context.DrawSvgDocument(&drawing);
         context.EndDraw(None, None)?;
         pixels_of(&bitmap.cast()?, (width, height))

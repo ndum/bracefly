@@ -251,7 +251,7 @@ impl Shortcuts {
     }
 
     /// Whether something else than all shortcuts shows, or is about to.
-    fn is_searching(&self) -> bool {
+    const fn is_searching(&self) -> bool {
         self.waits || !self.find.is_empty()
     }
 

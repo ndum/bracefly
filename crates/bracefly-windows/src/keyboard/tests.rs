@@ -1,18 +1,18 @@
+use bracefly_core::commands::PALETTE;
+use bracefly_core::ui::{Command, Key, Language, Modifiers};
+
 use super::{
     ALT, ALT_SHIFT, AltKey, CONTROL, CONTROL_ALT, CONTROL_ALT_SHIFT, CONTROL_SHIFT, NONE, SHIFT,
     SHORTCUTS, forget_dead_key, key, key_label, label, pressed, raw_key, raw_shortcut, shortcut,
 };
-use bracefly_core::commands::PALETTE;
-use bracefly_core::ui::{Command, Key, Language, Modifiers};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardLayout, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW,
-    ToUnicodeEx, VIRTUAL_KEY, VK_ADD, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END,
-    VK_ESCAPE, VK_F2, VK_F3, VK_F4, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10, VK_F12, VK_F24, VK_HOME,
-    VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_NUMPAD7, VK_OEM_1, VK_OEM_2, VK_OEM_COMMA,
-    VK_OEM_MINUS, VK_OEM_PERIOD, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+use crate::win32::{
+    GetKeyboardLayout, LPARAM, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK_EX,
+    MapVirtualKeyExW, SC_CLOSE, SC_KEYMENU, ToUnicodeEx, VIRTUAL_KEY, VK_ADD, VK_BACK, VK_CAPITAL,
+    VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_F3, VK_F4, VK_F6, VK_F7, VK_F8,
+    VK_F9, VK_F10, VK_F12, VK_F24, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT,
+    VK_NUMPAD7, VK_OEM_1, VK_OEM_2, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, WPARAM,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SC_CLOSE, SC_KEYMENU};
 
 /// The shortcuts as the interface shows them in English, for the commands whose keys
 /// do not depend on the layout.

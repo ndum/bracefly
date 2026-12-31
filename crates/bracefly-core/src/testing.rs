@@ -6,20 +6,21 @@ mod git;
 mod platform;
 
 use std::ops::Deref;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::fonts::Widths;
 use crate::frame::{Fill, FontMetrics, Frame, Glyph, Quad, Rect, TextFont, Viewport};
 use crate::rope::Rope;
-use crate::terminal::{Launch, Program, Running, Size};
+use crate::terminal::{Between, Launch, Program, Running, Size};
 use crate::ui::{Event, Starter, Wheel, WheelUnit};
 use crate::view::TextView;
 pub(crate) use disk::{Disk, Gate, Held};
 pub(crate) use git::{Trial, environment_for_git};
-pub(crate) use platform::{TestPlatform, TestProgram};
+pub(crate) use platform::{Later, TestPlatform, TestProgram, let_all_end};
 
 /// Composes the letters that the tests have in names of files, as the layer for macOS does
 /// with all of them ([`crate::spelling`]).
@@ -78,6 +79,15 @@ impl Place {
             let later = before + Duration::from_millis(1);
             let set = file.and_then(|file| file.set_modified(later));
             set.expect("another time");
+        }
+    }
+
+    /// Makes `folder` the folder of a repository, by the signs that `git` knows one by.
+    pub(crate) fn repository(&self, folder: &str) {
+        self.write(&format!("{folder}/HEAD"), "ref: refs/heads/main\n");
+        for name in ["objects", "refs"] {
+            let path = self.join(folder).join(name);
+            std::fs::create_dir_all(path).expect("a folder");
         }
     }
 
@@ -227,6 +237,146 @@ impl Random {
     /// One of `all`.
     pub(crate) fn pick<T: Copy>(&mut self, all: &[T]) -> T {
         all[self.below(all.len())]
+    }
+}
+
+/// What means something to one of those who read files: signs that open or close, numbers
+/// beyond what fits, and characters that nobody sees.
+const HARMFUL: &[&str] = &[
+    "[",
+    "]",
+    "{",
+    "}",
+    "(",
+    ")",
+    "<",
+    ">",
+    "\"",
+    "'",
+    "`",
+    "\\",
+    "/",
+    "*",
+    "\n",
+    "\r",
+    "\0",
+    "\t",
+    "=",
+    ":",
+    ",",
+    ";",
+    "#",
+    "|",
+    "-",
+    "--",
+    "---",
+    "..",
+    "../",
+    "[[",
+    "%",
+    "$",
+    "&",
+    "!",
+    "-1",
+    "0",
+    "4294967296",
+    "18446744073709551616",
+    "99999999999999999999999999",
+    "1e999",
+    "nan",
+    "null",
+    "true",
+    "\u{202E}",
+    "\u{FEFF}",
+    "\u{200B}",
+    "\u{301}",
+    "\u{1F469}\u{200D}\u{1F4BB}",
+    "<!--",
+    "```",
+    "<svg",
+    "<use",
+    "~",
+    "^",
+    "@",
+    "\u{1B}[",
+];
+
+/// `text` as a fault of the disk leaves it, or somebody who means harm: cut, with other
+/// bytes, with parts that go, come again many times or change their places, and with signs
+/// that mean something to whoever reads it, also one in the other thousands of times.
+pub(crate) fn damaged(text: &[u8], random: &mut Random) -> Vec<u8> {
+    const LONGEST: usize = 200_000;
+    let mut own = text.to_vec();
+    for _ in 0..=random.below(5) {
+        // Many files have a head, and what matters most stands at their end.
+        let first = random.pick(&[0, 0, own.len() * 3 / 4]);
+        let at = first + random.below(own.len() - first + 1);
+        let end = at + random.below((own.len() - at).min(300) + 1);
+        match random.below(12) {
+            0 => own.truncate(at),
+            1 | 2 => {
+                if let Some(byte) = own.get_mut(at) {
+                    *byte = u8::try_from(random.below(256)).unwrap_or(0);
+                }
+            }
+            3 => {
+                own.drain(at..end);
+            }
+            4 => {
+                let part = own[at..end].to_vec();
+                let times = random.pick(&[1, 20, 400]);
+                own.splice(at..at, part.repeat(times));
+            }
+            5..=7 => {
+                let sign = random.pick(HARMFUL).as_bytes();
+                own.splice(at..at, sign.iter().copied());
+            }
+            8 => {
+                let sign = random.pick(HARMFUL).as_bytes();
+                let times = random.pick(&[30, 3_000, 30_000]);
+                own.splice(at..at, sign.repeat(times));
+            }
+            9 | 10 => {
+                // A number becomes another one.
+                let is_digit = |byte: &u8| byte.is_ascii_digit();
+                let first = own[at..].iter().position(is_digit).map(|place| at + place);
+                if let Some(first) = first {
+                    let length = own[first..]
+                        .iter()
+                        .take_while(|byte| is_digit(byte))
+                        .count();
+                    let numbers = ["0", "-1", "7", "4294967295", "9223372036854775807", "1e300"];
+                    let number = random.pick(&numbers).bytes();
+                    own.splice(first..first + length, number);
+                }
+            }
+            _ => {
+                let part: Vec<u8> = own.drain(at..end).collect();
+                let to = random.below(own.len() + 1);
+                own.splice(to..to, part);
+            }
+        }
+        own.truncate(LONGEST);
+    }
+    own
+}
+
+/// Has `read` take `samples` as a fault of the disk leaves them, or somebody who means harm.
+/// What it makes of that is its own matter, but it comes to an end, and soon.
+pub(crate) fn outlives(samples: &[&str], seed: u64, read: impl Fn(&[u8])) {
+    const SOON: Duration = Duration::from_secs(5);
+    let mut random = Random(seed);
+    for round in 0..300 {
+        let text = damaged(random.pick(samples).as_bytes(), &mut random);
+        let begun = Instant::now();
+        let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| read(&text)));
+        let time = begun.elapsed();
+        let start: String = String::from_utf8_lossy(&text).chars().take(2000).collect();
+        assert!(
+            outcome.is_ok() && time < SOON,
+            "round {round} took {time:?} for {} bytes: {start:?}",
+            text.len()
+        );
     }
 }
 
@@ -451,7 +601,7 @@ pub(crate) fn real_starter() -> Starter {
             output: Box::new(output),
             errors: Some(Box::new(errors)),
             program: Arc::new(RealProgram(Mutex::new(child))),
-            has_console: false,
+            between: Between::Nothing,
         })
     })
 }

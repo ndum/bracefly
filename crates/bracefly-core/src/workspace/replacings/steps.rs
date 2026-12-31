@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use super::messages;
 use super::{Action, File, MANY, Record, Report, Request, Running, Texts, ask, question};
 use crate::encoding::Encoding;
-use crate::file::{Lock, file_key};
+use crate::file::{Lock, file_key, name_key};
 use crate::folder_search::job::Job;
 use crate::folder_search::replace::{Failure, Outcome, Step, Task, TextChange, Way};
 use crate::frame::Viewport;
@@ -199,7 +199,7 @@ impl Workspace {
     /// several in the background. Returns what came of it when everything is
     /// done.
     fn carry_out(
-        &mut self,
+        &self,
         request: Request,
         steps: Steps,
         platform: &mut dyn Platform,
@@ -218,13 +218,18 @@ impl Workspace {
         let mut tasks = Vec::new();
         for (path, step) in steps {
             let places = step.places();
-            let outcome = open.get(&path.to_lowercase()).map(|document| {
+            let outcome = open.get(&name_key(&path)).map(|document| {
                 self.catch_up(document);
                 change_document(&mut document.borrow_mut(), &step, request.number)
             });
             if outcome.is_none() {
                 let path = below(&root, &path);
-                tasks.push(Task { path, step });
+                let followed = self.followed.clone();
+                tasks.push(Task {
+                    path,
+                    step,
+                    followed,
+                });
             }
             files.push(File {
                 path,
@@ -480,7 +485,7 @@ impl Workspace {
             .and_then(|(record, tab)| self.path_of_tab(record, tab));
         place.is_some_and(|place| {
             let mut refused = failures.iter();
-            !refused.any(|(path, _)| path.to_lowercase() == place)
+            !refused.any(|(path, _)| name_key(path) == place)
         })
     }
 
@@ -492,7 +497,7 @@ impl Workspace {
         let mut steps = record.steps(request.action);
         if request.is_alone {
             let place = self.path_of_tab(record, request.tab?)?;
-            steps.retain(|(path, _)| path.to_lowercase() == place);
+            steps.retain(|(path, _)| name_key(path) == place);
         }
         (!steps.is_empty()).then(|| (record.root.clone(), steps))
     }
@@ -511,7 +516,7 @@ impl Workspace {
         let open = self.editor.borrow().documents_below(root);
         let steps = steps.iter();
         steps
-            .filter(|(path, _)| !open.contains_key(&path.to_lowercase()))
+            .filter(|(path, _)| !open.contains_key(&name_key(path)))
             .map(|(path, step)| {
                 let file = File {
                     path: path.clone(),
@@ -519,7 +524,13 @@ impl Workspace {
                     outcome: None,
                 };
                 let (path, step) = (below(root, path), step.clone());
-                (file, Task { path, step })
+                let followed = self.followed.clone();
+                let task = Task {
+                    path,
+                    step,
+                    followed,
+                };
+                (file, task)
             })
             .unzip()
     }
@@ -536,7 +547,7 @@ impl Workspace {
         let open = self.editor.borrow().documents_below(root);
         let mut failures = Vec::new();
         for (path, step) in steps {
-            let failure = if let Some(document) = open.get(&path.to_lowercase()) {
+            let failure = if let Some(document) = open.get(&name_key(path)) {
                 self.catch_up(document);
                 plan(&document.borrow(), step).err()
             } else {
@@ -544,8 +555,12 @@ impl Workspace {
                     let path = below(root, path);
                     // Another replacing can be writing it.
                     self.finish_at(&path);
-                    let step = step.clone();
-                    Task { path, step }.look(&mut None)
+                    let task = Task {
+                        path,
+                        step: step.clone(),
+                        followed: self.followed.clone(),
+                    };
+                    task.look(&mut None)
                 });
                 outcome.err()
             };
@@ -696,6 +711,10 @@ impl Workspace {
     /// that a replacing works on, and waits for these: what opens, moves or
     /// goes to the trash is as the replacing leaves it.
     pub(in crate::workspace) fn finish_at(&self, path: &Path) {
+        // No replacing goes there, and nobody asks what lies behind such a link.
+        if self.leads_away(path) {
+            return;
+        }
         let editor = self.editor.borrow();
         let replacings = &editor.replacings;
         let Some(running) = &replacings.running else {
@@ -714,7 +733,7 @@ impl Workspace {
         let is_there = |file: &File| {
             has_all
                 || place.as_ref().is_some_and(|place| {
-                    let file = file.path.to_lowercase();
+                    let file = name_key(&file.path);
                     let rest = file.strip_prefix(place.as_str());
                     rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
                 })

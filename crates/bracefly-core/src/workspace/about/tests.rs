@@ -44,32 +44,20 @@ fn every_license_stands_there_in_full() {
         assert!(text.contains("\n\nMIT License\n===========\n\nThe standard library of Rust\n    Copyright (c) The Rust Project Contributors\nbacktrace and rustc-demangle, part of that library\n    Copyright"));
         // Every notice stands below its names and above the permission.
         let permission = text.find(MIT_LICENSE.trim()).expect("the license");
-        let (in_rust, bindings) = parts;
-        let within = in_rust
+        let within = parts
             .into_iter()
             .flatten()
             .map(|part| (part, ", part of that library"));
-        let bindings = bindings.iter().map(|part| (part, ""));
         let schemes = SCHEMES
             .iter()
             .map(|part| (part, ", color scheme for the terminal"));
-        for ((names, notices), after) in within.chain(bindings).chain(schemes) {
+        for ((names, notices), after) in within.chain(schemes) {
             let names = listed(names, Language::English);
             let lines = notices.iter().map(|notice| format!("    {notice}\n"));
             let part = format!("\n{names}{after}\n{}", lines.collect::<String>());
             assert!(text[..permission].contains(&part), "{part}");
         }
         assert_eq!(text.contains("\ngimli, part of that library\n"), is_macos);
-        assert_eq!(
-            text.contains("objc2-quartz-core and objc2-security\n    Copyright 2026 Mads Marquart"),
-            is_macos
-        );
-        assert_eq!(
-            text.contains(
-                "windows-threading and windows-time\n    Copyright (c) Microsoft Corporation"
-            ),
-            !is_macos
-        );
         assert!(text.ends_with("SOFTWARE.\n") && !text.contains(['\r', '\t']));
     }
 }
@@ -108,7 +96,7 @@ fn in_german_it_says_the_same_with_the_same_licenses() {
                 );
             assert_eq!(*german, same);
         }
-        assert_eq!(told.len(), if is_macos { 21 } else { 14 });
+        assert_eq!(told.len(), if is_macos { 20 } else { 13 });
     }
 }
 
@@ -130,25 +118,22 @@ fn the_license_texts_are_whole() {
     assert_eq!(words(MIT_LICENSE).len(), 162);
 }
 
-/// The packages in `Cargo.lock` that others made have their notice, and no
-/// notice is of a package that went.
+/// The editor has no package of others. One that comes needs its notice among the
+/// licenses, and a place among the works that the settings name.
 #[test]
-fn every_package_of_others_has_its_notice() {
+fn there_is_no_package_of_others() {
     let lock = include_str!("../../../../../Cargo.lock");
-    let packages: Vec<&str> = lock
+    let packages = lock
         .lines()
-        .filter_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"'))
-        .filter(|name| !name.starts_with("bracefly"))
-        .collect();
-    assert!(packages.len() > 20, "{packages:?}");
-    let named: Vec<&str> = [WINDOWS, MACOS]
-        .into_iter()
-        .flatten()
-        .flat_map(|(names, _)| names.iter().copied())
-        .collect();
-    let mut sorted = named.clone();
-    sorted.sort_unstable();
-    assert_eq!(sorted, packages);
+        .filter_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"'));
+    let packages: Vec<&str> = packages.collect();
+    let own = [
+        "bracefly",
+        "bracefly-core",
+        "bracefly-macos",
+        "bracefly-windows",
+    ];
+    assert_eq!(packages, own);
 }
 
 /// Every colour scheme of the terminals is of a project that has its notice, and no
@@ -212,10 +197,11 @@ fn a_window_has_one_tab_with_it_and_the_session_none() {
     assert_eq!(App::title(&driven.workspace), "Licenses - Bracefly");
     // It has said nothing else before.
     assert!(!driven.workspace.tabs[1].doc().view.can_undo());
-    // The bindings are those of the system that it runs on.
-    let text = driven.whole_text();
-    let bindings = ["windows-core", "objc2-app-kit"].map(|name| text.contains(name));
-    assert_eq!(bindings, [cfg!(windows), cfg!(target_os = "macos")]);
+    // What stands there is in the program for the system that it runs on.
+    let has_part = driven
+        .whole_text()
+        .contains("\ngimli, part of that library\n");
+    assert_eq!(has_part, cfg!(target_os = "macos"));
     // The command goes back to it, also from the tree.
     driven.run(Command::NextTab);
     driven.workspace.keys = Keys::Tree;
@@ -227,7 +213,7 @@ fn a_window_has_one_tab_with_it_and_the_session_none() {
         ),
         (1, 2)
     );
-    assert!(driven.workspace.keys == Keys::Text);
+    assert_eq!(driven.workspace.keys, Keys::Text);
     // The next start leaves it out, and it closes without a question.
     driven.run(Command::Quit);
     let session = Some(place.join("session.toml"));
@@ -241,7 +227,7 @@ fn a_window_has_one_tab_with_it_and_the_session_none() {
     assert_eq!(again.workspace.tabs[1].doc().lock, Some(Lock::NotText));
     again.workspace.keys = Keys::Tree;
     again.run(Command::Licenses);
-    assert!(again.workspace.keys == Keys::Text);
+    assert_eq!(again.workspace.keys, Keys::Text);
     assert_eq!(tabs(&again), ["a.txt", "b.bin", "Licenses"]);
     again.run(Command::CloseTab);
     again.run(Command::ReopenClosedTab);
@@ -348,6 +334,8 @@ fn what_is_new_is_a_page_beside_the_tab_of_the_licenses() {
     let swiss = news(&driven).expect("the page");
     assert_eq!(swiss, german.replace('ß', "ss"));
     assert!(german.contains('ß') && !swiss.contains('ß'));
+    // The two write quotation marks in their own way each, so the text does without.
+    assert!(!german.contains(['\u{201E}', '\u{201C}', '\u{AB}']));
 }
 
 /// No command and no key changes or saves the page, and nothing of it gets into another

@@ -1,0 +1,19 @@
+# Beside the rules in Cargo.toml: a function longer than this is taken apart, and these words
+# in the documentation are names and no code.
+too-many-lines-threshold = 160
+# Some tests have two whole windows in a list.
+array-size-threshold = 131072
+doc-valid-idents = [
+    "AltGr",
+    "AppKit",
+    "CMake",
+    "EditorConfig",
+    "FSEvents",
+    "JetBrains",
+    "NSAccessibility",
+    "OneDrive",
+    "VoiceOver",
+    "WebKit",
+    "WinHTTP",
+    "..",
+]

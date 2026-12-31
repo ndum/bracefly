@@ -11,7 +11,7 @@
 //! in `src`; without such an entry the whole folder is searched, and with
 //! no other entry every file.
 
-use crate::ignore::glob::wildmatch;
+use crate::ignore::glob::{Steps, wildmatch};
 
 /// What separates the entries of the field.
 const SEPARATORS: [char; 2] = [',', '\n'];
@@ -59,7 +59,9 @@ impl Pattern {
     /// lower case.
     fn matches(&self, path: &str, name: &str) -> bool {
         let subject: Vec<char> = if self.name_only { name } else { path }.chars().collect();
-        wildmatch(&self.text, &subject, !self.name_only, false)
+        // The user wrote it, and a slip can take its time as well.
+        let steps = Steps::new(1_000_000);
+        wildmatch(&self.text, &subject, !self.name_only, false, &steps)
     }
 
     /// Whether the pattern is the path of one folder, without wildcards.
@@ -142,7 +144,7 @@ impl Patterns {
     }
 
     /// The scope of the window's folder itself.
-    pub(super) fn whole(&self) -> Scope {
+    pub(super) const fn whole(&self) -> Scope {
         Scope {
             placed: self.places.is_empty(),
             kind: self.kinds.is_empty(),

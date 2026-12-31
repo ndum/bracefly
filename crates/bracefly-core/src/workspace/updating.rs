@@ -23,7 +23,7 @@ const PAUSE: Duration = if cfg!(test) {
 } else {
     Duration::from_secs(5)
 };
-const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const DAY: Duration = Duration::from_hours(24);
 /// The folder for what was fetched, beside the session.
 const FOLDER: &str = "update";
 
@@ -141,11 +141,9 @@ impl Editor {
             return None;
         }
         let source = Source::of(&self.build)?;
-        let data = std::fs::read(file).ok()?;
-        let is_whole = source.is_of(release, &data, updates.verifier?);
-        is_whole.then(|| Update {
-            file: file.clone(),
-            starts_again: updates.starts_again,
+        let verifier = updates.verifier?;
+        Update::of(file, updates.starts_again, |data| {
+            source.is_of(release, data, verifier)
         })
     }
 
@@ -203,7 +201,7 @@ impl Editor {
 impl Workspace {
     /// Takes what a look for a newer version found, and begins one when it is time; runs
     /// after every event. Returns whether the window changed.
-    pub(super) fn follow_updates(&mut self, platform: &mut dyn Platform) -> bool {
+    pub(super) fn follow_updates(&self, platform: &mut dyn Platform) -> bool {
         let found = {
             let mut editor = self.editor.borrow_mut();
             let updates = &mut editor.updates;
@@ -228,23 +226,20 @@ impl Workspace {
 
     /// Has a thread look for a newer version after `pause`, and fetch one that is there if
     /// the settings say so or it is `wanted`. Returns whether it does.
-    fn look_for_updates(
-        &mut self,
-        wanted: bool,
-        pause: Duration,
-        platform: &mut dyn Platform,
-    ) -> bool {
+    fn look_for_updates(&self, wanted: bool, pause: Duration, platform: &mut dyn Platform) -> bool {
         let mut editor = self.editor.borrow_mut();
         let source = Source::of(&editor.build);
         let (Some(source), None) = (source, &editor.updates.look) else {
             return false;
         };
+        let can_be_updated = platform.can_be_updated();
         let folder = editor.session().and_then(Path::parent);
         let is_wanted = wanted || editor.settings.in_force().installs_updates();
         let look = Look {
             source,
-            folder: folder.map(|folder| folder.join(FOLDER)),
-            fetches: is_wanted && platform.can_be_updated(),
+            // Where nothing is to be fetched nothing is tidied up either.
+            folder: { folder.map(|folder| folder.join(FOLDER)) }.filter(|_| can_be_updated),
+            fetches: is_wanted && can_be_updated,
             ask: platform.asker(),
             verify: platform.verifier(),
         };

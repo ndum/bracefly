@@ -87,7 +87,7 @@ impl Row {
             Self::Project { site, listed } => {
                 let at = listed.path.rfind('/').map_or(0, |at| at + 1);
                 let (before, name) = listed.path.split_at(at);
-                let when = listed.at.map(moment).unwrap_or_default();
+                let when = listed.at.map_or_default(moment);
                 let (icon, seen) = who_sees(listed.visibility);
                 let seen = language.pick(seen.0, seen.1);
                 let about = [&*seen, &*when, &*shown(site)].map(str::to_owned);

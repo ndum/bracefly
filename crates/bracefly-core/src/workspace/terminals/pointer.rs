@@ -273,12 +273,15 @@ impl Workspace {
         self.extend_to(at, &places) | scrolled
     }
 
-    /// How long it takes from `now` until such a selection goes on.
-    pub(in crate::workspace) fn terminal_drag_wait(&self, now: Instant) -> Option<Duration> {
-        match self.terminals.held {
-            Some(Held::Selection(_, Some(due))) => Some(due.saturating_duration_since(now)),
+    /// How long it takes from `now` until such a selection goes on, or until a frame that is
+    /// not whole shows all the same.
+    pub(in crate::workspace) fn terminal_wait(&self, now: Instant) -> Option<Duration> {
+        let drag = match self.terminals.held {
+            Some(Held::Selection(_, due)) => due,
             _ => None,
-        }
+        };
+        let due = drag.into_iter().chain(self.terminals.waits_until).min();
+        due.map(|due| due.saturating_duration_since(now))
     }
 
     /// Tells the program in the active terminal what the mouse did over `cell`;

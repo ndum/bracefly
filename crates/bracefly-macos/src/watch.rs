@@ -8,23 +8,21 @@
 //! asks for and a moved or deleted folder count as changes, and the core then
 //! checks every open file.
 
+use crate::apple::{
+    CFArray, CFString, DispatchQueue, FSEventStreamContext, FSEventStreamCreate,
+    FSEventStreamEventFlags, FSEventStreamEventId, FSEventStreamInvalidate, FSEventStreamRef,
+    FSEventStreamRelease, FSEventStreamSetDispatchQueue, FSEventStreamStart, FSEventStreamStop,
+    Retained, kFSEventStreamCreateFlagFileEvents, kFSEventStreamCreateFlagWatchRoot,
+    kFSEventStreamEventFlagKernelDropped, kFSEventStreamEventFlagMustScanSubDirs,
+    kFSEventStreamEventFlagRootChanged, kFSEventStreamEventFlagUserDropped,
+};
 use std::cell::RefCell;
 use std::ffi::{CStr, OsStr, c_char, c_void};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::ptr::NonNull;
+use std::ptr::null;
 
 use bracefly_core::watch::Watch;
-use dispatch2::{DispatchQueue, DispatchRetained};
-use objc2_core_foundation::{CFArray, CFString};
-use objc2_core_services::{
-    ConstFSEventStreamRef, FSEventStreamContext, FSEventStreamCreate, FSEventStreamEventFlags,
-    FSEventStreamEventId, FSEventStreamInvalidate, FSEventStreamRef, FSEventStreamRelease,
-    FSEventStreamSetDispatchQueue, FSEventStreamStart, FSEventStreamStop,
-    kFSEventStreamCreateFlagFileEvents, kFSEventStreamCreateFlagWatchRoot,
-    kFSEventStreamEventFlagKernelDropped, kFSEventStreamEventFlagMustScanSubDirs,
-    kFSEventStreamEventFlagRootChanged, kFSEventStreamEventFlagUserDropped,
-};
 
 /// `kFSEventStreamEventIdSinceNow` of FSEvents.h: the events from now on.
 const SINCE_NOW: FSEventStreamEventId = u64::MAX;
@@ -55,7 +53,7 @@ struct Watcher {
     window: u64,
     watch: Watch,
     stream: FSEventStreamRef,
-    queue: DispatchRetained<DispatchQueue>,
+    queue: Retained<DispatchQueue>,
     context: *mut Context,
 }
 
@@ -85,18 +83,18 @@ impl Watcher {
     fn start(window: u64, watch: Watch) -> Option<Self> {
         let folder = std::fs::canonicalize(&watch.folder).unwrap_or_else(|_| watch.folder.clone());
         let path = CFString::from_str(&folder.to_string_lossy());
-        let paths = CFArray::from_objects(&[&*path]);
+        let paths = CFArray::from_slice(&[&*path]);
         let context = Box::into_raw(Box::new(Context {
             folder,
             watch: watch.clone(),
             window,
         }));
-        let mut stream_context = FSEventStreamContext {
+        let stream_context = FSEventStreamContext {
             version: 0,
             info: context.cast(),
-            retain: None,
-            release: None,
-            copyDescription: None,
+            retain: null(),
+            release: null(),
+            copyDescription: null(),
         };
         // SAFETY: the callback has the signature FSEvents calls; the context
         // is copied by the call, and its `info` lives until the drop of the
@@ -104,9 +102,9 @@ impl Watcher {
         let stream = unsafe {
             FSEventStreamCreate(
                 None,
-                Some(callback),
-                &raw mut stream_context,
-                paths.as_opaque(),
+                callback,
+                &raw const stream_context,
+                &paths,
                 SINCE_NOW,
                 LATENCY,
                 kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot,
@@ -117,14 +115,14 @@ impl Watcher {
             drop(unsafe { Box::from_raw(context) });
             return None;
         }
-        let queue = DispatchQueue::new("bracefly.watch", None);
+        let queue = DispatchQueue::new(c"bracefly.watch");
         // SAFETY: a new stream, scheduled once on a serial queue.
         let started = unsafe {
             FSEventStreamSetDispatchQueue(stream, Some(&queue));
-            FSEventStreamStart(stream)
+            FSEventStreamStart(stream) != 0
         };
-        if started && watch.tells_its_start() {
-            crate::window::post(window, watch.event());
+        if let Some(event) = watch.first_event().filter(|_| started) {
+            crate::window::post(window, event);
         }
         let watcher = Self {
             window,
@@ -167,20 +165,18 @@ fn counts(context: &Context, path: &Path) -> bool {
 /// The callback of a stream, on its queue: one event to the window when a
 /// change of the burst counts.
 unsafe extern "C-unwind" fn callback(
-    _stream: ConstFSEventStreamRef,
+    _stream: *const c_void,
     info: *mut c_void,
     count: usize,
-    paths: NonNull<c_void>,
-    flags: NonNull<FSEventStreamEventFlags>,
-    _ids: NonNull<FSEventStreamEventId>,
+    paths: *const *const c_char,
+    flags: *const FSEventStreamEventFlags,
+    _ids: *const FSEventStreamEventId,
 ) {
     // SAFETY: `info` is the context of the stream, which lives until the
     // stream's queue has run this callback; without the flag for CF types,
     // the paths are `count` C strings, and the flags `count` numbers.
     let (changed, context) = unsafe {
         let context = &*info.cast::<Context>();
-        let paths = paths.cast::<*const c_char>().as_ptr();
-        let flags = flags.as_ptr();
         let changed = (0..count).any(|index| {
             if *flags.add(index) & EVERYTHING != 0 {
                 return true;

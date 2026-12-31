@@ -58,7 +58,7 @@ fn report(workspace: &mut Workspace, label: &str, events: &[Event]) {
     println!("| {label} | {longest:.2} | {all:.2} |");
 }
 
-fn command(command: Command) -> [Event; 1] {
+const fn command(command: Command) -> [Event; 1] {
     [Event::Command(command)]
 }
 

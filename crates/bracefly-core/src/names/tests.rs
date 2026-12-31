@@ -53,7 +53,7 @@ fn offered(files: &[(&str, &str)]) -> Vec<String> {
     found.into_iter().map(row).collect()
 }
 
-const PYTHON: &str = r#"class Tide:
+const PYTHON: &str = r"class Tide:
     height: float
 
 class Harbor:
@@ -78,7 +78,7 @@ class Harbor:
 
 def find(name) -> Harbor:
     return Harbor(name)
-"#;
+";
 
 const TYPESCRIPT: &str = r#"export interface Tide { height: number; time: Date }
 export class Harbor {
@@ -92,7 +92,7 @@ export function find(name: string): Harbor | undefined { return undefined; }
 export const HARBORS = ["Husum"];
 "#;
 
-const JAVA: &str = r#"package tide;
+const JAVA: &str = r"package tide;
 public class Harbor {
     public static final int DEPTH = 3;
     private final String name;
@@ -102,9 +102,9 @@ public class Harbor {
     public List<Tide> tides(int days) { return rows; }
     public record Tide(double height, LocalTime time) {}
 }
-"#;
+";
 
-const GO: &str = r#"package harbor
+const GO: &str = r"package harbor
 
 type Tide struct {
 	Height float64
@@ -126,9 +126,9 @@ func (h *Harbor) Tides(days int) []Tide {
 func (h *Harbor) depth() int {
 	return 3
 }
-"#;
+";
 
-const CSHARP: &str = r#"namespace Tides;
+const CSHARP: &str = r"namespace Tides;
 public record Tide(double Height, TimeOnly Time);
 public class Harbor(string name)
 {
@@ -139,9 +139,9 @@ public class Harbor(string name)
     public IEnumerable<Tide> Tides(int days) => Rows.Take(days);
     public async Task<Tide> LoadAsync() { return Rows[0]; }
 }
-"#;
+";
 
-const RUST: &str = r#"pub struct Harbor {
+const RUST: &str = r"pub struct Harbor {
     pub name: String,
     rows: Vec<Tide>,
 }
@@ -172,9 +172,9 @@ impl Harbor {
 
     fn sort(&mut self) {}
 }
-"#;
+";
 
-const KOTLIN: &str = r#"data class Tide(val height: Double, val hour: Int)
+const KOTLIN: &str = r"data class Tide(val height: Double, val hour: Int)
 
 class Harbor(val name: String, private val rows: List<Tide>) {
     fun tides(days: Int): List<Tide> = rows.take(days)
@@ -183,9 +183,9 @@ class Harbor(val name: String, private val rows: List<Tide>) {
         fun of(name: String): Harbor = Harbor(name, listOf())
     }
 }
-"#;
+";
 
-const CPP: &str = r#"#pragma once
+const CPP: &str = r"#pragma once
 #include <string>
 #include <vector>
 
@@ -202,9 +202,9 @@ public:
     const std::vector<Tide> &tides(int days) const;
     std::string name;
 };
-"#;
+";
 
-const SCALA: &str = r#"case class Tide(height: Double, at: Instant)
+const SCALA: &str = r"case class Tide(height: Double, at: Instant)
 
 class Harbor(val name: String, private val days: Int = 3) {
   private val rows: List[Tide] = Nil
@@ -223,7 +223,7 @@ object Harbor {
 
 enum Water:
   case High, Low
-"#;
+";
 
 const ZIG: &str = r#"const std = @import("std");
 
@@ -252,7 +252,7 @@ pub fn all(name: []const u8) []const Tide {
 }
 "#;
 
-const OBJECTIVE_C: &str = r#"#import <Foundation/Foundation.h>
+const OBJECTIVE_C: &str = r"#import <Foundation/Foundation.h>
 
 @interface Tide : NSObject
 @property (nonatomic) double height;
@@ -268,16 +268,16 @@ typedef NS_ENUM(NSInteger, Water) {
     WaterHigh,
     WaterLow,
 };
-"#;
+";
 
-const PHP: &str = r#"<?php
+const PHP: &str = r"<?php
 class Harbor {
     private array $rows = [];
     public function __construct(public string $name) {}
     public static function of(string $name): Harbor { return new Harbor($name); }
     public function tides(int $days): array { return $this->rows; }
 }
-"#;
+";
 
 /// The files that the texts below use, by their paths.
 const FILES: &[(&str, &str)] = &[
@@ -1027,6 +1027,31 @@ fn each_language_offers_what_belongs_there() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Of several functions with one name the first one says what a call gives, and one of the type
+/// itself goes before one of the type below it.
+#[test]
+fn the_first_of_several_functions_with_one_name_counts() {
+    const QUAY: &str = r"class Tide {
+    int height;
+}
+class Boat {
+    int crew;
+}
+class Pier {
+    Boat take(String name, int more) { return null; }
+}
+class Quay extends Pier {
+    Tide take(int day) { return null; }
+    Boat take(String name) { return null; }
+}
+";
+    let text = "class Main {\n    void run(Quay quay) {\n        quay.take(1).|\n    }\n}\n";
+    let offered = |quay: &str| offered(&[("Main.java", text), ("Quay.java", quay)]);
+    assert_eq!(offered(QUAY), [".height int"]);
+    let other = QUAY.replace("    Tide take(int day) { return null; }\n", "");
+    assert_eq!(offered(&other), [".crew int"]);
+}
+
 /// The ways to call the function in whose brackets `text` ends, each with what is typed
 /// in brackets.
 fn called(name: &str, text: &str) -> Vec<String> {
@@ -1348,7 +1373,7 @@ fn code_with_a_piece_missing_breaks_nothing() {
         for (name, text) in FILES {
             let mut place = || {
                 let at = random.below(text.len());
-                (at..).find(|at| text.is_char_boundary(*at)).unwrap_or(0)
+                text.ceil_char_boundary(at)
             };
             let (one, other) = (place(), place());
             let end = other.clamp(one, text.floor_char_boundary(one + 40));
@@ -1400,6 +1425,34 @@ fn a_text_that_was_made_for_it_takes_neither_the_stack_nor_the_time() {
                 |own| format!("class A{own}(A{}, A{}):\n    a = 1\n", own + 1, own + 2),
                 300,
             ) + "A0().",
+        ),
+        // A type with as many fields as a file can have, and values with many steps each.
+        (
+            "a.py",
+            format!(
+                "class A:\n    a: A\n{}\n{}x",
+                numbered(|own| format!("    a{own}: A\n"), 15_000),
+                numbered(|own| format!("x{own} = A(){}\n", ".a".repeat(50)), 400),
+            ),
+        ),
+        // One name that all of them have, and as many functions that are the same.
+        (
+            "a.ts",
+            format!(
+                "{}{}x.a.a.a.a.",
+                numbered(
+                    |own| format!("class A{own} {{\n  a: A{};\n}}\n", own + 1),
+                    4_000
+                ),
+                "function b(a: A0) {}\nlet x: A0;\n",
+            ),
+        ),
+        (
+            "a.java",
+            format!(
+                "class A {{\n{}}}\nA.b(",
+                numbered(|own| format!("  A b(int a{own}) {{}}\n"), 9_000)
+            ),
         ),
     ] {
         asked(&text, Language::detect(Path::new(name), ""), text.len());

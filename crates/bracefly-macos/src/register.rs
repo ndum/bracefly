@@ -45,7 +45,7 @@ fn script(program: &Path) -> String {
 /// file.
 fn placing(text: &str, target: &Path) -> String {
     let quoted = |path: &Path| shell_quoted(&path.display().to_string());
-    let folder = target.parent().map(quoted).unwrap_or_default();
+    let folder = target.parent().map_or_default(quoted);
     let (text, target) = (shell_quoted(text), quoted(target));
     format!(
         "/bin/mkdir -p {folder} && /bin/rm -f {target} && /usr/bin/printf %s {text} > {target} && \
@@ -53,7 +53,7 @@ fn placing(text: &str, target: &Path) -> String {
     )
 }
 
-/// What AppleScript runs for the shell command `command`.
+/// What `AppleScript` runs for the shell command `command`.
 fn apple_script(command: &str) -> String {
     let escaped = command.replace('\\', r"\\").replace('"', "\\\"");
     format!("do shell script \"{escaped}\"")

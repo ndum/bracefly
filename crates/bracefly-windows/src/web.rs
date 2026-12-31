@@ -3,14 +3,17 @@
 //! Windows and keeps no cookies.
 
 use std::ffi::c_void;
+use std::io::{Error, Result};
 use std::time::{Duration, Instant};
 
 use bracefly_core::system_error::SystemError;
 use bracefly_core::web::{Answer, MOST, Request};
-use windows::Win32::Networking::WinHttp::{
+
+use crate::wide;
+use crate::win32::{
     ERROR_WINHTTP_CANNOT_CONNECT, ERROR_WINHTTP_CONNECTION_ERROR, ERROR_WINHTTP_NAME_NOT_RESOLVED,
     ERROR_WINHTTP_SECURE_CHANNEL_ERROR, ERROR_WINHTTP_SECURE_FAILURE, ERROR_WINHTTP_TIMEOUT,
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH,
+    PCWSTR, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH,
     WINHTTP_DISABLE_COOKIES, WINHTTP_DISABLE_REDIRECTS, WINHTTP_ENABLE_SSL_REVOCATION,
     WINHTTP_FLAG_SECURE, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
     WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_OPTION_AUTOLOGON_POLICY, WINHTTP_OPTION_DISABLE_FEATURE,
@@ -18,9 +21,8 @@ use windows::Win32::Networking::WinHttp::{
     WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
     WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
-    WinHttpSetTimeouts,
+    WinHttpSetTimeouts, w,
 };
-use windows::core::{Error, HRESULT, HSTRING, PCWSTR, Result, w};
 
 /// How long the name, the connection, the sending and the answer may take, in
 /// milliseconds. The connection has the time in which Windows looks for the issuer of a
@@ -36,7 +38,7 @@ struct Handle(*mut c_void);
 impl Handle {
     fn of(raw: *mut c_void) -> Result<Self> {
         if raw.is_null() {
-            Err(Error::from_thread())
+            Err(Error::last_os_error())
         } else {
             Ok(Self(raw))
         }
@@ -45,7 +47,7 @@ impl Handle {
     /// Sets the option `name` to the number `value`.
     fn set(&self, name: u32, value: u32) -> Result<()> {
         // SAFETY: the handle is open, and these options take a number of 32 bits.
-        unsafe { WinHttpSetOption(Some(self.0), name, Some(&value.to_ne_bytes())) }
+        unsafe { WinHttpSetOption(self.0, name, &value.to_ne_bytes()) }
     }
 }
 
@@ -68,10 +70,7 @@ pub(crate) fn ask(request: &Request) -> std::result::Result<Answer, SystemError>
 /// Why there is no answer. WinHTTP has numbers of its own, from 12000 on, for which the
 /// system has no words.
 fn reason(error: &Error) -> SystemError {
-    // A number of Windows stands in the lower half of the code.
-    let code = error.code();
-    let number = u32::from_ne_bytes(code.0.to_ne_bytes()) & 0xFFFF;
-    let number = (code == HRESULT::from_components(1, 7, number)).then_some(number);
+    let number = error.raw_os_error().map(i32::cast_unsigned);
     let is_one = |numbers: &[u32]| number.is_some_and(|own| numbers.contains(&own));
     if is_one(&[
         ERROR_WINHTTP_TIMEOUT,
@@ -89,10 +88,17 @@ fn reason(error: &Error) -> SystemError {
         let own = number.filter(|number| (12_000..13_000).contains(number));
         own.and_then(|number| i32::try_from(number).ok())
             .map_or_else(
-                || SystemError::from(std::io::Error::from(error.clone())),
+                || SystemError::from(error),
                 |number| SystemError::Other("WinHTTP".to_owned(), Some(number)),
             )
     }
+}
+
+/// Lets `set` choose the two kinds of encryption that are safe today, or the older one of
+/// them alone where Windows does not have the other: Windows 10 has no TLS 1.3.
+fn choose_protocols(set: impl Fn(u32) -> Result<()>) -> Result<()> {
+    set(WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3)
+        .or_else(|_| set(WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2))
 }
 
 fn sent(request: &Request) -> Result<Answer> {
@@ -110,13 +116,11 @@ fn sent(request: &Request) -> Result<Answer> {
     let [name, connection, sending, answer] = PATIENCE;
     // SAFETY: the session is open.
     unsafe { WinHttpSetTimeouts(session.0, name, connection, sending, answer) }?;
-    session.set(
-        WINHTTP_OPTION_SECURE_PROTOCOLS,
-        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
-    )?;
-    let host = HSTRING::from(&request.host);
+    choose_protocols(|protocols| session.set(WINHTTP_OPTION_SECURE_PROTOCOLS, protocols))?;
+    let host = wide(&request.host);
     // SAFETY: the session is open, and the name lives as long as the call.
-    let server = Handle::of(unsafe { WinHttpConnect(session.0, &host, request.port, 0) })?;
+    let server =
+        Handle::of(unsafe { WinHttpConnect(session.0, PCWSTR(host.as_ptr()), request.port, 0) })?;
     let verb = if request.body.is_some() {
         w!("POST")
     } else {
@@ -127,14 +131,14 @@ fn sent(request: &Request) -> Result<Answer> {
     } else {
         WINHTTP_FLAG_SECURE
     };
-    let path = HSTRING::from(&request.path);
+    let path = wide(&request.path);
     // SAFETY: the connection is open, the texts live as long as the call, and a null means
     // that the server may answer with anything.
     let sent = Handle::of(unsafe {
         WinHttpOpenRequest(
             server.0,
             verb,
-            &path,
+            PCWSTR(path.as_ptr()),
             PCWSTR::null(),
             PCWSTR::null(),
             std::ptr::null(),
@@ -168,8 +172,7 @@ fn sent(request: &Request) -> Result<Answer> {
         .collect();
     let headers: Vec<u16> = headers.encode_utf16().collect();
     let body = request.body.as_deref().unwrap_or_default().as_bytes();
-    let length = u32::try_from(body.len())
-        .map_err(|_| Error::from_hresult(windows::Win32::Foundation::E_INVALIDARG))?;
+    let length = u32::try_from(body.len()).map_err(|_| crate::win32::E_INVALIDARG)?;
     // SAFETY: the request is open, and the headers and the body live until the answer is
     // there, because this is no session whose calls come back before their end.
     unsafe {
@@ -209,11 +212,9 @@ fn sent(request: &Request) -> Result<Answer> {
             break;
         }
         if begun.elapsed() > ALL {
-            return Err(Error::from_hresult(HRESULT::from_components(
-                1,
-                7,
-                ERROR_WINHTTP_TIMEOUT,
-            )));
+            return Err(Error::from_raw_os_error(
+                ERROR_WINHTTP_TIMEOUT.cast_signed(),
+            ));
         }
         body.extend_from_slice(&part[..count]);
     }
@@ -225,13 +226,16 @@ fn sent(request: &Request) -> Result<Answer> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::thread::JoinHandle;
 
-    use super::ask;
+    use super::{ask, choose_protocols};
+    use crate::win32::ERROR_INVALID_PARAMETER;
     use bracefly_core::system_error::SystemError;
     use bracefly_core::web::{Answer, Request};
+    use std::io::Error;
 
     /// A server on this computer that gives each connection the next answer, and hands
     /// back what it was sent.
@@ -279,6 +283,28 @@ mod tests {
     fn answer(head: &str, body: &str) -> String {
         let length = body.len();
         format!("HTTP/1.1 {head}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}")
+    }
+
+    /// What Windows 10 does with a choice that names TLS 1.3 is taken from what it says
+    /// of numbers that it does not know.
+    #[test]
+    fn an_older_windows_encrypts_without_the_newest_protocol() {
+        const TLS1_2: u32 = 0x800;
+        const TLS1_3: u32 = 0x2000;
+        let refused = || Error::from_raw_os_error(ERROR_INVALID_PARAMETER.0.cast_signed());
+        for (knows, expected) in [
+            (TLS1_2 | TLS1_3, Ok(vec![TLS1_2 | TLS1_3])),
+            (TLS1_2, Ok(vec![TLS1_2 | TLS1_3, TLS1_2])),
+            (0, Err(refused().to_string())),
+        ] {
+            let asked = RefCell::new(Vec::new());
+            let chosen = choose_protocols(|protocols| {
+                asked.borrow_mut().push(protocols);
+                (protocols & !knows == 0).then_some(()).ok_or_else(refused)
+            });
+            let chosen = chosen.map(|()| asked.into_inner());
+            assert_eq!(chosen.map_err(|error| error.to_string()), expected);
+        }
     }
 
     #[test]

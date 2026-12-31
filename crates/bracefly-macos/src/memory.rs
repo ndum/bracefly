@@ -1,9 +1,10 @@
 //! How much memory macOS can still give the editor.
 
+use crate::apple::{
+    NSFileManager, NSFileSystemFreeSize, NSNumber, NSProcessInfo, NSString, autoreleasepool,
+};
 use std::ffi::c_int;
 use std::sync::OnceLock;
-
-use objc2_foundation::{NSFileManager, NSFileSystemFreeSize, NSNumber, NSProcessInfo, NSString};
 
 /// `HOST_VM_INFO64`, the flavor of `host_statistics64` for the memory.
 const HOST_VM_INFO64: c_int = 4;
@@ -66,9 +67,12 @@ unsafe extern "C" {
 /// text beyond that would live on the disk. `None` when macOS does not say.
 #[must_use]
 pub fn free_memory(_wanted: u64) -> Option<u64> {
-    let whole = NSProcessInfo::processInfo().physicalMemory();
-    let free = unused_memory()?.saturating_add(free_on_start_volume()?);
-    Some(free.min(whole))
+    // Whoever reads a file asks this, on any thread.
+    autoreleasepool(|| {
+        let whole = NSProcessInfo::processInfo().physicalMemory();
+        let free = unused_memory()?.saturating_add(free_on_start_volume()?);
+        Some(free.min(whole))
+    })
 }
 
 /// How many bytes of the memory hold nothing that could not come back from
@@ -100,16 +104,14 @@ fn unused_memory() -> Option<u64> {
 fn free_on_start_volume() -> Option<u64> {
     let manager = NSFileManager::defaultManager();
     let volume = manager.attributesOfFileSystemForPath_error(&NSString::from_str("/"));
-    // SAFETY: a constant of Foundation, which is there as long as the program.
-    let key = unsafe { NSFileSystemFreeSize };
-    let free = volume.ok()?.objectForKey(key)?;
+    let free = volume.ok()?.objectForKey(NSFileSystemFreeSize)?;
     Some(free.downcast_ref::<NSNumber>()?.unsignedLongLongValue())
 }
 
 #[cfg(test)]
 mod tests {
     use super::free_memory;
-    use objc2_foundation::NSProcessInfo;
+    use crate::apple::NSProcessInfo;
 
     #[test]
     fn macos_tells_how_much_memory_the_editor_can_get() {

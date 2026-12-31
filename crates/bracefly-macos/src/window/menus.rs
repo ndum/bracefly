@@ -1,13 +1,12 @@
 //! The menu that the secondary button opens.
 
 use super::{EditorView, MENU};
+use crate::apple::{
+    AnyObject, MainThreadMarker, NSControlStateValueOn, NSMenu, NSMenuItem, NSPoint, NSString,
+    NSView, Retained, sel,
+};
 use crate::menu_bar;
 use bracefly_core::ui::{Command, MenuEntry};
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSControlStateValueOn, NSMenu, NSMenuItem, NSView};
-use objc2_foundation::{NSPoint, NSString};
 
 use super::view_with;
 /// Shows the context menu with `entries` at `at` in pixels from the top left
@@ -56,9 +55,9 @@ fn menu_of(
                 // By this action macOS knows that the user wants to paste, and lets the
                 // program read the clipboard without asking.
                 let action = if *command == Command::Paste {
-                    sel!(paste:)
+                    sel!("paste:")
                 } else {
-                    sel!(contextMenuEntry:)
+                    sel!("contextMenuEntry:")
                 };
                 let item = menu_bar::menu_item(mtm, name, action);
                 item.setEnabled(*can_run);

@@ -25,6 +25,21 @@ function Exit-With([string] $Reason) {
     exit 1
 }
 
+# Copies the program and marks the copy as one with a window. Windows before 11 24H2 opens a
+# black console for a moment when Explorer starts a console program, whatever its manifest
+# says, so the installer puts this copy in place there. The mark is one number in the head
+# of the file: 3 is a program for a console, 2 one with a window.
+function Copy-AsWindowProgram([string] $From, [string] $To) {
+    $bytes = [IO.File]::ReadAllBytes($From)
+    $head = [BitConverter]::ToInt32($bytes, 0x3C)
+    $mark = $head + 0x5C
+    if ([BitConverter]::ToInt32($bytes, $head) -ne 0x4550 -or [BitConverter]::ToInt16($bytes, $mark) -ne 3) {
+        Exit-With "$From is not a program for a console. No installer was made."
+    }
+    $bytes[$mark] = 2
+    [IO.File]::WriteAllBytes($To, $bytes)
+}
+
 if (-not $Compiler) {
     $places = @(
         (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
@@ -58,8 +73,10 @@ finally {
 $program = Join-Path $target 'release\bracefly.exe'
 $version = (Get-Item -LiteralPath $program).VersionInfo.ProductVersion
 $output = Join-Path $target 'installer'
-& $Compiler --quiet-progress "/DVersion=$version" "/DProgram=$program" "/DOutput=$output" `
-    (Join-Path $PSScriptRoot 'windows-installer.iss')
+$window = Join-Path $target 'release\bracefly-window.exe'
+Copy-AsWindowProgram $program $window
+& $Compiler --quiet-progress "/DVersion=$version" "/DProgram=$program" `
+    "/DWindowProgram=$window" "/DOutput=$output" (Join-Path $PSScriptRoot 'windows-installer.iss')
 if ($LASTEXITCODE -ne 0) { Exit-With 'Inno Setup reported an error. No installer was made.' }
 $setup = Join-Path $output "Bracefly-$version-x64-Setup.exe"
 $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()

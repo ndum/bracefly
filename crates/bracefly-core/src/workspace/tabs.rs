@@ -55,7 +55,7 @@ impl Workspace {
     }
 
     /// The viewport of the text below a bar of height `bar`.
-    pub(super) fn text_viewport(viewport: &Viewport, bar: f32) -> Viewport {
+    pub(super) const fn text_viewport(viewport: &Viewport, bar: f32) -> Viewport {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -316,7 +316,9 @@ impl Workspace {
         if let Some((island, mode)) = self.preview_button_at((x, y), viewport) {
             let shown = self.tabs.shown(island.side);
             let changed = shown.is_some_and(|shown| shown != self.tabs.active_index());
-            shown.into_iter().for_each(|shown| self.choose_tab(shown));
+            if let Some(shown) = shown {
+                self.choose_tab(shown);
+            }
             return self.show_mode(mode, viewport) | changed;
         }
         let Some(index) = self.tab_at(x, y, viewport) else {
@@ -375,7 +377,7 @@ impl Workspace {
         let island = self.island(self.tabs.side_of(index), viewport);
         let width = self.tabs_width(&island);
         let x = x - island.left;
-        let middle = |(left, right): (f32, f32)| (left + right) / 2.0;
+        let middle = |(left, right): (f32, f32)| f32::midpoint(left, right);
         let mut moved = was_over;
         for _ in self.tabs.of(island.side) {
             let edges = self.tab_edges(&island);
@@ -475,7 +477,7 @@ impl Workspace {
 
     /// How far the row of tabs of `side` is scrolled, in whole pixels, as it is
     /// drawn.
-    fn tabs_scrolled(&self, side: Side) -> f32 {
+    const fn tabs_scrolled(&self, side: Side) -> f32 {
         self.tabs.row(side).scroll.round()
     }
 

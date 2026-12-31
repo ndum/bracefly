@@ -135,7 +135,7 @@ pub(super) fn context(character: Option<char>) -> u8 {
 impl Look {
     /// Whether the assertion holds between neighbours described by `before`
     /// and `after`, as [`context`] gives them.
-    pub(super) fn holds(self, before: u8, after: u8) -> bool {
+    pub(super) const fn holds(self, before: u8, after: u8) -> bool {
         let word_before = before & CONTEXT_WORD != 0;
         let word_after = after & CONTEXT_WORD != 0;
         match self {
@@ -163,7 +163,7 @@ impl Look {
     }
 
     /// The parts of the context this assertion reads.
-    pub(super) fn needs(self) -> u8 {
+    pub(super) const fn needs(self) -> u8 {
         match self {
             Self::TextStart | Self::TextEnd => CONTEXT_EDGE,
             Self::LineStart | Self::LineEnd => {
@@ -365,7 +365,7 @@ impl Parser<'_> {
         }
     }
 
-    fn enter(&mut self, at: usize) -> Result<(), Error> {
+    const fn enter(&mut self, at: usize) -> Result<(), Error> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
             return Err(error(ErrorKind::TooDeep, at));
@@ -531,7 +531,7 @@ impl Parser<'_> {
     }
 
     /// The error of a count that is not complete.
-    fn counted_error(&self, at: usize) -> Error {
+    const fn counted_error(&self, at: usize) -> Error {
         if self.position >= self.pattern.len() {
             error(ErrorKind::UnclosedRepetition, at)
         } else {

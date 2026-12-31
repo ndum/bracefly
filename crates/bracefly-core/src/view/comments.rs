@@ -78,6 +78,7 @@ impl TextView {
             .iter()
             .any(|cursor| cursor.selection().is_some());
         let blocks = self.line_blocks(false);
+        let before = self.begin_edit();
         let changed = self.for_each_block(blocks, |view, (first, last)| {
             let old = view.line_contents(first, last);
             // The marks of the region where the first line with text starts.
@@ -113,6 +114,8 @@ impl TextView {
                 false
             });
         }
+        // Redo brings the cursors to where they went.
+        self.end_edit(before);
         if changed {
             self.reveal(viewport);
         }

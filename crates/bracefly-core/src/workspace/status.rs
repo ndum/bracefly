@@ -20,7 +20,7 @@ use super::{Workspace, label, quick_open};
 use crate::access::{self, Role};
 use crate::frame::{FontMetrics, Frame, Mark, Rect, Viewport};
 use crate::icons::Icon;
-use crate::ui::{Command, Event, Language, MouseAction, Platform};
+use crate::ui::{Command, Event, Language, Platform};
 use crate::view::TextView;
 
 /// The cells that stay free at both ends of the bar.
@@ -441,16 +441,7 @@ impl Workspace {
         viewport: &Viewport,
         platform: &mut dyn Platform,
     ) -> Option<bool> {
-        let (x, y, is_press) = match event {
-            Event::Mouse {
-                action: MouseAction::Press { .. },
-                x,
-                y,
-                ..
-            } => (*x, *y, true),
-            Event::Scroll { x, y, .. } => (*x, *y, false),
-            _ => return None,
-        };
+        let (x, y, is_press) = event.press_or_wheel()?;
         let top = viewport.area().height;
         if y < top {
             return None;

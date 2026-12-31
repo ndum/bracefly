@@ -135,7 +135,7 @@ impl Input {
     }
 
     /// Whether the field is empty.
-    pub(super) fn is_empty(&self) -> bool {
+    pub(super) const fn is_empty(&self) -> bool {
         self.chars.is_empty()
     }
 
@@ -222,7 +222,7 @@ impl Input {
     }
 
     /// Selects the whole text.
-    pub(super) fn select_all(&mut self) {
+    pub(super) const fn select_all(&mut self) {
         self.anchor = 0;
         self.caret = self.chars.len();
         self.typing = false;

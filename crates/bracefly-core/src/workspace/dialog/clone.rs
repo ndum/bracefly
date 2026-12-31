@@ -201,13 +201,16 @@ impl Workspace {
                 let Some(chosen) = platform.choose_to_open() else {
                     return false;
                 };
+                self.follow_chosen(&chosen);
                 // On macOS the dialog of the system can choose a file as well.
                 let parent = if chosen.is_file() {
-                    chosen.parent().map(Path::to_path_buf).unwrap_or_default()
+                    chosen.parent().map_or_default(Path::to_path_buf)
                 } else {
                     chosen
                 };
-                own.move_to(&parent);
+                if let Some(own) = self.clone_mut() {
+                    own.move_to(&parent);
+                }
                 true
             }
             Target::Link => {

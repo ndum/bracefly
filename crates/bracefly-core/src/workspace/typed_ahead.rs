@@ -112,7 +112,7 @@ impl Workspace {
     }
 
     /// Whether something waits for the active text.
-    pub(super) fn has_typed_ahead(&self) -> bool {
+    pub(super) const fn has_typed_ahead(&self) -> bool {
         !self.typed_ahead.events.is_empty()
     }
 

@@ -1,17 +1,24 @@
 //! A look at the repository that a folder lies in: where it is, what it names itself,
 //! and how its files stand. Nothing of the repository runs for it ([`config`]).
 //!
-//! The settings are read again only when one of their files is another, because each call
-//! of `git` starts a program.
+//! The settings are read again only when one of their files holds something else, because
+//! each call of `git` starts a program.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::config::Own;
+use super::config::{Judged, Own, has_word, hooks_in};
+use super::inside::Inside;
+use super::reach::Links;
 use super::status::Status;
 use super::{Failure, Git, Repository, State};
-use crate::near;
-use crate::save::FileStamp;
+use crate::near::{self, Content};
+
+/// The largest file that is held against what it was, in bytes. A larger one counts as
+/// another one each time.
+const LARGEST: u64 = 16 << 20;
+/// How often the settings are read again when they change while they are read.
+const TRIES: usize = 3;
 
 /// In which commit and at which path a text is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,8 +35,59 @@ pub(crate) struct Known {
     pub(crate) repository: Repository,
     pub(crate) git: Git,
     pub(crate) own: Arc<Own>,
-    /// The state of the files that say what is known, in their order.
-    stamps: Vec<Option<FileStamp>>,
+    /// What the files held that say what is known, in their order.
+    seen: Vec<Seen>,
+    /// The links in the folders of `git`, and what the folders with the files lead to.
+    links: Links,
+    inside: Inside,
+}
+
+/// What one of the files held that say what is known of a repository. Its time and its size
+/// would say nothing: whoever can write it can choose both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Seen {
+    File(Content),
+    /// The entries of a folder, and the scripts among them, where anybody can say that.
+    Folder(Vec<PathBuf>, Option<Vec<String>>),
+}
+
+impl Seen {
+    /// What the file at `path` holds, which says something of the repository in `root`.
+    fn of(root: &Path, path: &Path) -> Self {
+        // A link can stand in the place of any folder on the way by now.
+        if !near::is_near(root, path) {
+            return Self::File(Content::Unread);
+        }
+        if near::found(path).is_some_and(|found| found.is_dir()) {
+            let mut entries: Vec<PathBuf> = near::entries(path).collect();
+            entries.sort_unstable();
+            return Self::Folder(entries, hooks_in(path));
+        }
+        Self::File(Content::up_to(path, LARGEST))
+    }
+}
+
+/// What counts in a repository right before something is done there.
+#[derive(Clone, Debug)]
+pub(super) struct Now {
+    pub(super) own: Arc<Own>,
+    has_plain_packs: bool,
+}
+
+impl Now {
+    /// `git` as it does it.
+    pub(super) fn acting(&self, git: &Git) -> Git {
+        // The one for ssh is the one that was agreed to, and not that of an earlier look.
+        let mut git = git.unasked(self.own.ssh.as_deref());
+        // Where there are no scripts, none can come meanwhile, as with the files of a commit.
+        if !self.own.has_hooks {
+            git = git.without_hooks();
+        }
+        if !self.has_plain_packs {
+            git = git.without_packs();
+        }
+        git
+    }
 }
 
 /// What a look found.
@@ -41,12 +99,6 @@ pub(crate) struct Look {
     pub(crate) prepared: Option<String>,
 }
 
-fn stamps_of(own: &Own) -> Vec<Option<FileStamp>> {
-    // A folder is another one when an entry comes or goes.
-    let files = own.files.iter();
-    files.map(|path| FileStamp::of(path).ok()).collect()
-}
-
 impl Known {
     /// What the repository sets and brings now, looked at again with `git` where one of the
     /// files that say so is another since. `agreed` is what the user has agreed to so far.
@@ -54,25 +106,79 @@ impl Known {
     /// # Errors
     ///
     /// As [`Own::of`].
-    pub(super) fn own_now(&self, git: &Git, agreed: &[String]) -> Result<Arc<Own>, Failure> {
-        if self.stamps == stamps_of(&self.own) {
-            return Ok(Arc::clone(&self.own));
+    pub(super) fn own_now(
+        &self,
+        git: &Git,
+        agreed: &[String],
+        writes_files: bool,
+    ) -> Result<Now, Failure> {
+        let (own, links) = if self.is_current() {
+            (Arc::clone(&self.own), self.links.clone())
+        } else {
+            let known = Self::of(&self.repository, git, agreed)?;
+            (known.own, known.links)
+        };
+        // Another commit can have a repository where an ignored folder lies.
+        let inside = if writes_files {
+            Some(Inside::everywhere(&self.repository, &own))
+        } else {
+            let is_old = self.inside.is_old();
+            is_old.then(|| Inside::around(&self.repository, &own))
+        };
+        if let Some(inside) = inside {
+            has_word(&self.repository, &inside.far, &is_in(agreed))?;
         }
-        let is_agreed = |word: &str| agreed.iter().any(|own| own == word);
-        Own::of(git, &self.repository, &is_agreed).map(Arc::new)
-    }
-
-    /// What there is to know of `repository`.
-    fn of(repository: Repository, git: Git, agreed: &[String]) -> Result<Self, Failure> {
-        let is_agreed = |word: &str| agreed.iter().any(|own| own == word);
-        let own = Own::of(&git, &repository, &is_agreed)?;
-        Ok(Self {
-            stamps: stamps_of(&own),
-            git,
-            own: Arc::new(own),
-            repository,
+        let has_plain_packs = links.have_plain_packs();
+        Ok(Now {
+            own,
+            has_plain_packs,
         })
     }
+
+    /// Whether the files that say what is known hold what they did, and the links beside them
+    /// lead where they did.
+    fn is_current(&self) -> bool {
+        // What nobody can read can be anything.
+        let is_read = |seen: &Seen| *seen != Seen::File(Content::Unread);
+        self.seen.iter().all(is_read) && self.links.are_current(&self.repository) && self.holds()
+    }
+
+    /// The same as far as they can be read.
+    fn holds(&self) -> bool {
+        let mut files = self.own.files.iter().zip(&self.seen);
+        files.all(|(path, seen)| *seen == Seen::of(&self.repository.root, path))
+    }
+
+    /// What there is to know of `repository` before anybody looks into the folders with its
+    /// files.
+    fn of(repository: &Repository, git: &Git, agreed: &[String]) -> Result<Self, Failure> {
+        for _ in 0..TRIES {
+            let Judged { own, files, links } = Judged::of(git, repository, &is_in(agreed))?;
+            let held = |path: &PathBuf| {
+                let before = files.iter().find(|(own, _)| own == path);
+                let before = before.map(|(_, content)| Seen::File(content.clone()));
+                before.unwrap_or_else(|| Seen::of(&repository.root, path))
+            };
+            let known = Self {
+                seen: own.files.iter().map(held).collect(),
+                git: git.clone(),
+                own: Arc::new(own),
+                repository: repository.clone(),
+                links,
+                inside: Inside::default(),
+            };
+            // One that changed while `git` read it can hold what nobody has judged.
+            if known.holds() {
+                return Ok(known);
+            }
+        }
+        Err(Failure::Changing)
+    }
+}
+
+/// Whether something is among what the user has `agreed` to.
+fn is_in(agreed: &[String]) -> impl Fn(&str) -> bool {
+    move |word| agreed.iter().any(|own| own == word)
 }
 
 #[cfg(test)]
@@ -80,7 +186,11 @@ impl Known {
     /// The repository `repository` with what is known of it.
     pub(crate) fn for_a_test(repository: Repository, git: Git, own: Own) -> Self {
         Self {
-            stamps: stamps_of(&own),
+            seen: { own.files.iter() }
+                .map(|path| Seen::of(&repository.root, path))
+                .collect(),
+            links: Links::default(),
+            inside: Inside::around(&repository, &own),
             git,
             own: Arc::new(own),
             repository,
@@ -95,18 +205,21 @@ impl Known {
 ///
 /// Why nothing can be said of the repository.
 pub(crate) fn look(
-    repository: Repository,
+    repository: &Repository,
     before: Option<Known>,
     agreed: &[String],
     git: impl FnOnce() -> Result<Git, Failure>,
 ) -> Result<Look, Failure> {
-    let known = match before.filter(|known| known.repository == repository) {
-        Some(known) if known.stamps == stamps_of(&known.own) => Ok(known),
-        Some(known) => Known::of(repository, known.git, agreed),
-        None => git().and_then(|git| Known::of(repository, git, agreed)),
+    let known = match before.filter(|known| known.repository == *repository) {
+        Some(known) if known.is_current() => Ok(known),
+        Some(known) => Known::of(repository, &known.git, agreed),
+        None => git().and_then(|git| Known::of(repository, &git, agreed)),
     };
-    let known = known?;
-    let status = Status::of(&known.git, &known.repository)?;
+    let mut known = known?;
+    let inside = Inside::around(repository, &known.own);
+    has_word(repository, &inside.far, &is_in(agreed))?;
+    let status = Status::of(&known.git, repository, &inside)?;
+    known.inside = inside.without_files();
     let is_usual = status.state == State::Usual;
     let prepared = (!is_usual)
         .then(|| prepared_in(&known.repository))
@@ -158,8 +271,74 @@ fn is_pointer(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    use super::look;
     use super::prepared_in;
     use crate::testing::Trial;
+
+    /// What nobody can read can hold something else each time.
+    #[test]
+    fn settings_that_nobody_can_read_are_judged_each_time() {
+        let Some(trial) = Trial::new("look-unread") else {
+            return;
+        };
+        assert!(trial.known().is_current());
+        let path = trial.root().join(".git/config");
+        let config = std::fs::read_to_string(&path).expect("settings");
+        let more = format!("#{}\n", "x".repeat(1_000)).repeat(17 << 10);
+        std::fs::write(&path, config + &more).expect("written");
+        assert!(!trial.known().is_current());
+    }
+
+    /// A link can come into the folder of `git` at any time, and none of the files that say
+    /// what is known is another by that.
+    #[test]
+    #[cfg(windows)]
+    fn a_link_that_comes_later_has_everything_judged_again() {
+        use super::super::Failure;
+
+        let Some(trial) = Trial::new("look-links") else {
+            return;
+        };
+        trial.place.write("home/a", "far\n");
+        let look = look(&trial.repository(), None, &[], || Ok(trial.git.clone()));
+        let known = look.expect("a look").known;
+        assert!(known.is_current());
+        assert!(known.own_now(&trial.git, &[], false).is_ok());
+        if !trial.place.link_away("work/.git/refs/tags/a", "home/a") {
+            return;
+        }
+        assert!(!known.is_current());
+        let end = trial.place.away("home/a");
+        let told = vec![format!(".git/refs/tags/a: {end}")];
+        let distrusted = Failure::Distrusted(trial.root(), told);
+        let now = known.own_now(&trial.git, &[], false).map(|_| ());
+        assert_eq!(now, Err(distrusted));
+    }
+
+    /// So can another repository come between the files, and whatever is done looks for one
+    /// again when the last look is some time ago.
+    #[test]
+    #[cfg(windows)]
+    fn a_repository_that_comes_later_is_seen_before_something_is_done() {
+        use super::super::Failure;
+        use std::time::{Duration, Instant};
+
+        let Some(trial) = Trial::new("look-later") else {
+            return;
+        };
+        let known = trial.known();
+        trial.write("a/.git", "gitdir: //localhost/bracefly-none/x\n");
+        let told = vec!["a/.git: //localhost/bracefly-none/x".to_owned()];
+        let distrusted = Failure::Distrusted(trial.root(), told);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            match known.own_now(&trial.git, &[], false) {
+                Err(failure) => return assert_eq!(failure, distrusted),
+                Ok(_) => assert!(Instant::now() < deadline, "nobody looks again"),
+            }
+        }
+    }
 
     /// The file can have come with the folder, so it has a limit as every other one there.
     #[test]

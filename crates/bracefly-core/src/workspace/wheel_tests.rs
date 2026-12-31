@@ -214,3 +214,30 @@ fn the_row_of_tabs_scrolls_both_ways_on_whole_pixels() {
         assert_eq!(driven.workspace.tabs.active_index(), expected);
     }
 }
+
+/// Rows can go while the tree is scrolled down, as those of a folder that somebody deletes.
+/// What is left shows.
+#[test]
+fn the_tree_keeps_its_last_page_full_when_rows_go() {
+    let names: Vec<String> = (0..80)
+        .map(|number| format!("many/{number:02}.txt"))
+        .collect();
+    let mut files: Vec<(&str, &str)> = names.iter().map(|name| (&**name, "")).collect();
+    files.push(("one.txt", ""));
+    let place = folder("tree-shorter", &files);
+    let mut driven = Driven::new(&place);
+    driven.choose_in_tree("many");
+    driven.key(Key::Right);
+    driven.send(&turn(200.0, 20.0, 100.0));
+    let first = |driven: &Driven| driven.workspace.tree.as_ref().expect("a tree").first;
+    assert!(first(&driven) > 20);
+    std::fs::remove_dir_all(place.join("many")).expect("the folder goes");
+    driven.send(&Event::FilesChanged);
+    assert_eq!(first(&driven), 0);
+    assert!(
+        driven
+            .rows_shown()
+            .iter()
+            .any(|row| row.contains("one.txt"))
+    );
+}

@@ -91,10 +91,8 @@ pub(crate) fn lex(text: &str, base: usize, _: &mut [u32], tokens: &mut Tokens) {
             }
             b')' if !loops => {
                 at += 1;
-                let begins_other = text[at..]
-                    .trim_start()
-                    .to_ascii_lowercase()
-                    .starts_with("else");
+                let word = text[at..].trim_start().as_bytes().get(..4);
+                let begins_other = word.is_some_and(|word| word.eq_ignore_ascii_case(b"else"));
                 next = if blocks > 0 || begins_other || place == Place::Command {
                     Place::Command
                 } else {

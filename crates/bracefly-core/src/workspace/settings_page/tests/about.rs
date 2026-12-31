@@ -25,7 +25,7 @@ fn facts() -> Facts {
         screen: Some((2560, 1440)),
         memory: Some(61 << 20),
         first_frame: Some(Duration::from_millis(34)),
-        running: Some(Duration::from_secs(8040)),
+        running: Some(Duration::from_mins(134)),
     }
 }
 

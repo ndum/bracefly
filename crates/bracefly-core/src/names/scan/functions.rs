@@ -2,7 +2,7 @@
 //! what it gives, as far as the text says it or shows it.
 
 use super::line::{INFERRED, Place, given, in_one_line, named_before, taken, type_before, value};
-use super::{Holder, LINES, LONGEST, MAKES_FIELDS, Open, Reader, What};
+use super::{Holder, LINES, LONGEST, MAKES_FIELDS, Open, Reader, What, cut, kept};
 use crate::lang::Language;
 use crate::names::pieces::{Piece, behind_bracket, is_in_name};
 use crate::names::typed::{Type, split};
@@ -202,7 +202,7 @@ impl Reader {
             return;
         };
         if own.gives.is_empty() {
-            own.gives = gives.into();
+            own.gives = cut(&gives).into();
         }
         // `fun of(name: String) = Harbor(name)`
         let behind = rest.trim_start();
@@ -213,7 +213,7 @@ impl Reader {
             .map(str::trim_start)
             .filter(|given| !given.starts_with('{'));
         if let Some(given) = given.filter(|_| own.gives.is_empty()) {
-            own.gives = value(given).into();
+            own.gives = kept(&value(given)).into();
         }
         // A function of C# that belongs to the type of what it takes first.
         if let Some(first) = takes.strip_prefix("(this ") {
@@ -324,7 +324,7 @@ impl Reader {
             && pieces.get(2).is_none_or(|sign| sign.is_of(&["(", ";"]));
         let own = &mut self.found.names[index];
         if makes {
-            own.gives = value(&line[first.end()..]).into();
+            own.gives = kept(&value(&line[first.end()..])).into();
         } else if is_own {
             own.gives = own.owner.clone();
         } else {

@@ -16,12 +16,12 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use super::branches::Branch;
 use super::config::{Own, agreement, ssh_of_user};
 use super::look::Known;
-use super::{Failure, Git, Repository, State, Task};
+use super::{Failure, Git, Repository, State, Task, is_of_index};
 use crate::near;
 
 /// A file of a commit.
@@ -287,9 +287,25 @@ impl Act {
         }
     }
 
-    /// Whether files of a commit get into the folder by it.
+    /// Whether the files of another commit get into the folder by it.
     const fn writes_files(&self) -> bool {
-        !matches!(self, Self::Commit(_) | Self::Push(_))
+        match self {
+            Self::Pull(_)
+            | Self::Switch(_)
+            | Self::CheckOut(_)
+            | Self::Merge(_)
+            | Self::Abort(_)
+            | Self::Continue(..) => true,
+            Self::Commit(_)
+            | Self::Discard(_)
+            | Self::Forget(_)
+            | Self::Push(_)
+            | Self::Fetch
+            | Self::Create(_)
+            | Self::Rename(_)
+            | Self::Delete(..)
+            | Self::AddRemote(_) => false,
+        }
     }
 
     /// What it can run in `repository` with the settings `own`, as the user is shown it.
@@ -302,7 +318,9 @@ impl Act {
         // changed there, and that one has settings of its own.
         for file in self.files() {
             let root = repository.file(&file.path);
-            if !near::exists(&root.join(".git")) {
+            // A link is one of its own for `git`, which does not go through it.
+            let is_near = near::is_near(&repository.root, &root);
+            if !is_near || !near::exists(&root.join(".git")) {
                 continue;
             }
             let inside = Repository::around(&root).filter(|own| own.root == root);
@@ -332,15 +350,13 @@ impl Act {
         task: &Task,
     ) -> Result<Done, Failure> {
         let repository = &known.repository;
-        let own = known.own_now(git, agreed)?;
-        let programs = self.programs(git, repository, &own);
+        let now = known.own_now(git, agreed, self.writes_files())?;
+        let programs = self.programs(git, repository, &now.own);
         let is_agreed = agreed.contains(&agreement(&repository.root, &programs));
         if !programs.is_empty() && !is_agreed {
             return Err(Failure::Distrusted(repository.root.clone(), programs));
         }
-        // Where there are no scripts, none can come with the files of a commit.
-        let without_hooks = (self.writes_files() && !own.has_hooks).then(|| git.without_hooks());
-        let git = without_hooks.as_ref().unwrap_or(git);
+        let git = &now.acting(git);
         // The file that `git` itself writes messages into. What lies there goes first,
         // because it can be a link to another file.
         let message = repository.folder.join("COMMIT_EDITMSG");
@@ -381,9 +397,10 @@ impl Act {
                 }
             }
             let input: String = paths.iter().map(|path| format!("{path}\0")).collect();
+            let begun = SystemTime::now();
             let told = git.act(&repository.root, &arguments, input.into_bytes(), task);
             if told == Err(Failure::Stopped) {
-                unlock(repository, &locks);
+                unlock(repository, &locks, only_asks(repository, &arguments, begun));
             }
             done.said.push_str(&told?.notes);
         }
@@ -394,19 +411,56 @@ impl Act {
     }
 }
 
-/// Takes away the locks that a call left behind when it was stopped, but not `before`,
-/// which were there already. Windows ends a program at once, and nothing could be done
-/// in the repository any more. On macOS `git` hears of its end and does it itself.
-fn unlock(repository: &Repository, before: &[PathBuf]) {
-    if cfg!(windows) {
-        // Its files close a moment after its end.
-        std::thread::sleep(Duration::from_millis(100));
-        for lock in repository.locks() {
-            if !before.contains(&lock) {
-                // One that another call holds cannot go.
-                let _ = std::fs::remove_file(lock);
-            }
+/// Whether the call with these `arguments`, which began at `begun` and was stopped, was just
+/// asking a server. It has no lock of the index then, and what a hook starts has one only
+/// for a moment.
+fn only_asks(repository: &Repository, arguments: &[OsString], begun: SystemTime) -> bool {
+    match arguments.first().and_then(|command| command.to_str()) {
+        Some("fetch" | "push") => true,
+        // Before that it can look through all files, and it merges afterwards. Only in
+        // between this file is empty.
+        Some("pull") => {
+            let fetched = std::fs::symlink_metadata(repository.folder.join("FETCH_HEAD"));
+            let is_new = |at: SystemTime| at >= begun;
+            fetched.is_ok_and(|own| own.len() == 0 && own.modified().is_ok_and(is_new))
         }
+        _ => false,
+    }
+}
+
+/// Takes away the locks that a call left behind when it was stopped, but not `before`,
+/// which were there already: nothing could be done in the repository any more. Windows
+/// ends a program at once. On macOS `git` hears of its end and does it itself, but not
+/// when that comes in the moment in which it makes a lock.
+///
+/// Another program can hold a lock as well, such as a commit in a terminal whose message is
+/// just being written. Without it the commit is made and the index stays as it was, so that
+/// the next one takes it back. An older lock therefore stays where the call can have left
+/// none: on macOS any, and on Windows one of the index when the call `only_asks` a server.
+fn unlock(repository: &Repository, before: &[PathBuf], only_asks: bool) {
+    /// Longer than a call has from the signal to its end.
+    const MOMENT: Duration = Duration::from_secs(3);
+    // The clock of a drive in the network can be ahead of this one. When it is far ahead,
+    // nobody can say how old a lock is, and one that stays does less harm.
+    let is_old = |lock: &Path| {
+        let made = std::fs::symlink_metadata(lock).and_then(|about| about.modified());
+        let age = |at: SystemTime| at.elapsed().unwrap_or_else(|ahead| ahead.duration());
+        made.is_ok_and(|at| age(at) >= MOMENT)
+    };
+    let is_of_others = |lock: &Path| {
+        let has_none = cfg!(unix) || (only_asks && is_of_index(lock, &repository.folder));
+        has_none && is_old(lock)
+    };
+    let mut left = repository.locks();
+    left.retain(|lock| !before.contains(lock) && !is_of_others(lock));
+    if !left.is_empty() {
+        // On Windows its files close a moment after its end, and what another call held
+        // for a moment is gone by then.
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    for lock in left {
+        // On Windows one that another call has open cannot go.
+        let _ = std::fs::remove_file(lock);
     }
 }
 
@@ -536,10 +590,12 @@ mod tests {
     use super::{agreement, clone, create, folder_of, has_marks};
     use crate::git::config::Own;
     use crate::git::look::Known;
-    use crate::git::status::{Kind, Status};
-    use crate::git::{Failure, Git, Repository, State, Task};
+    use crate::git::status::Kind;
+    use crate::git::{Failure, Git, Repository, State, Task, status_of};
     use crate::testing::Trial;
-    use std::path::Path;
+    use std::fs::File;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, SystemTime};
 
     fn known(path: &str) -> Named {
         Named {
@@ -595,7 +651,7 @@ mod tests {
 
         /// The changes that are left, each as its kind and its path.
         fn left(&self) -> Vec<(Kind, String)> {
-            let status = Status::of(&self.git, &self.repository()).expect("a status");
+            let status = status_of(&self.git, &self.repository()).expect("a status");
             let changes = status.changes.into_iter();
             changes.map(|change| (change.kind, change.path)).collect()
         }
@@ -672,7 +728,7 @@ mod tests {
 
     /// The changes of `trial` as the view of the window names them.
     fn named_changes(trial: &Trial) -> Vec<Named> {
-        let status = Status::of(&trial.git, &trial.repository()).expect("a status");
+        let status = status_of(&trial.git, &trial.repository()).expect("a status");
         let named = |change: crate::git::status::Change| Named {
             is_left: change.kind == Kind::Deleted
                 && !change.is_open
@@ -776,7 +832,8 @@ mod tests {
         assert_eq!(trial.act(&["branch", "--show-current"]).trim(), "other");
     }
 
-    /// Windows gives a program that is ended no time to clean up.
+    /// Windows gives a program that is ended no time to clean up, and on macOS `git` does not
+    /// know yet of a lock that it is just making. A lock of the hook stands for such a one.
     #[test]
     fn a_commit_that_is_stopped_leaves_no_lock() {
         let Some(trial) = Trial::new("acts-stopped") else {
@@ -785,7 +842,8 @@ mod tests {
         trial.write("a.txt", "1\n");
         trial.commit("First");
         trial.write("a.txt", "2\n");
-        trial.write(".git/hooks/pre-commit", "#!/bin/sh\nsleep 10\n");
+        let hook = "#!/bin/sh\n: >.git/refs/heads/hook.lock\nsleep 5\n";
+        trial.write(".git/hooks/pre-commit", hook);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -795,25 +853,217 @@ mod tests {
         // One of somebody else stays.
         trial.write(".git/other.lock", "");
         let order = trial.commit_of("Second", vec![known("a.txt")]);
-        let task = Task::default();
-        let stopped = std::thread::scope(|scope| {
-            let act = Act::Commit(order.clone());
-            let (git, repository, task) = (&trial.git, trial.repository(), &task);
-            let commit = scope.spawn(move || done_in(git, &repository, &act, task));
-            let lock = trial.root().join(".git/index.lock");
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-            while !lock.exists() && std::time::Instant::now() < until {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            assert!(lock.exists());
-            task.stop();
-            commit.join().expect("no panic")
-        });
-        assert_eq!(stopped, Err(Failure::Stopped));
-        let left = trial.repository().locks();
-        assert_eq!(left, [trial.root().join(".git").join("other.lock")]);
+        // As soon as `git` has its first lock, and while its hook runs.
+        for moment in ["index.lock", "refs/heads/hook.lock"] {
+            let task = Task::default();
+            let stopped = std::thread::scope(|scope| {
+                let act = Act::Commit(order.clone());
+                let (git, repository, task) = (&trial.git, trial.repository(), &task);
+                let commit = scope.spawn(move || done_in(git, &repository, &act, task));
+                let lock = trial.root().join(".git").join(moment);
+                let until = std::time::Instant::now() + Duration::from_secs(20);
+                while !lock.exists() && std::time::Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert!(lock.exists(), "{moment}");
+                task.stop();
+                commit.join().expect("no panic")
+            });
+            assert_eq!(stopped, Err(Failure::Stopped), "{moment}");
+            let left = trial.repository().locks();
+            let own = trial.root().join(".git").join("other.lock");
+            assert_eq!(left, [own], "{moment}");
+        }
         std::fs::remove_file(trial.root().join(".git/hooks/pre-commit")).expect("removed");
         trial.do_it(&Act::Commit(order)).expect("a commit");
+    }
+
+    /// Has a lock of `trial` made some seconds ago, longer than a call has for its end.
+    fn age(trial: &Trial, lock: &str) {
+        trial.write(&format!(".git/{lock}"), "");
+        let file = File::options()
+            .write(true)
+            .open(trial.root().join(".git").join(lock));
+        let made = SystemTime::now() - Duration::from_secs(4);
+        let aged = file.and_then(|file| file.set_modified(made));
+        aged.expect("an older lock");
+    }
+
+    /// Somebody stops a fetch while the message of a commit is being written in a terminal,
+    /// which holds the lock of the index.
+    #[test]
+    fn a_fetch_that_is_stopped_leaves_the_lock_of_another_program() {
+        let Some(trial) = Trial::new("acts-fetch-stopped") else {
+            return;
+        };
+        trial.write("a.txt", "1\n");
+        trial.commit("First");
+        // On this computer, and it says nothing to whoever comes.
+        let server = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        server.set_nonblocking(true).expect("it does not wait");
+        let address = server.local_addr().expect("an address");
+        trial.act(&["remote", "add", "origin", &format!("git://{address}/a")]);
+        trial.act(&["config", "protocol.git.allow", "always"]);
+        trial.act(&["config", "branch.main.remote", "origin"]);
+        trial.act(&["config", "branch.main.merge", "refs/heads/main"]);
+        for act in [Act::Fetch, Act::Pull(true), Act::Push(None)] {
+            let task = Task::default();
+            let stopped = std::thread::scope(|scope| {
+                let (git, repository) = (&trial.git, trial.repository());
+                let (act, task) = (&act, &task);
+                let asks = scope.spawn(move || done_in(git, &repository, act, task));
+                let until = std::time::Instant::now() + Duration::from_secs(20);
+                let line = loop {
+                    match server.accept() {
+                        Ok((line, _)) => break Some(line),
+                        Err(_) if std::time::Instant::now() < until => {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => break None,
+                    }
+                };
+                age(&trial, "index.lock");
+                task.stop();
+                assert!(line.is_some(), "nobody came: {act:?}");
+                asks.join().expect("no panic")
+            });
+            assert_eq!(stopped, Err(Failure::Stopped), "{act:?}");
+            let own = trial.root().join(".git").join("index.lock");
+            assert_eq!(trial.repository().locks(), [&*own], "{act:?}");
+            std::fs::remove_file(own).expect("removed");
+        }
+    }
+
+    /// Which locks go when a call is stopped, by what it was at and by their age.
+    #[test]
+    fn only_locks_that_a_stopped_call_can_have_left_go() {
+        const OF_INDEX: [&str; 3] = ["HEAD.lock", "index.lock", "next-index-7.lock"];
+        const OTHERS: [&str; 3] = [
+            "config.lock",
+            "packed-refs.lock",
+            "refs/remotes/o/index.lock",
+        ];
+        let Some(trial) = Trial::new("acts-which-locks") else {
+            return;
+        };
+        let repository = trial.repository();
+        let left = |arguments: &[&str], begun: SystemTime, are_old: bool| {
+            for lock in OF_INDEX.iter().chain(&OTHERS) {
+                if are_old {
+                    age(&trial, lock);
+                } else {
+                    trial.write(&format!(".git/{lock}"), "");
+                }
+            }
+            let arguments: Vec<_> = arguments.iter().map(Into::into).collect();
+            let only_asks = super::only_asks(&repository, &arguments, begun);
+            super::unlock(&repository, &[], only_asks);
+            let mut left = repository.locks();
+            left.sort();
+            // The next one is another file, with a time of its own.
+            for lock in &left {
+                std::fs::remove_file(lock).expect("removed");
+            }
+            left
+        };
+        let whole = |locks: &[&str]| -> Vec<PathBuf> {
+            let mut locks: Vec<_> = locks
+                .iter()
+                .map(|own| repository.folder.join(own))
+                .collect();
+            locks.sort();
+            locks
+        };
+        let all = whole(&[OF_INDEX, OTHERS].concat());
+        let asking = if cfg!(unix) {
+            all.clone()
+        } else {
+            whole(&OF_INDEX)
+        };
+        let working = if cfg!(unix) { all } else { Vec::new() };
+        let minute = Duration::from_secs(60);
+        let (before, after) = (SystemTime::now() - minute, SystemTime::now() + minute);
+        // A pull has no such file in a new clone, and looks through all files first.
+        assert_eq!(left(&["pull"], before, true), working);
+        // Then it empties the file and asks the server.
+        trial.write(".git/FETCH_HEAD", "");
+        for act in [
+            Act::Fetch,
+            Act::Push(None),
+            Act::Pull(true),
+            Act::Pull(false),
+        ] {
+            for call in act.calls(Path::new(""), |own| own.name.clone(), |_| true) {
+                let words = call.arguments.iter().filter_map(|word| word.to_str());
+                let words: Vec<&str> = words.collect();
+                assert_eq!(left(&words, before, true), asking, "{act:?}");
+                // One that is new can be of a hook, which ended with the call.
+                assert_eq!(left(&words, before, false), whole(&[]), "{act:?}");
+            }
+        }
+        // The empty file is of an earlier one that was stopped.
+        assert_eq!(left(&["pull"], after, true), working);
+        // It has asked, and merges.
+        trial.write(".git/FETCH_HEAD", "1234 branch 'main' of a server\n");
+        for call in [
+            &["pull"][..],
+            &["merge", "x"],
+            &["commit"],
+            &["switch", "x"],
+        ] {
+            assert_eq!(left(call, before, true), working, "{call:?}");
+            assert_eq!(left(call, before, false), whole(&[]), "{call:?}");
+        }
+    }
+
+    /// Two folders with files of one repository have an index each.
+    #[test]
+    fn a_stopped_call_leaves_the_locks_of_another_working_tree() {
+        let Some(trial) = Trial::new("acts-two-trees") else {
+            return;
+        };
+        trial.write("a.txt", "1\n");
+        trial.commit("First");
+        trial.act(&["worktree", "add", "-b", "other", "../other"]);
+        let two = Repository::around(&trial.place.join("other")).expect("another tree");
+        let one = trial.repository();
+        let [here, there] = [&one.folder, &two.common].map(std::fs::canonicalize);
+        assert_eq!(here.ok(), there.ok(), "they are one repository");
+        let (first, second) = (&one.folder, &two.folder);
+        let names = ["index.lock", "HEAD.lock", "next-index-7.lock"];
+        let locks = |folder: &Path| names.map(|name| folder.join(name));
+        let begin = || {
+            let both = [first.join("config.lock"), first.join("refs/heads/a.lock")];
+            for lock in locks(first).iter().chain(&locks(second)).chain(&both) {
+                std::fs::write(lock, "").expect("a lock");
+            }
+        };
+        for (own, other) in [(&one, second), (&two, first)] {
+            begin();
+            super::unlock(own, &[], false);
+            assert!(own.locks().is_empty(), "{:?}", own.locks());
+            for lock in locks(other) {
+                assert!(lock.exists(), "{}", lock.display());
+            }
+        }
+    }
+
+    /// As on a drive in the network whose clock is ahead.
+    #[test]
+    fn a_lock_with_a_time_to_come_goes_when_it_is_near() {
+        let Some(trial) = Trial::new("acts-lock-ahead") else {
+            return;
+        };
+        let lock = trial.root().join(".git").join("index.lock");
+        for (seconds, stays) in [(1, false), (3600, true)] {
+            trial.write(".git/index.lock", "");
+            let file = File::options().write(true).open(&lock);
+            let ahead = SystemTime::now() + Duration::from_secs(seconds);
+            let aged = file.and_then(|file| file.set_modified(ahead));
+            aged.expect("a time to come");
+            super::unlock(&trial.repository(), &[], true);
+            assert_eq!(lock.exists(), stays, "{seconds}");
+        }
     }
 
     /// The act before can have brought other settings than the last look saw.
@@ -843,6 +1093,39 @@ mod tests {
         let both = [&*programs, &["Rebase: exec evil".to_owned()]].concat();
         let found = act.run(git, &known, &[], &Task::default());
         assert_eq!(found, Err(Failure::Distrusted(trial.root(), both)));
+    }
+
+    /// The command for ssh is that of the settings as they are, which the user has agreed
+    /// to, and not the one that an earlier look found.
+    #[test]
+    fn an_act_takes_no_command_of_an_earlier_look() {
+        let Some(trial) = Trial::new("acts-ssh") else {
+            return;
+        };
+        trial.write("a.txt", "1\n");
+        trial.commit("First");
+        let mark = |name: &str| trial.place.join(format!("{name}-ran"));
+        let command = |name: &str| {
+            let script = format!("../{name}/ssh");
+            trial.script(&script, &mark(name));
+            // One that waits for a word of the server would wait for good.
+            let mark = mark(name).to_string_lossy().replace('\\', "/");
+            trial.write(
+                &script,
+                &format!("#!/bin/sh\necho ran > '{mark}'\nexit 1\n"),
+            );
+            let path = trial.place.join(name).join("ssh");
+            let command = format!("'{}'", path.to_string_lossy().replace('\\', "/"));
+            trial.act(&["config", "core.sshCommand", &command]);
+        };
+        trial.act(&["remote", "add", "origin", "ssh://localhost:1/none"]);
+        command("before");
+        let known = trial.known();
+        command("now");
+        let agreed = [agreement(&trial.root(), &trial.own().programs)];
+        let told = Act::Fetch.run(&trial.git, &known, &agreed, &Task::default());
+        assert!(matches!(told, Err(Failure::Said(..))), "{told:?}");
+        assert!(mark("now").exists() && !mark("before").exists());
     }
 
     /// `git` calls itself in a repository inside of this one, with the programs of that.
@@ -1229,7 +1512,7 @@ mod tests {
         assert!(trial.do_it(&Act::Push(None)).is_err());
         trial.do_it(&Act::Fetch).expect("fetched");
         let apart = |trial: &Trial| {
-            let status = Status::of(&trial.git, &trial.repository()).expect("a status");
+            let status = status_of(&trial.git, &trial.repository()).expect("a status");
             status.upstream.and_then(|upstream| upstream.apart)
         };
         assert_eq!(apart(&trial), Some((1, 1)));
@@ -1248,7 +1531,7 @@ mod tests {
         let of_server = trial.branch("origin/fix/a");
         assert_eq!(of_server.remote.as_deref(), Some("origin"));
         trial.do_it(&Act::Switch(of_server)).expect("switched");
-        let status = Status::of(&trial.git, &trial.repository()).expect("a status");
+        let status = status_of(&trial.git, &trial.repository()).expect("a status");
         assert_eq!(status.branch.as_deref(), Some("fix/a"));
         let upstream = status.upstream.expect("a branch of the server");
         assert_eq!(
@@ -1266,7 +1549,7 @@ mod tests {
         std::fs::create_dir_all(&folder).expect("a folder");
         create(&trial.git, &folder).expect("a repository");
         let repository = Repository::around(&folder).expect("it is there");
-        let status = Status::of(&trial.git, &repository).expect("a status");
+        let status = status_of(&trial.git, &repository).expect("a status");
         assert_eq!(status.branch.as_deref(), Some("main"));
     }
 

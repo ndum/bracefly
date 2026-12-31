@@ -32,8 +32,10 @@ use crate::spelling::composed;
 use crate::system_error::SystemError;
 pub use lock::Lock;
 pub(crate) use lock::{is_online_only, is_protected};
+pub(crate) use replace::{Guarded, Torn};
 pub use replace::{
-    RenameReplace, ReplaceFile, WriteOut, alone, make_temporary, replace_through_temporary,
+    RenameReplace, ReplaceFile, Way, WriteOut, alone, make_temporary, replace_through_temporary,
+    write_in_place,
 };
 
 /// The first bytes of a file, which are looked at before the rest is read:
@@ -51,7 +53,7 @@ thread_local! {
 /// sign in large letters, but not those of which the large one belongs to another small
 /// one, such as the sign for Kelvin beside the K; macOS takes these for the same.
 fn folded(path: &str) -> String {
-    if !cfg!(windows) {
+    if !cfg!(windows) || path.is_ascii() {
         return path.to_lowercase();
     }
     let one = |sign: char| {
@@ -81,7 +83,13 @@ pub(crate) fn file_key(path: &Path) -> Option<String> {
         let folder = fs::canonicalize(path.parent()?).ok()?;
         Some(folder.join(path.file_name()?))
     })?;
-    Some(folded(&composed(&path.to_string_lossy())))
+    Some(name_key(&path.to_string_lossy()))
+}
+
+/// The path `name`, or a part of one, in the spelling of [`file_key`]. What is compared with
+/// such a key has to be in it, too: small letters alone are another spelling.
+pub(crate) fn name_key(name: &str) -> String {
+    folded(&composed(name))
 }
 
 /// The line ending that new lines of a file get.
@@ -433,9 +441,10 @@ pub(crate) fn write_out(
     if let Some(lock) = Lock::of(path) {
         return Err(WriteError::Locked(lock));
     }
-    replace
-        .write_file(path, contents)
-        .map_err(|error| WriteError::System(error.into()))
+    replace.write_file(path, contents).map_err(|error| {
+        let torn = Torn::of(&error).map(|torn| WriteError::Torn(torn.whole.clone()));
+        torn.unwrap_or_else(|| WriteError::System(error.into()))
+    })
 }
 
 /// Why a file could not be read as text.
@@ -488,6 +497,9 @@ pub enum WriteError {
     Overtaken,
     /// The system failed to write it.
     System(SystemError),
+    /// The same, in the middle of the file, which holds neither the old text nor all of the
+    /// new one now. The new one is whole in this other file.
+    Torn(PathBuf),
 }
 
 /// The file behind the link at `path`; `None` where no link lies or where it
@@ -505,6 +517,7 @@ mod tests {
     use crate::encoding::{Encoding, Lacking};
     use crate::rope::{Rope, TextSummary};
     use crate::testing::Place;
+    use std::fmt::Write as _;
 
     /// Two files would be taken for one, and a text shown for the other.
     #[test]
@@ -601,7 +614,7 @@ mod tests {
         let path = place.join("large-100000.txt");
         let mut text = String::new();
         for line in 0..100_000 {
-            text.push_str(&format!("    const value{line} = \"Grösse {line}\";"));
+            let _ = write!(text, "    const value{line} = \"Grösse {line}\";");
             text.push_str(if line % 7 == 0 { "\r\n" } else { "\n" });
         }
         std::fs::write(&path, &text).expect("the test file can be written");

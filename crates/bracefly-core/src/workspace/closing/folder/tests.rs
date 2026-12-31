@@ -36,7 +36,7 @@ fn window(test: &str) -> (Place, Driven) {
 /// Opens the folder `app` in the same window again, as Open does.
 fn open_again(driven: &mut Driven, place: &Place) {
     let (workspace, platform) = (&mut driven.workspace, &mut driven.platform);
-    assert!(workspace.open_folder_window(place.join("app"), platform));
+    assert!(workspace.open_folder_window(&place.join("app"), platform));
     driven.send(&Event::Tick);
 }
 

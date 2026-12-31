@@ -207,9 +207,7 @@ fn a_drag_beyond_an_edge_scrolls() {
     let viewport = driven.workspace.islands(&whole_window());
     let workspace = &mut driven.workspace;
     // It waits for its time.
-    let wait = workspace
-        .terminal_drag_wait(Instant::now())
-        .expect("a wait");
+    let wait = workspace.terminal_wait(Instant::now()).expect("a wait");
     assert!(wait <= PACE);
     assert!(!workspace.drag_terminal_on(Instant::now(), &viewport) || wait.is_zero());
     let mut now = Instant::now();
@@ -222,7 +220,7 @@ fn a_drag_beyond_an_edge_scrolls() {
     // Back inside it stops.
     let inside = driven.before(1, 2);
     driven.mouse(MouseAction::Drag, inside.0, inside.1);
-    assert_eq!(driven.workspace.terminal_drag_wait(now), None);
+    assert_eq!(driven.workspace.terminal_wait(now), None);
     // The other way down to the end, and no further.
     let below = places.text.y + places.text.height + 3.0 * places.line;
     driven.mouse(MouseAction::Drag, top.0, below);
@@ -233,7 +231,7 @@ fn a_drag_beyond_an_edge_scrolls() {
     driven.mouse(MouseAction::Release, top.0, below);
     assert_eq!(driven.lines().last().map(String::as_str), Some("59"));
     assert!(driven.copied().trim_end().ends_with("58\n59"));
-    assert_eq!(driven.workspace.terminal_drag_wait(now), None);
+    assert_eq!(driven.workspace.terminal_wait(now), None);
 }
 
 #[test]
@@ -362,6 +360,64 @@ fn a_program_that_asks_for_the_mouse_gets_it() {
     let head = driven.island().area;
     driven.send(&Event::Pointer(Some((head.x + 300.0, head.y + 5.0))));
     assert_eq!(driven.says(0, ""), "");
+}
+
+/// Nobody asks for the mouse once the program is gone, and what it wrote can be scrolled and
+/// selected like any other text.
+#[test]
+fn a_program_that_ended_leaves_the_mouse_to_the_terminal() {
+    let (_place, mut driven) = Driven::with_terminal("left");
+    let lines: String = (0..60).map(|line| format!("line {line}\r\n")).collect();
+    driven.says(0, &format!("{lines}\x1B[?1003;1006h"));
+    driven.ends(0);
+    let first = driven.lines()[0].clone();
+    let (from, to) = (driven.before(0, 0), driven.before(4, 0));
+    driven.drag(from, to);
+    assert!(driven.workspace.has_terminal_selection());
+    assert_eq!(driven.copied(), first[..4]);
+    let at = driven.cell(0, 0);
+    driven.send(&turn(-3.0, at.0, at.1));
+    assert_ne!(driven.lines()[0], first);
+}
+
+/// The lines of a program that fills the screen are counted behind those of the past, which
+/// can get more or fewer behind it when the window gets lower or higher.
+#[test]
+fn what_is_selected_in_a_program_that_fills_the_screen_goes_at_another_height() {
+    let (_place, mut driven) = Driven::with_terminal("height");
+    driven.says(0, &numbered(0, 60));
+    driven.says(0, &format!("\x1B[?1049h\x1B[H{}", numbered(100, 103)));
+    let (from, to) = (driven.before(0, 1), driven.before(4, 1));
+    driven.drag(from, to);
+    assert!(driven.workspace.has_terminal_selection());
+    let lower = Viewport {
+        height: 600,
+        ..whole_window()
+    };
+    driven.workspace.frame(&lower);
+    // Else it would lie on lines of the past, which can be empty.
+    assert!(driven.workspace.terminals.tabs[0].selection.is_none());
+}
+
+/// A program can say that its frame is not whole yet, and then say nothing any more. What
+/// there is shows after a while all the same.
+#[test]
+fn a_frame_that_never_gets_whole_shows_after_a_while() {
+    let (_place, mut driven) = Driven::with_terminal("whole");
+    let number = driven.workspace.terminals.tabs[0].number;
+    driven.workspace.frame(&whole_window());
+    driven.platform.wake = None;
+    driven.says(0, "\x1B[?2026hone");
+    assert!(!driven.send(&Event::Terminal(number)));
+    let wait = driven.platform.wake.expect("a wait");
+    assert!(wait <= Duration::from_millis(150), "{wait:?}");
+    assert!(!driven.send(&Event::Tick) || wait.is_zero());
+    driven.workspace.terminals.waits_until = Some(Instant::now());
+    assert!(driven.send(&Event::Tick));
+    assert!(!driven.send(&Event::Tick));
+    // One that ends in time shows at once.
+    driven.says(0, "\x1B[?2026h\rtwo\x1B[?2026l");
+    assert!(driven.send(&Event::Terminal(number)));
 }
 
 #[test]

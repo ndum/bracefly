@@ -2,15 +2,12 @@
 //! names, and the command that was chosen.
 
 use bracefly_core::ui::{Command, Language, MenuEntry};
-use windows::Win32::Foundation::{HWND, POINT};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, HMENU, MF_CHECKED, MF_ENABLED, MF_GRAYED, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, MF_UNCHECKED, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu,
-};
-use windows::core::PCWSTR;
 
+use crate::win32::{
+    AppendMenuW, ClientToScreen, CreatePopupMenu, DestroyMenu, HMENU, HWND, MF_CHECKED, MF_ENABLED,
+    MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, PCWSTR, POINT, TPM_NONOTIFY,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+};
 use crate::{keyboard, wide};
 
 /// Shows the context menu with `entries` at `at` in physical pixels of the
@@ -127,10 +124,8 @@ unsafe fn fill_menu(menu: HMENU, entries: &[MenuEntry], language: Language, coun
 #[cfg(test)]
 mod tests {
     use super::{command_of, popup};
+    use crate::win32::{DestroyMenu, GetMenuItemCount, GetMenuItemID, GetSubMenu};
     use bracefly_core::ui::{Command, Language, MenuEntry};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        DestroyMenu, GetMenuItemCount, GetMenuItemID, GetSubMenu,
-    };
 
     /// Menus inside of a menu count in their place, and lines do not.
     #[test]

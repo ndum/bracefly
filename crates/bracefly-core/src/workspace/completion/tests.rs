@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::access::Span;
 use crate::composition::Composition;
 use crate::file::Lock;
 use crate::testing::Place;
@@ -339,6 +340,21 @@ fn several_cursors_get_the_same_word() {
     driven.typed("i");
     driven.key(Key::Tab);
     assert_eq!(driven.whole_text(), "let height = 1;\n\nheight\nheight");
+}
+
+/// A screen reader can put the cursor elsewhere while the list shows. Nothing there is the
+/// word that was typed.
+#[test]
+fn a_cursor_that_a_screen_reader_moves_ends_the_list() {
+    let text = "let height = 1;\n\u{6F22}\u{6F22}\n";
+    let (_place, mut driven) = typing("reader", &[("tide.rs", text)]);
+    driven.typed("he");
+    assert_eq!(driven.words(), ["[height]"]);
+    driven.send(&Event::Select(Span::at(16 + 3)));
+    assert_eq!(driven.words(), [""; 0]);
+    driven.key(Key::Tab);
+    let expected = "let height = 1;\n\u{6F22}  \u{6F22}\nhe";
+    assert_eq!(driven.whole_text(), expected);
 }
 
 #[test]

@@ -228,7 +228,7 @@ impl Workspace {
         platform: &mut dyn Platform,
     ) -> Option<Known> {
         let limits = self.settings().for_files().limits;
-        let root = self.tree.as_ref().map(|tree| tree.root.clone());
+        let root = self.folder().map(Path::to_path_buf);
         if let Some(root) = root.filter(|_| has_names(language)) {
             self.completing.files.want(&root, language, platform);
         }

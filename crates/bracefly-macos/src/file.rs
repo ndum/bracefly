@@ -1,6 +1,13 @@
 //! Replacing a file in one step with the file manager, and what else has to do
 //! with files.
 
+use crate::apple::{
+    NSCocoaErrorDomain, NSError, NSFileLockingError, NSFileManager,
+    NSFileManagerItemReplacementOptions, NSFileNoSuchFileError, NSFileReadInvalidFileNameError,
+    NSFileReadNoPermissionError, NSFileReadNoSuchFileError, NSFileWriteFileExistsError,
+    NSFileWriteInvalidFileNameError, NSFileWriteNoPermissionError, NSFileWriteOutOfSpaceError,
+    NSFileWriteVolumeReadOnlyError, NSString, NSURL, Retained, autoreleasepool,
+};
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
@@ -9,14 +16,8 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
-use bracefly_core::file::{ReplaceFile, WriteOut, make_temporary, replace_through_temporary};
-use objc2::rc::Retained;
-use objc2_foundation::{
-    NSCocoaErrorDomain, NSError, NSFileLockingError, NSFileManager,
-    NSFileManagerItemReplacementOptions, NSFileNoSuchFileError, NSFileReadInvalidFileNameError,
-    NSFileReadNoPermissionError, NSFileReadNoSuchFileError, NSFileWriteFileExistsError,
-    NSFileWriteInvalidFileNameError, NSFileWriteNoPermissionError, NSFileWriteOutOfSpaceError,
-    NSFileWriteVolumeReadOnlyError, NSString, NSURL,
+use bracefly_core::file::{
+    ReplaceFile, Way, WriteOut, make_temporary, replace_through_temporary, write_in_place,
 };
 
 /// The replace of macOS, which threads may use as well.
@@ -29,27 +30,42 @@ impl ReplaceFile for MacReplace {
     /// through a rename when it is new. Where the user may write the file but not
     /// take it away, as on some shared drives, it is written in its place.
     fn replace_file(&self, path: &Path, contents: &dyn WriteOut) -> io::Result<()> {
-        replace_through_temporary(path, contents, make_temporary, flush, |temporary, path| {
+        let put = |temporary: &Path, path: &Path| {
             if path.exists() && !may_go(path) {
-                write_in_place(temporary, path)?;
+                write_in_place(temporary, path, open_itself, flush)?;
                 let _ = fs::remove_file(temporary);
                 Ok(())
             } else if path.exists() {
                 keep_mark_of_download(path, temporary);
-                NSFileManager::defaultManager()
-                    .replaceItemAtURL_withItemAtURL_backupItemName_options_resultingItemURL_error(
-                        &file_url(path),
-                        &file_url(temporary),
-                        None,
-                        NSFileManagerItemReplacementOptions::empty(),
-                        None,
-                    )
-                    .map_err(|error| io_error(&error))
+                take_place(temporary, path)
             } else {
                 fs::rename(temporary, path)
             }
-        })
+        };
+        let way = Way {
+            make: make_temporary,
+            flush,
+            ready: |_: &Path| (),
+            put,
+        };
+        replace_through_temporary(path, contents, &way)
     }
+}
+
+/// Lets the file at `temporary` take the place of the one at `path`. Files are written on
+/// threads, which have no pool of their own.
+fn take_place(temporary: &Path, path: &Path) -> io::Result<()> {
+    autoreleasepool(|| {
+        NSFileManager::defaultManager()
+            .replaceItemAtURL_withItemAtURL_backupItemName_options_resultingItemURL_error(
+                &file_url(path),
+                &file_url(temporary),
+                None,
+                NSFileManagerItemReplacementOptions::empty(),
+                None,
+            )
+            .map_err(|error| io_error(&error))
+    })
 }
 
 /// Whether the user may take the file at `path` away, which is what gives its place to
@@ -68,24 +84,14 @@ fn may_go(path: &Path) -> bool {
     })
 }
 
-/// Writes what is in `from` into the file at `path` itself, which keeps its rights. That
-/// is not one step. So the file gets its new length first: some full disks say so while
-/// the old text is still whole.
-fn write_in_place(from: &Path, path: &Path) -> io::Result<()> {
+/// Opens the file at `path` to be read and written. A link that somebody put there meanwhile
+/// is not followed.
+fn open_itself(path: &Path) -> io::Result<File> {
     /// `O_NOFOLLOW` of `sys/fcntl.h`.
     const NOT_A_LINK: c_int = 0x100;
-    let mut from = File::open(from)?;
     let mut options = File::options();
-    // A link that somebody put there meanwhile is not followed.
-    options.write(true).custom_flags(NOT_A_LINK);
-    let mut to = options.open(path)?;
-    let length = from.metadata()?.len();
-    if to.metadata()?.len() < length {
-        to.set_len(length)?;
-    }
-    io::copy(&mut from, &mut to)?;
-    to.set_len(length)?;
-    flush(&to)
+    options.read(true).write(true).custom_flags(NOT_A_LINK);
+    options.open(path)
 }
 
 /// Gives the file at `to` the mark of a download that the one at `from` has, by which
@@ -180,9 +186,7 @@ pub(crate) fn rename_alone(from: &Path, to: &Path) -> io::Result<()> {
 /// interface has words for the usual ones.
 #[expect(non_upper_case_globals, reason = "the names of Foundation")]
 pub(crate) fn io_error(error: &NSError) -> io::Error {
-    // SAFETY: a constant of Foundation.
-    let domain = unsafe { NSCocoaErrorDomain };
-    let is_cocoa = error.domain().isEqualToString(domain);
+    let is_cocoa = error.domain().isEqualToString(NSCocoaErrorDomain);
     let kind = match error.code() {
         _ if !is_cocoa => None,
         NSFileNoSuchFileError | NSFileReadNoSuchFileError => Some(ErrorKind::NotFound),

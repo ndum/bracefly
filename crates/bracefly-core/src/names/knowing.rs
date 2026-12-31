@@ -15,6 +15,11 @@ const DEEPEST: usize = 12;
 /// a file can hold values that lead to each other a thousand times.
 const FOR_ONE: usize = 200;
 const FOR_ALL: usize = 20_000;
+/// How many names are looked at for all that is asked at once: a type can have as many
+/// members as a file has names, and each step of an expression looks for one of them.
+const LOOKS: usize = 2_000_000;
+/// The most types that one is built on.
+const BASES: usize = 100;
 /// The most steps of an expression.
 const STEPS: usize = 60;
 /// The types that hold a value that can be missing or has to be waited for.
@@ -94,8 +99,10 @@ pub(super) struct Knowing<'a> {
     by_name: OnceCell<Places<'a>>,
     by_owner: OnceCell<Places<'a>>,
     by_module: OnceCell<Places<'a>>,
-    /// How many expressions can still be followed, for the one that is asked and in all.
+    /// How many expressions can still be followed, for the one that is asked and in all, and
+    /// how many names can still be looked at.
     left: Cell<(usize, usize)>,
+    looks: Cell<usize>,
 }
 
 impl<'a> Knowing<'a> {
@@ -120,7 +127,15 @@ impl<'a> Knowing<'a> {
             by_owner: OnceCell::new(),
             by_module: OnceCell::new(),
             left: Cell::new((0, FOR_ALL)),
+            looks: Cell::new(LOOKS),
         }
+    }
+
+    /// Takes one of the looks that are left; `false` without any.
+    fn look(&self) -> bool {
+        let left = self.looks.get().checked_sub(1);
+        self.looks.set(left.unwrap_or(0));
+        left.is_some()
     }
 
     pub(super) fn all(&self) -> impl Iterator<Item = &'a Defined> {
@@ -129,10 +144,15 @@ impl<'a> Knowing<'a> {
 
     /// The names that are called `name`.
     fn called(&self, name: &str) -> impl Iterator<Item = &'a Defined> {
+        self.places_of(name).map(|place| self.names[place])
+    }
+
+    /// Their places among all names.
+    fn places_of(&self, name: &str) -> impl Iterator<Item = usize> {
         let places = self
             .by_name
             .get_or_init(|| Places::of(self.all().map(|own| &*own.name)));
-        places.with(name).map(|place| self.names[place])
+        places.with(name).take_while(|_| self.look())
     }
 
     /// The names that belong to `owner`.
@@ -140,7 +160,8 @@ impl<'a> Knowing<'a> {
         let places = self
             .by_owner
             .get_or_init(|| Places::of(self.all().map(|own| &*own.owner)));
-        places.with(owner).map(|place| self.names[place])
+        let own = places.with(owner).take_while(|_| self.look());
+        own.map(|place| self.names[place])
     }
 
     /// What the files define that others call `module`.
@@ -148,7 +169,8 @@ impl<'a> Knowing<'a> {
         let places = self
             .by_module
             .get_or_init(|| Places::of(self.files.iter().map(|own| own.0)));
-        places.with(module).map(|place| self.files[place].1)
+        let own = places.with(module).take_while(|_| self.look());
+        own.map(|place| self.files[place].1)
     }
 
     /// Begins with something new that is asked, for which there are expressions left.
@@ -425,12 +447,10 @@ impl<'a> Knowing<'a> {
                 return Some(Holder::Module(whole));
             }
         }
-        let found = self.members(of);
-        // A field and a function can have the same name.
-        let is_it = |member: &&Member<'_>| member.own.name.trim_start_matches('#') == name;
-        let is_meant = |member: &&Member<'_>| (member.own.kind == Kind::Function) == called;
-        let member = found.iter().filter(is_it).find(is_meant);
-        let member = member.or_else(|| found.iter().find(is_it))?;
+        let member = self.member_called(of, name, called);
+        #[cfg(test)]
+        self.hold_against_all(of, (name, called), member.as_ref());
+        let member = member?;
         // A function that is not called is none of what it gives, but in Ruby nobody
         // sees the difference, and in Scala one without brackets has none in a call.
         let is_value = member.own.kind != Kind::Function
@@ -454,6 +474,106 @@ impl<'a> Knowing<'a> {
         self.given(&member.gives, held, deep)
     }
 
+    /// The first of the [`Self::members`] of `of` with this `name`: a function where it is
+    /// `called` and something else where it is not, as far as there is one.
+    fn member_called(&self, of: &Holder, name: &str, called: bool) -> Option<Member<'a>> {
+        // JavaScript has a sign before what only the type itself uses.
+        let hidden = format!("#{name}");
+        let mut places: Vec<usize> = self.places_of(name).collect();
+        places.extend(self.places_of(&hidden));
+        places.sort_unstable();
+        let named: Vec<&'a Defined> = places.into_iter().map(|at| self.names[at]).collect();
+        // A field and a function can have the same name.
+        let is_meant = |own: &Defined| (own.kind == Kind::Function) == called;
+        let mut other: Option<Member<'a>> = None;
+        let mut found = None;
+        let mut take = |own: &'a Defined, gives: &dyn Fn() -> String| {
+            let member = || Member {
+                own,
+                gives: gives(),
+            };
+            if is_meant(own) {
+                found = Some(member());
+            } else if other.is_none() {
+                other = Some(member());
+            }
+            found.is_none()
+        };
+        match of {
+            Holder::Module(module) => {
+                let of_list = format!("{module}.");
+                let listed = named.iter().filter(|own| *own.owner == *of_list);
+                let files: Vec<&[Defined]> = self.files_of(module).collect();
+                let in_files = named.iter().filter(|own| {
+                    let is_in = |names: &&[Defined]| {
+                        names
+                            .as_ptr_range()
+                            .contains(&std::ptr::from_ref::<Defined>(own))
+                    };
+                    is_of_module(own) && self.look() && files.iter().any(is_in)
+                });
+                let mut all = listed.chain(in_files);
+                all.all(|own| take(own, &|| own.gives.to_string()));
+            }
+            Holder::Value(own) | Holder::Type(own) => self.each_base(own, |own, names| {
+                let mut of_type = named.iter().filter(|member| *member.owner == *own.name);
+                of_type.all(|member| take(member, &|| with_types(&member.gives, names, &own.of)))
+            }),
+        }
+        found.or(other)
+    }
+
+    /// Holds what [`Self::member_called`] found against the list of all members, where that is
+    /// no very long one.
+    #[cfg(test)]
+    fn hold_against_all(
+        &self,
+        of: &Holder,
+        (name, called): (&str, bool),
+        found: Option<&Member<'a>>,
+    ) {
+        let looks = self.looks.replace(usize::MAX);
+        if looks > 0 && self.names.len() < 9_000 {
+            let all = self.members(of);
+            let named = |member: &&Member<'_>| member.own.name.trim_start_matches('#') == name;
+            let is_meant = |member: &&Member<'_>| (member.own.kind == Kind::Function) == called;
+            let first = all.iter().filter(named).find(is_meant);
+            assert_eq!(
+                found,
+                first.or_else(|| all.iter().find(named)),
+                "{of:?}.{name}"
+            );
+        }
+        self.looks.set(looks);
+    }
+
+    /// Goes through the type `of` and what it is built on, the first one first, for as long
+    /// as `goes_on` says. That gets each one with the names in the brackets of its type.
+    fn each_base(&self, of: &Type, mut goes_on: impl FnMut(&Type, &[String]) -> bool) {
+        let mut open = vec![of.clone()];
+        let mut seen: Vec<String> = Vec::new();
+        while let Some(own) = open.pop() {
+            if seen.contains(&own.name) || seen.len() > 4 * DEEPEST {
+                continue;
+            }
+            seen.push(own.name.clone());
+            let types: Vec<&Defined> = { self.called(&own.name) }
+                .filter(|other| is_type(other))
+                .collect();
+            let names = types.iter().find(|own| !own.takes.is_empty());
+            let names = names.map_or_else(Vec::new, |own| names_of(&own.takes));
+            if !goes_on(&own, &names) {
+                return;
+            }
+            // What it is built on comes after it, the first one first.
+            let bases = types.iter().flat_map(|own| split(&own.gives, ','));
+            let bases = bases.map(|base| with_types(base, &names, &own.of));
+            let bases = bases.filter_map(|base| Type::read(&base)).take(BASES);
+            let bases: Vec<Type> = bases.collect();
+            open.extend(bases.into_iter().rev());
+        }
+    }
+
     /// What belongs to `of`, in the order in which it is defined, each name once.
     pub(super) fn members(&self, of: &Holder) -> Vec<Member<'a>> {
         self.members_by(of, false)
@@ -468,36 +588,21 @@ impl<'a> Knowing<'a> {
         let mut found: Vec<Member<'a>> = Vec::new();
         // Whose the first one of each name is, for functions and for others.
         let mut known: HashMap<(&str, bool), &str> = HashMap::new();
-        let mut open = vec![of.clone()];
-        let mut seen: Vec<String> = Vec::new();
-        while let Some(own) = open.pop() {
-            if seen.contains(&own.name) || seen.len() > 4 * DEEPEST {
-                continue;
-            }
-            seen.push(own.name.clone());
-            let types: Vec<&Defined> = { self.called(&own.name) }
-                .filter(|other| is_type(other))
-                .collect();
-            let names = types.iter().find(|own| !own.takes.is_empty());
-            let names = names.map_or_else(Vec::new, |own| names_of(&own.takes));
+        self.each_base(of, |own, names| {
             for member in self.belonging_to(&own.name) {
                 let key = (&*member.name, member.kind == Kind::Function);
                 let is_first = !known.contains_key(&key);
                 let owner = *known.entry(key).or_insert(&member.owner);
-                if !is_first && !(with_ways && *owner == *member.owner) {
+                if !(is_first || with_ways && *owner == *member.owner) {
                     continue;
                 }
                 found.push(Member {
                     own: member,
-                    gives: with_types(&member.gives, &names, &own.of),
+                    gives: with_types(&member.gives, names, &own.of),
                 });
             }
-            // What it is built on comes after it, the first one first.
-            let bases = types.iter().flat_map(|own| split(&own.gives, ','));
-            let bases = bases.map(|base| with_types(base, &names, &own.of));
-            let bases: Vec<Type> = bases.filter_map(|base| Type::read(&base)).collect();
-            open.extend(bases.into_iter().rev());
-        }
+            true
+        });
         found
     }
 
@@ -505,8 +610,8 @@ impl<'a> Knowing<'a> {
     fn of_module(&self, name: &str) -> Vec<Member<'a>> {
         let of_list = format!("{name}.");
         let of_list = self.belonging_to(&of_list);
-        let of_files = self.files_of(name).flatten();
-        let of_files = of_files.filter(|own| own.owner.is_empty() && own.kind != Kind::More);
+        let of_files = self.files_of(name).flatten().take_while(|_| self.look());
+        let of_files = of_files.filter(|own| is_of_module(own));
         { of_list.chain(of_files) }
             .map(|own| Member {
                 own,
@@ -567,8 +672,13 @@ fn is_alone(own: &Defined) -> bool {
     own.owner.is_empty() || own.owner.ends_with('.')
 }
 
+/// Whether a file gives `own` to others under its own name.
+fn is_of_module(own: &Defined) -> bool {
+    own.owner.is_empty() && own.kind != Kind::More
+}
+
 /// Whether `own` says something of a type.
-fn is_type(own: &Defined) -> bool {
+const fn is_type(own: &Defined) -> bool {
     matches!(own.kind, Kind::Type | Kind::More)
 }
 

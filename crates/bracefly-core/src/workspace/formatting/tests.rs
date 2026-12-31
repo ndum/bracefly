@@ -558,7 +558,7 @@ fn a_text_that_cannot_be_changed_or_is_not_there_yet_is_left_alone() {
     bench
         .driven
         .workspace
-        .open_path(path, &mut bench.driven.platform);
+        .open_path(&path, &mut bench.driven.platform);
     bench.driven.run(Command::Format);
     assert!(bench.driven.workspace.formatting.jobs.is_empty());
     drop(held);

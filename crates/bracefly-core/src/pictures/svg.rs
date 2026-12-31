@@ -115,8 +115,11 @@ fn shown_again(bytes: &[u8]) -> Option<u64> {
                 if let Some(shown) = value.strip_prefix(b"#") {
                     wanted.push((group, shown));
                 } else if starts_with(value, b"data:image/") {
-                    let count = pixels_in(value)?;
+                    let count = pixels_in(value).filter(|count| *count <= MOST_PIXELS)?;
                     pixels += count;
+                    if pixels > MOST_PIXELS {
+                        return None;
+                    }
                     parts += count / PIXELS;
                 }
             }
@@ -140,15 +143,19 @@ fn shown_again(bytes: &[u8]) -> Option<u64> {
             open.push(group);
         }
     }
-    if pixels > MOST_PIXELS {
-        return None;
-    }
+    let mut count = 0;
     for (group, name) in wanted {
         // A name can be written in more than one way.
         if name.contains(&b'&') {
             return None;
         }
-        let shown = names.get(name).into_iter().flatten();
+        let shown = names.get(name).map_or(&[][..], Vec::as_slice);
+        // Each of these is a part at least that shows again. Names that stand often would
+        // fill the memory otherwise.
+        count += shown.len() as u64;
+        if count > AGAIN {
+            return None;
+        }
         groups[group].shows.extend(shown);
     }
     Some(sum(&groups)?.saturating_sub(all))

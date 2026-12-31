@@ -113,7 +113,7 @@ pub(in crate::workspace) struct Bar {
     pub(super) passed: Option<(usize, u64)>,
     /// Where the places of the bar were in the texts before and after its
     /// replacings, so that undo and redo bring them back as they were.
-    pub(super) remembered: Vec<(State, Places)>,
+    pub(super) remembered: Vec<((u64, State), Places)>,
 }
 
 /// The field of a bar that has the keys, and which note it shows.
@@ -323,7 +323,7 @@ impl Bar {
         if self.excluded.1 == version && self.origin.1 == version {
             return;
         }
-        let state = view.history_state();
+        let state = view.state_of_text();
         let known = self.remembered.iter().rev().find(|(of, _)| *of == state);
         if let Some((_, places)) = known {
             self.scope = places.scope.clone().map(|range| (range, version));
@@ -361,7 +361,7 @@ impl Bar {
             excluded: self.excluded.0.clone(),
             origin: self.origin(view),
         };
-        self.remembered.push((view.history_state(), places));
+        self.remembered.push((view.state_of_text(), places));
     }
 
     /// The part of the text that the search looks at: the scope of In

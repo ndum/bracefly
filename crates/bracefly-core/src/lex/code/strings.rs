@@ -9,7 +9,7 @@ use super::{
     IN_PERCENT, IN_RAW, Inside, LONG_BRACKETS, Line, PERL, PHP, Quotes, RUBY,
 };
 use crate::lex::scan::{
-    ahead, escape_len, hash, is_name_byte, is_name_start, quoted_end, run_end, skip_blanks,
+    ahead, escape_len, first, hash, is_name_byte, is_name_start, quoted_end, run_end, skip_blanks,
 };
 use crate::theme::TokenKind;
 
@@ -28,7 +28,7 @@ impl Line<'_, '_> {
                     .prefixes
                     .iter()
                     .any(|known| known.eq_ignore_ascii_case(prefix))
-                && (!quotes.at_ends || self.text[quote + 1..].trim().is_empty())
+                && (!quotes.at_ends || is_blank(&self.text[quote + 1..]))
                 && (!quotes.is_short || holds_one(&self.text[quote..]))
         };
         let row = self.grammar.strings.iter().position(fits)?;
@@ -60,10 +60,12 @@ impl Line<'_, '_> {
         // A backslash at the end of the line has it go on in any language, and
         // in Lua `\z`, which skips the blanks behind it.
         let rest = &self.bytes()[from..];
-        let goes_on = quotes.over_lines
-            || (quotes.escape == Escape::Backslash && ends_in_backslash(rest))
-            || (self.has(LONG_BRACKETS) && rest.ends_with(b"\\z"));
-        if !closed && goes_on {
+        let goes_on = || {
+            quotes.over_lines
+                || (quotes.escape == Escape::Backslash && ends_in_backslash(rest))
+                || (self.has(LONG_BRACKETS) && rest.ends_with(b"\\z"))
+        };
+        if !closed && goes_on() {
             self.mode = u32::try_from(row + 1).unwrap_or(0);
         }
         end
@@ -154,8 +156,9 @@ impl Line<'_, '_> {
                 }));
             }
             Some(b'N') if sign == b'\\' && bytes.get(at + 2) == Some(&b'{') => {
-                let close = self.text[at..].find('}');
-                return Some(close.map_or(at + 2, |close| at + close + 1));
+                return Some(
+                    first(bytes, at..ahead(bytes, at), b'}').map_or(at + 2, |close| close + 1),
+                );
             }
             _ => {}
         }
@@ -579,6 +582,11 @@ fn holds_one(text: &str) -> bool {
         Some(own) => Some(own) != quote && letters.next() == quote,
         None => false,
     }
+}
+
+/// Whether `text` has nothing but blanks. It is read up to the first other character only.
+fn is_blank(text: &str) -> bool {
+    text.chars().all(char::is_whitespace)
 }
 
 /// Whether `bytes`, the rest of a line in a string, end in a backslash that

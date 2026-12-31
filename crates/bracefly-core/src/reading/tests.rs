@@ -353,7 +353,7 @@ fn a_read_asks_for_the_memory_of_its_rest_as_it_goes_on() {
     let mut reached = |read: u64, text: usize| match watch.reached(read, text) {
         Ok(()) => None,
         Err(End::TooLarge(shortage)) => Some(shortage),
-        Err(_) => panic!("only the memory ends it"),
+        Err(End::NotText | End::Failed(_) | End::Stopped) => panic!("only the memory ends it"),
     };
     assert_eq!(reached(STRETCH - 1, text(STRETCH - 1)), None);
     assert_eq!(promised(), needed(4 * STRETCH));

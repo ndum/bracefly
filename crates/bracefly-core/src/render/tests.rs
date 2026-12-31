@@ -717,14 +717,38 @@ fn a_cluster_is_one_bitmap() {
     assert_eq!(window.drawn()[0].glyphs, [(10, 0.75, 0.0), (50, 2.75, 4.0)]);
 }
 
+/// A window can show more of them at once than are kept, such as a table of all Chinese
+/// characters. They are found anew once, and not for every frame.
+#[test]
+fn a_window_that_shows_very_many_looks_keeps_them() {
+    let mut window = Window::default();
+    let text: String = (0..super::looks::MOST_LOOKS * 2)
+        .map(|number| char::from_u32(0x6F22 + u32::try_from(number).expect("a few")))
+        .map(|character| character.expect("a character"))
+        .collect();
+    let mut found = |text: &str| {
+        window.fonts.substituted.clear();
+        window.draw_glyphs(glyphs(text, 0.0));
+        window.fonts.substituted.len()
+    };
+    let count = text.chars().count();
+    assert_eq!(found("\u{2713}"), 1);
+    let frames: Vec<usize> = (0..5).map(|_| found(&text)).collect();
+    // The first of these frames does not know yet how many there are.
+    assert_eq!(frames, [count, count, 0, 0, 0]);
+    // With a few others they are still among the known.
+    let more = text.clone() + "\u{2713}";
+    assert_eq!([found(&more), found(&text)], [1, 0]);
+}
+
 #[test]
 fn a_cluster_with_very_many_marks_shows_some_of_them() {
     let mut window = Window::default();
     let marks = |count: usize| format!("a{}", "\u{301}".repeat(count));
     window.draw_glyphs(glyphs(&marks(31), 0.0));
     assert_eq!(window.drawn()[0].glyphs.len(), 32);
-    // A longer one looks like it, and what follows stays in its cell.
-    let instances = window.draw_glyphs(glyphs(&(marks(5000) + "b"), 0.0));
+    // That is the longest one there is, and what follows stays in its cell.
+    let instances = window.draw_glyphs(glyphs(&(marks(31) + "b"), 0.0));
     let left: Vec<_> = instances.iter().map(|instance| instance.rect[0]).collect();
     assert_eq!(left, [1.0, 9.0]);
     assert_eq!(window.drawn(), [one(MONO, 16.0, 11, 0.0, 0.0)]);

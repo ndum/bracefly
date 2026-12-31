@@ -19,7 +19,9 @@
 //! address nor the key and never looks.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 
 use crate::facts::Build;
 use crate::pictures::from_base64;
@@ -47,12 +49,41 @@ const SYSTEM: &str = if cfg!(target_os = "macos") {
 const LONGEST_NAME: usize = 100;
 
 /// What takes the place of the program once that has ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Update {
     /// The installer or the disk image, which the project signed.
     pub file: PathBuf,
     /// Whether the new version starts then.
     pub starts_again: bool,
+    /// The same file, open since it was looked at. On Windows nobody puts another one in its
+    /// place meanwhile.
+    _held: File,
+}
+
+impl Update {
+    /// The one in `file`, whose content `is_whole` has to take for that of the release.
+    pub(crate) fn of(
+        file: &Path,
+        starts_again: bool,
+        is_whole: impl FnOnce(&[u8]) -> bool,
+    ) -> Option<Self> {
+        let mut options = File::options();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            /// Others may read it, as Windows does to start it, and nothing else.
+            const FILE_SHARE_READ: u32 = 1;
+            std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, FILE_SHARE_READ);
+        }
+        let mut held = options.open(file).ok()?;
+        let mut data = Vec::new();
+        held.read_to_end(&mut data).ok()?;
+        is_whole(&data).then(|| Self {
+            file: file.to_path_buf(),
+            starts_again,
+            _held: held,
+        })
+    }
 }
 
 /// A version, such as 1.2.3.

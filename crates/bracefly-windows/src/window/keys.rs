@@ -1,19 +1,18 @@
 //! The keys of a window: gestures of the modifier keys, shortcuts, characters, and what an
 //! input method composes.
 
+use bracefly_core::ui::{Command, Event};
+
 use super::dispatch;
 use super::pointer::hide_pointer;
-use super::{Message, State};
+use super::{BUSY, Deferred, Message, State};
 use crate::keyboard::{
     forget_dead_key, is_down, key, label, modifiers, pressed, raw_key, raw_shortcut, scan_code,
     shortcut, types_character,
 };
-use bracefly_core::ui::{Command, Event};
-use windows::Win32::Foundation::LRESULT;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_PROCESSKEY, VK_RWIN, VK_SHIFT,
+use crate::win32::{
+    GetMessageTime, LRESULT, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_PROCESSKEY, VK_RWIN, VK_SHIFT,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetMessageTime;
 
 /// A key goes down: a gesture, a shortcut, or a key of its own.
 ///
@@ -64,7 +63,7 @@ pub(super) unsafe fn down(state: *mut State, message: Message) -> LRESULT {
         }
         let is_raw = (*state).has_raw_keys();
         let keys = if waits {
-            pressed(code, modifiers, (*state).app.language())
+            pressed(code, modifiers, (*state).language)
         } else {
             None
         };
@@ -96,6 +95,16 @@ pub(super) unsafe fn down(state: *mut State, message: Message) -> LRESULT {
             look_up(state, keys, command);
             return LRESULT(0);
         }
+        // Nobody may ask an app now what the keys do. They wait with everything else.
+        if BUSY.get()
+            && let Some(command) = command
+        {
+            (*state).shortcut_char = true;
+            (*state).has_key = true;
+            let key = key(code, modifiers).map(|key| Event::Key { key, modifiers });
+            (*state).deferred.push(Deferred::Shortcut(command, key));
+            return LRESULT(0);
+        }
         let command = if is_raw {
             let own = raw_shortcut(code, modifiers);
             own.or_else(|| (*state).app.of_shortcut(command?, true))
@@ -115,6 +124,9 @@ pub(super) unsafe fn down(state: *mut State, message: Message) -> LRESULT {
         match key {
             Some(key) => {
                 (*state).has_key = true;
+                // With Alt some of them give a character as well, for which the system
+                // would ring the bell.
+                (*state).shortcut_char = modifiers.alt;
                 dispatch(state, &Event::Key { key, modifiers });
                 LRESULT(0)
             }
@@ -169,7 +181,7 @@ pub(super) unsafe fn up(state: *mut State, message: Message) -> LRESULT {
         if wparam.0 == usize::from(VK_SHIFT.0) && (*state).double_shift.release(time) {
             let command = Command::SearchEverywhere;
             let keys = if (*state).waits_for_keys() {
-                label(command, (*state).app.language())
+                label(command, (*state).language)
             } else {
                 None
             };

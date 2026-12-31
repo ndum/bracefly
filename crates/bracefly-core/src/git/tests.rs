@@ -2,22 +2,31 @@
 //! is nothing to try. Every repository is made for the test and thrown away.
 
 use std::ffi::OsString;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
+use super::acts::{Act, Named, Order};
 use super::branches;
 use super::config::ssh_of_user;
 use super::log::{self, changed, commits, file, of_file};
+use super::look::look;
+#[cfg(windows)]
+use super::reach::Links;
 use super::status::{Kind, Status};
 use super::{
-    Failure, Git, Lines, Repository, SSH, State, Task, common_of, folder_of, root_of,
-    without_questions, words_of,
+    Failure, Git, Lines, Repository, SSH, State, Task, common_of, folder_of, lock, root_of,
+    status_of, without_questions, words_of,
 };
 use crate::programs::Environment;
+use crate::terminal::{Between, Launch, Program, Running, Size};
 use crate::testing::{Place, Trial, environment_for_git, real_starter};
+use crate::ui::Starter;
 
 impl Trial {
     fn status(&self) -> Status {
-        Status::of(&self.git, &self.repository()).expect("a status")
+        status_of(&self.git, &self.repository()).expect("a status")
     }
 
     /// The changes, each as its letter and its path.
@@ -30,7 +39,7 @@ impl Trial {
 #[test]
 fn a_repository_is_found_from_every_folder_in_it() {
     let place = Place::new("git-around");
-    place.write("one/.git/HEAD", "ref: refs/heads/main\n");
+    place.repository("one/.git");
     place.write("one/src/deep/a.rs", "");
     let one = place.join("one");
     let found = Repository::around(&one.join("src").join("deep")).expect("a repository");
@@ -48,6 +57,7 @@ fn a_repository_is_found_from_every_folder_in_it() {
     assert_eq!(found.file("inner/"), one.join("inner"));
     // A second working tree and a submodule have a file that leads there.
     place.write("two/.git", "gitdir: ../one/.git/worktrees/two\n");
+    place.write("one/.git/worktrees/two/HEAD", "ref: refs/heads/main\n");
     place.write("one/.git/worktrees/two/commondir", "../..\n");
     let two = Repository::around(&place.join("two")).expect("a repository");
     assert_eq!(
@@ -61,6 +71,22 @@ fn a_repository_is_found_from_every_folder_in_it() {
     assert_eq!(Repository::around(&place.join("three")), None);
     assert_eq!(root_of(Path::new("/")), None);
     assert_eq!(common_of(Path::new("/none")), PathBuf::from("/none"));
+    // A folder of this name that lacks what makes a repository is none, and the next one
+    // above it counts, as for `git`.
+    for (name, text) in [
+        ("HEAD", ""),
+        ("HEAD", "main"),
+        ("config", ""),
+        ("refs/x", ""),
+    ] {
+        let inner = format!("one/src/{}/.git/{name}", text.len());
+        place.write(&inner, text);
+        let inner = place.join(&inner);
+        assert_eq!(root_of(&inner), Some(&*one), "{inner:?}");
+    }
+    place.repository("one/src/.git");
+    let deep = one.join("src").join("deep");
+    assert_eq!(root_of(&deep), Some(&*one.join("src")));
 }
 
 #[test]
@@ -260,8 +286,8 @@ fn reading_runs_nothing_of_the_repository() {
 #[cfg(windows)]
 fn a_repository_does_not_begin_on_another_computer() {
     let place = Place::new("git-away");
-    place.write("home/HEAD", "ref: refs/heads/main\n");
-    place.write("outer/.git/HEAD", "ref: refs/heads/main\n");
+    place.repository("home");
+    place.repository("outer/.git");
     place.write("outer/inner/a.txt", "");
     assert!(root_of(&place.join("outer/inner")).is_some());
     let named = format!("gitdir: {}\n", place.away("home"));
@@ -418,22 +444,245 @@ fn a_file_is_found_in_a_commit_also_with_its_accents_apart() {
     assert_eq!(of("Öl/gro\u{308}ße.txt"), Ok(Some(b"a\n".to_vec())));
 }
 
+/// Of a list with more files than anybody reads the first ones count, each of them whole.
+#[test]
+fn a_very_long_state_is_cut_behind_a_file() {
+    // Where the list ends goes by the length of the names: within one of them at least once.
+    for length in [200, 203, 206, 209] {
+        let Some(trial) = Trial::new("long-state") else {
+            return;
+        };
+        // They are in the index and nowhere else.
+        let name = |number: usize| format!("{}/{number:05}.txt", "l".repeat(length));
+        let line = |number: usize| format!("100644 {} 0\t{}\n", "1".repeat(40), name(number));
+        let lines: String = (0..14_000).map(line).collect();
+        let arguments = ["update-index", "--index-info"].map(OsString::from);
+        let task = Task::default();
+        let made = trial
+            .git
+            .act(&trial.root(), &arguments, lines.into_bytes(), &task);
+        assert!(made.is_ok(), "{made:?}");
+        let status = trial.status();
+        let count = status.changes.len();
+        assert!(status.is_cut && count > 10_000, "{count}");
+        for (number, change) in status.changes.iter().enumerate() {
+            assert_eq!(change.path, name(number));
+        }
+    }
+}
+
+/// The list of all packs names them as it stands there, whoever wrote it, and so a name can lead
+/// to a link in the folder of the files. The one here leads to another folder of the test.
+#[test]
+#[cfg(windows)]
+fn a_list_of_packs_leads_nowhere() {
+    let Some(trial) = Trial::new("packs") else {
+        return;
+    };
+    trial.write("a.txt", "1\n");
+    trial.commit("First");
+    trial.act(&["repack", "-adq"]);
+    trial.act(&["multi-pack-index", "write"]);
+    let packs = trial.root().join(".git/objects/pack");
+    let list = packs.join("multi-pack-index");
+    let files = std::fs::read_dir(&packs).expect("packs").flatten();
+    let files: Vec<PathBuf> = files.map(|entry| entry.path()).collect();
+    let store = trial.place.join("home/store");
+    std::fs::create_dir_all(&store).expect("a folder");
+    let mut bytes = std::fs::read(&list).expect("a list");
+    for file in files.iter().filter(|file| **file != list) {
+        let name = file
+            .file_name()
+            .expect("a name")
+            .to_string_lossy()
+            .into_owned();
+        // As long as the one that it takes the place of.
+        let end = name.rfind('.').expect("an ending");
+        let other = format!("../../../L/{}{}", "x".repeat(end - 11), &name[end..]);
+        let at = bytes
+            .windows(name.len())
+            .position(|own| own == name.as_bytes());
+        if let Some(at) = at {
+            bytes[at..at + name.len()].copy_from_slice(other.as_bytes());
+        }
+        std::fs::rename(file, store.join(&other[11..])).expect("it moves");
+    }
+    let mut rights = std::fs::metadata(&list).expect("a list").permissions();
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "Windows has no others"
+    )]
+    rights.set_readonly(false);
+    std::fs::set_permissions(&list, rights).expect("rights");
+    std::fs::write(&list, bytes).expect("a list");
+    if std::os::windows::fs::symlink_dir(&store, trial.root().join("L")).is_err() {
+        return;
+    }
+    let mut plain = std::process::Command::new(&trial.git.program);
+    plain
+        .current_dir(trial.root())
+        .args(["cat-file", "-e", "HEAD"]);
+    for (name, value) in &trial.git.variables {
+        match value {
+            Some(value) => plain.env(name, value),
+            None => plain.env_remove(name),
+        };
+    }
+    // As long as this holds, the setting matters.
+    assert!(plain.output().expect("git").status.success());
+    let own = trial.git.read(&trial.root(), &["cat-file", "-e", "HEAD"]);
+    assert!(matches!(own, Err(Failure::Said(..))), "{own:?}");
+    // A call that does something goes by the list only where that is one of `git`.
+    let has = |git: &Git| {
+        let asked = ["cat-file", "-e", "HEAD"].map(OsString::from);
+        let told = git.act(&trial.root(), &asked, Vec::new(), &Task::default());
+        told.is_ok()
+    };
+    assert!(has(&trial.git));
+    let folders = vec![trial.root().join(".git")];
+    assert!(!Links::of(&trial.repository(), folders).have_plain_packs());
+    assert!(!has(&trial.git.without_packs()));
+}
+
+/// `git` keeps two lists to be faster, one of all packs and one of the folders with new files.
+/// What the editor does in a repository leaves both to the user.
+#[test]
+fn an_act_leaves_the_lists_of_the_user_alone() {
+    let Some(trial) = Trial::new("lists") else {
+        return;
+    };
+    trial.write("a.txt", "1\n");
+    trial.commit("First");
+    trial.act(&["repack", "-adq"]);
+    trial.act(&["multi-pack-index", "write"]);
+    trial.act(&["update-index", "--force-untracked-cache"]);
+    trial.act(&["status"]);
+    let index = trial.root().join(".git/index");
+    let has_folders = || {
+        let bytes = std::fs::read(&index).expect("an index");
+        bytes.windows(4).any(|own| own == b"UNTR")
+    };
+    assert!(has_folders());
+    trial.write("a.txt", "2\n");
+    let look = look(&trial.repository(), None, &[], || Ok(trial.git.clone()));
+    let known = look.expect("a look").known;
+    let named = || {
+        let now = known.own_now(&trial.git, &[], false).expect("a judgement");
+        let asked = ["config", "core.multiPackIndex"].map(OsString::from);
+        let git = now.acting(&trial.git);
+        let told = git.act(&trial.root(), &asked, Vec::new(), &Task::default());
+        told.map(|told| told.output)
+    };
+    assert_eq!(named(), Err(Failure::Said(1, String::new())));
+    let file = Named {
+        path: "a.txt".to_owned(),
+        from: None,
+        is_known: true,
+        is_open: true,
+        is_left: false,
+    };
+    let order = Order {
+        message: "Second".to_owned(),
+        files: vec![file],
+        amends: false,
+        state: State::Usual,
+    };
+    let done = Act::Commit(order).run(&trial.git, &known, &[], &Task::default());
+    assert!(done.is_ok() && has_folders(), "{done:?}");
+    // One of somebody else, with a path in the place of a name, is no list for anybody.
+    let list = trial.root().join(".git/objects/pack/multi-pack-index");
+    let mut bytes = std::fs::read(&list).expect("a list");
+    let mut parts = bytes.windows(5);
+    let name = parts.position(|own| own == b"pack-").expect("a name");
+    bytes[name + 4] = b'/';
+    std::fs::rename(&list, list.with_extension("old")).expect("it goes");
+    std::fs::write(&list, bytes).expect("a list");
+    if cfg!(windows) {
+        assert_eq!(named(), Ok("false\n".to_owned()));
+    }
+}
+
+/// A program that says nothing and goes on until somebody ends it. How the systems end one
+/// with all that it started is for the tests of their layers.
+#[derive(Clone, Default)]
+struct Endless(Arc<(Mutex<bool>, Condvar)>);
+
+impl Program for Endless {
+    fn resize(&self, _size: Size) {}
+
+    fn runs(&self) -> Option<String> {
+        None
+    }
+
+    fn code(&self) -> Option<i32> {
+        lock(&self.0.0).then_some(1)
+    }
+
+    fn end(&self) {
+        *lock(&self.0.0) = true;
+        self.0.1.notify_all();
+    }
+}
+
+impl Read for Endless {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        let has_ended = lock(&self.0.0);
+        let whole = Duration::from_secs(60);
+        let (_held, waited) = {
+            self.0
+                .1
+                .wait_timeout_while(has_ended, whole, |ended| !*ended)
+        }
+        .unwrap_or_else(PoisonError::into_inner);
+        assert!(!waited.timed_out(), "nobody ends it");
+        Ok(0)
+    }
+}
+
 #[test]
 fn a_call_that_is_stopped_ends_at_once() {
     let Some(trial) = Trial::new("stopped") else {
         return;
     };
-    let task = Task::default();
-    task.stop();
-    let arguments = ["-c", "alias.wait=!sleep 60", "wait"];
-    let arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
-    let begun = std::time::Instant::now();
-    let stopped = trial.git.act(&trial.root(), &arguments, Vec::new(), &task);
-    assert_eq!(stopped, Err(Failure::Stopped));
-    let arguments = ["-c", "alias.wait=!sleep 60", "wait"];
-    let stopped = trial.git.read_for(&trial.root(), &arguments, Some(&task));
-    assert_eq!(stopped, Err(Failure::Stopped));
-    assert!(begun.elapsed().as_secs() < 30);
+    let starter: Starter = Arc::new(|_: &Launch<'_>| {
+        let program = Endless::default();
+        Ok(Running {
+            input: Box::new(io::sink()),
+            output: Box::new(program.clone()),
+            errors: Some(Box::new(program.clone())),
+            program: Arc::new(program),
+            between: Between::Nothing,
+        })
+    });
+    let git = Git {
+        starter,
+        ..trial.git.clone()
+    };
+    for is_early in [true, false] {
+        for is_act in [true, false] {
+            let call = |task: &Task| {
+                if is_act {
+                    git.act(&trial.root(), &[], Vec::new(), task).err()
+                } else {
+                    git.read_for(&trial.root(), &[], Some(task)).err()
+                }
+            };
+            let task = Task::default();
+            if is_early {
+                task.stop();
+            }
+            let stopped = std::thread::scope(|scope| {
+                let waits = scope.spawn(|| call(&task));
+                if !is_early {
+                    std::thread::sleep(Duration::from_millis(50));
+                    assert!(!waits.is_finished());
+                    task.stop();
+                }
+                waits.join().expect("no panic")
+            });
+            assert_eq!(stopped, Some(Failure::Stopped), "{is_early} {is_act}");
+        }
+    }
 }
 
 #[test]

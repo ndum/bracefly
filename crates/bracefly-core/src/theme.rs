@@ -491,6 +491,7 @@ mod tests {
     }
 
     /// The pairs of colours that need a contrast, with the least ratio of each.
+    #[expect(clippy::too_many_lines, reason = "a table")]
     fn pairs(palette: &Palette) -> Vec<(String, Color, Color, f64)> {
         let mut pairs = Vec::new();
         let mut add = |name: &str, front: Color, back: Color, least: f64| {

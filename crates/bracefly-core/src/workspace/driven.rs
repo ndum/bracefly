@@ -148,7 +148,6 @@ pub(super) fn whole_window() -> Viewport {
 pub(super) const PRESS: MouseAction = MouseAction::Press { clicks: 1 };
 
 /// A window and its platform.
-#[derive(Default)]
 pub(super) struct Driven {
     pub(super) workspace: Workspace,
     pub(super) platform: TestPlatform,
@@ -157,12 +156,20 @@ pub(super) struct Driven {
     pub(super) window: Option<Viewport>,
 }
 
+impl Default for Driven {
+    /// A window as the program makes one, which shares what its editor has.
+    fn default() -> Self {
+        Self::of(Workspace::new())
+    }
+}
+
 impl Driven {
     /// The window `workspace` with a platform of its own.
     pub(super) fn of(workspace: Workspace) -> Self {
         Self {
             workspace,
-            ..Self::default()
+            platform: TestPlatform::default(),
+            window: None,
         }
     }
 
@@ -208,7 +215,8 @@ impl Driven {
 
     /// Opens the file at `path` as the lists do, and takes its text as the end
     /// of their event does.
-    pub(super) fn open_path(&mut self, path: PathBuf) {
+    pub(super) fn open_path(&mut self, path: impl AsRef<std::path::Path>) {
+        let path = path.as_ref();
         assert!(self.workspace.open_path(path, &mut self.platform));
         self.workspace.follow_readings();
     }
@@ -237,6 +245,9 @@ impl Driven {
 
     /// The same for a window with other measures.
     pub(super) fn send_in(&mut self, event: &Event, window: &Viewport) -> bool {
+        if let Some(later) = &self.platform.later {
+            later.next_event();
+        }
         let changed = self.workspace.handle(event, window, &mut self.platform);
         // What comes of one task can begin others, but not for ever.
         for _ in 0..1000 {

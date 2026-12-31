@@ -14,7 +14,6 @@ use super::debuggers::{self, Debugger, Given};
 use super::line::Address;
 use super::start::{Start, Words};
 use crate::json::Json;
-use crate::near;
 use crate::programs::command;
 use crate::programs::sources::Source;
 use crate::programs::{Environment, needs_shell, usual_name};
@@ -261,7 +260,7 @@ impl Plan {
             "name" => Some(start.name.clone()),
             "file" => Some(short(start.file.as_deref()?)),
             "folder" => Some(text(&start.folder)),
-            "project" => Some(text(self.project())),
+            "project" => Some(text(start.project(&self.around.root))),
             "command" => Some(text(&self.script.as_ref()?.program)),
             "built" => Some(text(&self.built)),
             "found" => found.map(str::to_owned),
@@ -275,7 +274,11 @@ impl Plan {
                 let program = if program == BUILT {
                     self.with_ending()
                 } else {
-                    let value = |name: &str| self.value(name, found, is_short);
+                    // It does not stand in itself, whatever a file says.
+                    let value = |name: &str| {
+                        let is_other = name != "program";
+                        is_other.then(|| self.value(name, found, is_short))?
+                    };
                     command::filled(program, &value).ok()?
                 };
                 // A path as the system writes it.
@@ -296,16 +299,6 @@ impl Plan {
             }
             other => self.around.environment.variable(other),
         }
-    }
-
-    /// The folder of the package of npm that the start belongs to, and of all
-    /// packages where they lie in one of another; without any its own folder.
-    fn project(&self) -> &Path {
-        let folder = self.start.folder.as_path();
-        let is_inside = |above: &&Path| above.starts_with(&self.around.root);
-        let above = folder.ancestors().take_while(is_inside);
-        let has_package = |above: &&Path| near::is_file(&above.join("package.json"));
-        above.filter(has_package).last().unwrap_or(folder)
     }
 
     /// The program that a compiler makes, as the system calls it.

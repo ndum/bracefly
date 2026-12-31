@@ -215,10 +215,7 @@ fn a_window_follows_its_folder_that_another_window_renames() {
         assert_eq!(tree.rows[tree.chosen].path, root.join(file));
         let name = root.file_name().expect("a name");
         assert_eq!(rows(&two)[0], name.to_str().expect("text"));
-        let watch = Watch {
-            folder: root.clone(),
-            scope: Scope::Tree,
-        };
+        let watch = Watch::new(root.clone(), Scope::Tree);
         assert_eq!(two.platform.watches, [watch]);
         assert_eq!(two.rows(), found);
         two.run(Command::NextResult);

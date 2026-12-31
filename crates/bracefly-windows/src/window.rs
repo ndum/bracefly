@@ -3,63 +3,47 @@
 mod drawing;
 mod keys;
 mod menus;
+mod messages;
 mod pointer;
 
-use crate::size;
-use drawing::{
-    await_rest, change_device, described, described_frame, do_act, paint, tell_of_device, viewport,
-};
-use keys::finish_composition;
-use pointer::{is_pointer_hidden, mouse, move_pointer, shape_pointer, title_part};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, VecDeque};
+use std::io::{Error, Result};
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use bracefly_core::composition::Composition;
+use bracefly_core::gesture::DoublePress;
+use bracefly_core::theme::Appearance;
+use bracefly_core::ui::{
+    App, BarMenu, Command, Event, Language, MenuEntry, Modifiers, Placement, Platform, Style,
+};
 
 use crate::access::Access;
 use crate::caret::Caret;
 use crate::icon::{ICON, Icons};
 use crate::keyboard::AltKey;
-use crate::mouse::point;
 use crate::platform::WindowsPlatform;
 use crate::render::Renderer;
-use crate::{checks, device, keyboard, title_bar, wide};
-use bracefly_core::access::Act;
-use bracefly_core::composition::Composition;
-use bracefly_core::gesture::DoublePress;
-use bracefly_core::theme::Appearance;
-use bracefly_core::ui::{
-    App, BarMenu, Event, MenuEntry, Modifiers, MouseAction, Placement, Platform, Style,
+use crate::size;
+use crate::win32::{
+    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
+    CW_USEDEFAULT, CoInitializeEx, CreateWindowExW, DefWindowProcW, DestroyWindow,
+    DispatchMessageW, DragAcceptFiles, DragFinish, DragQueryFileW, GWLP_USERDATA, GetClientRect,
+    GetDoubleClickTime, GetMessageW, GetModuleHandleW, GetSystemMetrics, GetWindowLongPtrW, HDROP,
+    HWND, HWND_BOTTOM, IDC_ARROW, InvalidateRect, KillTimer, LPARAM, LRESULT, LoadCursorW,
+    LoadIconW, MSG, PCWSTR, PostMessageW, PostQuitMessage, RECT, RegisterClassExW, SHOW_WINDOW_CMD,
+    SM_CXDOUBLECLK, SM_CYDOUBLECLK, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWNORMAL, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPlacement,
+    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOWPLACEMENT,
+    WM_APP, WM_CLOSE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW, WPARAM, WS_EX_NOACTIVATE,
+    WS_OVERLAPPEDWINDOW, w,
 };
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{HDC, InvalidateRect, ValidateRect};
-use windows::Win32::System::Com::{
-    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx,
-};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, GetFocus};
-use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW,
-    DestroyWindow, DispatchMessageW, GWLP_USERDATA, GetClientRect, GetMessageW, GetSystemMetrics,
-    GetWindowLongPtrW, HTCAPTION, HTCLIENT, HWND_BOTTOM, IDC_ARROW, KillTimer, LoadCursorW,
-    LoadIconW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SHOW_WINDOW_CMD,
-    SIZE_MINIMIZED, SM_CXDOUBLECLK, SM_CYDOUBLECLK, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWNORMAL,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowLongPtrW,
-    SetWindowPlacement, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
-    WINDOW_EX_STYLE, WINDOWPLACEMENT, WM_ACTIVATE, WM_APP, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE,
-    WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DROPFILES, WM_ENDSESSION,
-    WM_ERASEBKGND, WM_GETOBJECT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_REQUEST,
-    WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCALCSIZE,
-    WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP,
-    WM_NCMOUSEMOVE, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_PAINT, WM_QUERYENDSESSION, WM_RBUTTONDOWN,
-    WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSCOMMAND, WM_SYSKEYDOWN,
-    WM_SYSKEYUP, WM_THEMECHANGED, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW,
-    WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
-};
-use windows::core::{Error, PCWSTR, Result, w};
+use crate::{device, wide};
+use drawing::{change_device, tell_of_device, viewport};
+use keys::finish_composition;
+use pointer::{is_pointer_hidden, shape_pointer};
 
 /// The name of the window class of Bracefly.
 pub(crate) const CLASS_NAME: PCWSTR = w!("Bracefly");
@@ -142,15 +126,6 @@ pub(crate) type Menu = (Vec<MenuEntry>, (f32, f32));
 /// asked for it.
 pub(crate) type Menus = (Vec<BarMenu>, usize, bool);
 
-/// The message that tells that the pointer left the window, once after it was
-/// asked for (`WM_MOUSELEAVE`). The bindings have it with the common
-/// controls, of which the editor uses nothing.
-const WM_MOUSELEAVE: u32 = 0x02A3;
-
-/// The same for the frame, to which the buttons in the title bar belong
-/// (`WM_NCMOUSELEAVE`).
-const WM_NCMOUSELEAVE: u32 = 0x02A2;
-
 /// The timer that wakes the app at the time it asked for, such as for automatic
 /// saving.
 pub(crate) const WAKE_TIMER: usize = 1;
@@ -174,6 +149,15 @@ thread_local! {
     static REST_TIMER: Cell<usize> = const { Cell::new(0) };
 }
 
+/// What waits until no app is busy.
+#[derive(Debug)]
+enum Deferred {
+    Event(Event),
+    /// The keys of a shortcut, usually for this command. What they do is for the app to say,
+    /// and otherwise they are this key.
+    Shortcut(Command, Option<Event>),
+}
+
 /// The state of the window, owned by the window from `WM_NCCREATE` to
 /// `WM_NCDESTROY` through its user data.
 struct State {
@@ -185,8 +169,9 @@ struct State {
     app: Box<dyn App>,
     /// The title that the window shows.
     title: String,
-    /// How the app wants to look, kept for when the app is busy.
+    /// How the app wants to look and which language it speaks, kept for when the app is busy.
     style: Style,
+    language: Language,
     size: (u32, u32),
     /// The first half of a surrogate pair from `WM_CHAR`.
     high_surrogate: Option<u16>,
@@ -194,13 +179,15 @@ struct State {
     capture_waits: bool,
     /// Whether Windows has said that the program ends.
     has_ended: bool,
+    /// Whether the window closes once no call of an app runs any more.
+    closes: bool,
     /// What an input method composes.
     composed: Option<Composition>,
     /// What screen readers know of the window.
     access: Access,
-    /// The events that came while an app was busy, such as the end of a
-    /// save in the background, for when the apps are free again.
-    deferred: Vec<Event>,
+    /// What came while an app was busy, such as the end of a save in the background, for when
+    /// the apps are free again.
+    deferred: Vec<Deferred>,
     /// Whether the app waits for its start, which comes once no call runs.
     unstarted: bool,
     /// Where to save the first frame as a PNG before the window closes
@@ -322,8 +309,8 @@ fn run_windows(
     // whole program, and the windows hand their states to the procedure.
     unsafe {
         // The system's dialogs are COM objects of this thread.
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok()?;
-        let instance = GetModuleHandleW(None)?;
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)?;
+        let instance = GetModuleHandleW(PCWSTR::null())?;
         let class = WNDCLASSEXW {
             cbSize: size::<WNDCLASSEXW>(),
             style: CS_HREDRAW | CS_VREDRAW,
@@ -337,7 +324,7 @@ fn run_windows(
             ..Default::default()
         };
         if RegisterClassExW(&raw const class) == 0 {
-            return Err(Error::from_thread());
+            return Err(Error::last_os_error());
         }
         let count = windows.len();
         // A check captures the window in front, which opens last.
@@ -385,12 +372,14 @@ pub(crate) unsafe fn create_window(
         renderer: None,
         icons: None,
         style: app.style(),
+        language: app.language(),
         app,
         title,
         size: (0, 0),
         high_surrogate: None,
         capture_waits: capture.is_some() && std::env::var_os("BRACEFLY_CAPTURE_WAIT").is_some(),
         has_ended: false,
+        closes: false,
         composed: None,
         access: Access::default(),
         deferred: Vec::new(),
@@ -414,7 +403,7 @@ pub(crate) unsafe fn create_window(
     // the state as it begins, and one that ends before it stands frees it; what
     // no window took goes at the end of this function.
     unsafe {
-        let instance = GetModuleHandleW(None)?;
+        let instance = GetModuleHandleW(PCWSTR::null())?;
         let extended = if quiet() {
             WS_EX_NOACTIVATE
         } else {
@@ -434,8 +423,10 @@ pub(crate) unsafe fn create_window(
             Some(instance.into()),
             Some((&raw mut state).cast_const().cast()),
         )?;
-        let shown = state_of(window)
-            .map_or_else(|| Err(Error::from_thread()), |state| show(state, placement));
+        let shown = state_of(window).map_or_else(
+            || Err(Error::last_os_error()),
+            |state| show(state, placement),
+        );
         if let Err(error) = shown {
             // It would stay unseen, and its app with it.
             let _ = DestroyWindow(window);
@@ -579,299 +570,17 @@ extern "system" fn window_procedure(
         if state.is_null() {
             return message.default();
         }
-        match code {
-            // A minimized window reports a size of nothing. It keeps its
-            // size, because what happens in it meanwhile, such as a file
-            // that changed or the results of a search, is laid out for it.
-            WM_SIZE if wparam.0 == SIZE_MINIMIZED as usize => LRESULT(0),
-            WM_SIZE => {
-                let size = (
-                    u32::try_from(lparam.0 & 0xFFFF).unwrap_or(0),
-                    u32::try_from((lparam.0 >> 16) & 0xFFFF).unwrap_or(0),
-                );
-                (*state).size = size;
-                let _ = InvalidateRect(Some(window), None, false);
-                if let Some(renderer) = (*state).renderer.as_mut() {
-                    renderer.resize(size.0, size.1);
-                }
-                LRESULT(0)
-            }
-            WM_PAINT => {
-                let _ = ValidateRect(Some(window), None);
-                paint(state);
-                LRESULT(0)
-            }
-            WM_KEYDOWN | WM_SYSKEYDOWN => keys::down(state, message),
-            WM_KEYUP | WM_SYSKEYUP => keys::up(state, message),
-            WM_SYSCOMMAND if (*state).alt.stops(wparam, lparam) => LRESULT(0),
-            // F10 and Alt alone ask for the menus, which the title bar has;
-            // Alt+Space for the menu of the system.
-            WM_SYSCOMMAND if keyboard::asks_for_menu(wparam, lparam) => {
-                dispatch(state, &Event::MenuKey);
-                LRESULT(0)
-            }
-            WM_NCCALCSIZE => title_bar::client_area(window, wparam, lparam),
-            WM_NCHITTEST => title_bar::hit(window, wparam, lparam, |at| title_part(state, at)),
-            WM_NCMOUSEMOVE => pointer::move_over_frame(state, message),
-            WM_NCMOUSELEAVE => {
-                if (*state).pointer.take().is_some() {
-                    dispatch(state, &Event::Pointer(None));
-                }
-                message.default()
-            }
-            // The system would draw its own button over that of the title bar.
-            // What it is for comes when the button of the mouse goes up over
-            // it again.
-            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if title_bar::is_button(wparam) => {
-                (*state).press_button();
-                (*state).title_button = Some(wparam);
-                LRESULT(0)
-            }
-            WM_NCLBUTTONDOWN => {
-                (*state).press_button();
-                (*state).title_button = None;
-                message.default()
-            }
-            // The menu of the system for the window opens over the title bar as
-            // over that of any other one.
-            WM_NCRBUTTONDOWN if wparam.0 == HTCAPTION as usize => {
-                (*state).press_button();
-                LRESULT(0)
-            }
-            WM_NCRBUTTONUP if wparam.0 == HTCAPTION as usize => {
-                if !BUSY.get() && !quiet() {
-                    title_bar::window_menu(window, lparam);
-                }
-                LRESULT(0)
-            }
-            WM_NCLBUTTONUP if title_bar::is_button(wparam) => {
-                if (*state).title_button.take() == Some(wparam) {
-                    title_bar::press(window, wparam);
-                }
-                LRESULT(0)
-            }
-            // The character of a shortcut with Alt, such as the J of Alt+J,
-            // would ring the bell of the missing menu.
-            WM_SYSCHAR if (*state).shortcut_char => {
-                (*state).shortcut_char = false;
-                LRESULT(0)
-            }
-            WM_SYSCHAR if wparam.0 != usize::from(b' ') && (*state).has_raw_keys() => {
-                keys::raw_character(state, message)
-            }
-            WM_CHAR => keys::character(state, message),
-            WM_GETOBJECT => {
-                let describe = || described(state);
-                let answer = (*state).access.answer(window, (wparam, lparam), describe);
-                answer.unwrap_or_else(|| message.default())
-            }
-            ACCESS_REFRESH => {
-                if let Some((mut frame, area)) = described_frame(state)
-                    && let Some(renewed) = (*state).access.renew(&mut frame, area)
-                {
-                    renewed.tell(GetFocus() == window);
-                }
-                LRESULT(0)
-            }
-            ACCESS_ACT => {
-                if let Some(act) = opened::<Act>(code, lparam) {
-                    do_act(state, act);
-                }
-                LRESULT(0)
-            }
-            // The editor shows itself what an input method composes, and Windows the
-            // rest.
-            WM_IME_SETCONTEXT => {
-                DefWindowProcW(window, code, wparam, crate::ime::without_own_window(lparam))
-            }
-            WM_IME_STARTCOMPOSITION => LRESULT(0),
-            WM_IME_COMPOSITION => keys::compose(state, message),
-            WM_IME_ENDCOMPOSITION => {
-                (*state).composed = None;
-                dispatch(state, &Event::Composition(None));
-                LRESULT(0)
-            }
-            WM_LBUTTONDOWN => pointer::press(state, message),
-            WM_MOUSEMOVE => {
-                if (*state).pressed {
-                    mouse(state, MouseAction::Drag, point(lparam));
-                } else {
-                    move_pointer(state, point(lparam), false);
-                }
-                LRESULT(0)
-            }
-            WM_LBUTTONUP => pointer::release(state, message),
-            WM_CAPTURECHANGED => pointer::lose_mouse(state, message),
-            WM_MBUTTONDOWN => pointer::press_middle(state, message),
-            // The system makes the request for the menu of it at its release.
-            WM_RBUTTONDOWN => {
-                (*state).press_button();
-                message.default()
-            }
-            WM_XBUTTONDOWN => pointer::press_thumb(state, message),
-            // Left to the system it would become another request to go back
-            // or forward (`WM_APPCOMMAND`).
-            WM_XBUTTONUP => LRESULT(1),
-            WM_MOUSELEAVE => {
-                (*state).pointer = None;
-                dispatch(state, &Event::Pointer(None));
-                LRESULT(0)
-            }
-            WM_SETCURSOR if u32::try_from(lparam.0 & 0xFFFF) == Ok(HTCLIENT) => {
-                pointer::show_pointer(state, message)
-            }
-            WM_CONTEXTMENU => pointer::ask_for_menu(state, message),
-            WM_MOUSEWHEEL | WM_MOUSEHWHEEL => pointer::turn_wheel(state, message),
-            COMMAND_REQUEST if is_checked() => {
-                let command = checks::command(wparam.0);
-                if let Some(command) = command {
-                    dispatch(state, &Event::Command(command));
-                }
-                LRESULT(0)
-            }
-            WM_TIMER if wparam.0 == WAKE_TIMER => {
-                let _ = KillTimer(Some(window), WAKE_TIMER);
-                dispatch(state, &Event::Tick);
-                LRESULT(0)
-            }
-            DEVICE_READY => {
-                device::receive();
-                await_rest(true);
-                LRESULT(0)
-            }
-            DEVICE_LOST if is_checked() => {
-                if let Some(renderer) = (*state).renderer.as_ref() {
-                    renderer.give_up();
-                }
-                let _ = InvalidateRect(Some(window), None, false);
-                LRESULT(0)
-            }
-            // The driver of the graphics card may have gone or come back, as at
-            // its update: the next frame finds out.
-            WM_DISPLAYCHANGE => {
-                device::look_again();
-                let _ = InvalidateRect(Some(window), None, false);
-                message.default()
-            }
-            BACKGROUND_DONE => {
-                // SAFETY: a background thread boxed an event with this message.
-                if let Some(event) = opened::<Event>(code, lparam) {
-                    dispatch(state, &event);
-                }
-                LRESULT(0)
-            }
-            MENU_REQUEST => menus::open_menu(state, message),
-            MENU_BAR_REQUEST => menus::open_menu_bar(state, message),
-            WM_ACTIVATE => {
-                // The low word is WA_INACTIVE (0) when the window loses the
-                // activation, for automatic saving.
-                let active = wparam.0 & 0xFFFF != 0;
-                (*state).end_gestures();
-                dispatch(state, &Event::Focus(active));
-                message.default()
-            }
-            WM_SETFOCUS | WM_KILLFOCUS => {
-                if code == WM_KILLFOCUS {
-                    finish_composition(state);
-                }
-                (*state).caret.have_keys(window, code == WM_SETFOCUS);
-                if code == WM_SETFOCUS {
-                    (*state).access.got_keys();
-                }
-                LRESULT(0)
-            }
-            WM_IME_REQUEST
-                if (*state)
-                    .caret
-                    .answer(window, wparam, lparam, (*state).composed.as_ref()) =>
-            {
-                LRESULT(1)
-            }
-            MODIFIERS_REQUEST if is_checked() => {
-                let bits = wparam.0;
-                (*state).mouse_modifiers = (bits != 0).then_some(Modifiers {
-                    shift: bits & 1 != 0,
-                    control: bits & 2 != 0,
-                    alt: bits & 4 != 0,
-                });
-                LRESULT(0)
-            }
-            WM_CLOSE => {
-                if (*state).has_ended || may_close(state, Leave::Window) {
-                    let _ = DestroyWindow(window);
-                }
-                LRESULT(0)
-            }
-            // The user signs out or turns the computer off, which ends the
-            // program without closing its windows: each is asked as when it
-            // closes, and one that stays holds the end up.
-            WM_QUERYENDSESSION => LRESULT(isize::from(may_close(state, Leave::Session))),
-            // Every window agreed; the program ends once each has answered
-            // this. An installer that has to replace the program closes the
-            // windows after it.
-            WM_ENDSESSION => {
-                if wparam.0 != 0 {
-                    (*state).has_ended = true;
-                    call_app(state, |app, platform| {
-                        app.session_ends(platform);
-                        false
-                    });
-                }
-                LRESULT(0)
-            }
-            STARTED | DRAIN_REQUEST => {
-                drain(state);
-                LRESULT(0)
-            }
-            WM_DROPFILES => drop_files(state, message),
-            crate::ipc::OPEN_REQUEST => {
-                // SAFETY: the thread of the pipe boxed a request with this
-                // message.
-                let request = opened::<crate::ipc::Request>(code, lparam);
-                REQUESTS.with_borrow_mut(|requests| requests.extend(request));
-                drain(state);
-                wake_waiting();
-                LRESULT(0)
-            }
-            QUIT_REQUEST => {
-                quit_all();
-                LRESULT(0)
-            }
-
-            CAPTURE_REQUEST if is_checked() => {
-                (*state).capture_waits = false;
-                let _ = InvalidateRect(Some(window), None, false);
-                LRESULT(0)
-            }
-            // The renderer covers the whole window; erasing it first would
-            // only flicker.
-            WM_ERASEBKGND => {
-                if !(*state)
-                    .renderer
-                    .as_ref()
-                    .is_some_and(|renderer| renderer.has_shown)
-                {
-                    let context = HDC(wparam.0 as *mut _);
-                    crate::appearance::fill(window, context, (*state).appearance());
-                }
-                LRESULT(1)
-            }
-            WM_DPICHANGED => change_scale(state, message),
-            WM_DESTROY => go_away(state, message),
-            WM_NCDESTROY => {
-                SetWindowLongPtrW(window, GWLP_USERDATA, 0);
-                drop(Box::from_raw(state));
-                message.default()
-            }
-            WM_SETTINGCHANGE => follow_setting(state, message),
-            // Another theme, as when a scheme of high contrast comes or goes,
-            // which has menus of its own.
-            WM_THEMECHANGED => {
-                crate::appearance::style_frame_and_menus(window, (*state).appearance());
-                message.default()
-            }
-            _ => message.default(),
+        if code == WM_NCDESTROY {
+            SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+            drop(Box::from_raw(state));
+            return message.default();
         }
+        let answer = messages::of_the_keys(state, message)
+            .or_else(|| messages::of_the_mouse(state, message))
+            .or_else(|| messages::of_the_title_bar(state, message))
+            .or_else(|| messages::of_the_window(state, message))
+            .or_else(|| messages::of_the_editor(state, message));
+        answer.unwrap_or_else(|| message.default())
     }
 }
 
@@ -885,15 +594,14 @@ unsafe fn drop_files(state: *mut State, message: Message) -> LRESULT {
     unsafe {
         let Message { wparam, .. } = message;
         let drop = HDROP(wparam.0 as *mut std::ffi::c_void);
-        let count = DragQueryFileW(drop, u32::MAX, None);
+        let count = DragQueryFileW(drop, u32::MAX, None, 0);
         let mut paths = Vec::new();
         for index in 0..count {
-            let length = DragQueryFileW(drop, index, None) as usize;
-            let mut name = vec![0_u16; length + 1];
-            DragQueryFileW(drop, index, Some(&mut name));
-            paths.push(PathBuf::from(std::ffi::OsString::from_wide(
-                &name[..length],
-            )));
+            let length = DragQueryFileW(drop, index, None, 0);
+            let mut name = vec![0_u16; length as usize + 1];
+            DragQueryFileW(drop, index, Some(name.as_mut_ptr()), length + 1);
+            name.pop();
+            paths.push(PathBuf::from(std::ffi::OsString::from_wide(&name)));
         }
         DragFinish(drop);
         dispatch(state, &Event::Dropped(paths));
@@ -1046,12 +754,16 @@ unsafe fn dispatch(state: *mut State, event: &Event) {
         // a key that comes before the message that starts the app: the file it
         // is typed into is read by the start.
         if BUSY.get() || (*state).unstarted {
-            (*state).deferred.push(event.clone());
+            (*state).deferred.push(Deferred::Event(event.clone()));
         } else if let Some(size) = viewport(state) {
             call_app(state, |app, platform| app.handle(event, &size, platform));
         }
         if !BUSY.get() {
-            drain(state);
+            // The window is not done yet when the first events reach it, and a start can
+            // show a box. The app starts with a message of its own.
+            if !(*state).unstarted {
+                drain(state);
+            }
             wake_waiting();
         }
     }
@@ -1060,15 +772,18 @@ unsafe fn dispatch(state: *mut State, event: &Event) {
 /// Starts the app of a window if it waits for that, and hands it the
 /// events that came before or while an app was busy, in their order, and then
 /// what later starts ask for. All of that waits until the window can draw.
+/// Returns whether the app got any of it.
 ///
 /// # Safety
 ///
 /// `state` must be the live state of a window of this thread.
-unsafe fn drain(state: *mut State) {
+unsafe fn drain(state: *mut State) -> bool {
+    let mut got_any = false;
     // SAFETY: the caller guarantees that `state` is live.
     unsafe {
         if (*state).unstarted && !BUSY.get() && (*state).renderer.is_some() {
             (*state).unstarted = false;
+            got_any = true;
             call_app(state, |app, platform| app.started(platform));
             let _ = InvalidateRect(Some((*state).window), None, false);
         }
@@ -1076,13 +791,23 @@ unsafe fn drain(state: *mut State) {
             && !(*state).deferred.is_empty()
             && let Some(size) = viewport(state)
         {
-            let event = (*state).deferred.remove(0);
-            call_app(state, |app, platform| app.handle(&event, &size, platform));
+            let event = match (*state).deferred.remove(0) {
+                Deferred::Event(event) => Some(event),
+                Deferred::Shortcut(command, key) => {
+                    let command = (*state).app.of_shortcut(command, true);
+                    command.map(Event::Command).or(key)
+                }
+            };
+            got_any = true;
+            if let Some(event) = event {
+                call_app(state, |app, platform| app.handle(&event, &size, platform));
+            }
         }
         while !BUSY.get()
             && let Some(size) = viewport(state)
             && let Some(request) = REQUESTS.with_borrow_mut(VecDeque::pop_front)
         {
+            got_any = true;
             let (paths, wait) = request.taken();
             let event = Event::OpenPaths {
                 paths,
@@ -1092,11 +817,12 @@ unsafe fn drain(state: *mut State) {
             call_app(state, |app, platform| app.handle(&event, &size, platform));
         }
     }
+    got_any
 }
 
 /// Asks the windows that wait for their start or hold events of a busy
-/// time to take them, through their message queues, and one of them to take
-/// what later starts ask for.
+/// time to take them, through their message queues, one of them to take
+/// what later starts ask for, and those to close that could not before.
 fn wake_waiting() {
     let mut has_requests = REQUESTS.with_borrow(|requests| !requests.is_empty());
     for window in open_windows() {
@@ -1107,6 +833,9 @@ fn wake_waiting() {
                 .is_some_and(|state| takes || (*state).unstarted || !(*state).deferred.is_empty())
             {
                 let _ = PostMessageW(Some(window), DRAIN_REQUEST, WPARAM(0), LPARAM(0));
+            }
+            if state_of(window).is_some_and(|state| std::mem::take(&mut (*state).closes)) {
+                let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
             }
         }
     }
@@ -1202,6 +931,7 @@ unsafe fn call_app(state: *mut State, call: impl FnOnce(&mut dyn App, &mut dyn P
             let _ = SetWindowTextW(window, PCWSTR(wide(&title).as_ptr()));
             (*state).title = title;
         }
+        (*state).language = (*state).app.language();
         let style = (*state).app.style();
         let is_new = style != (*state).style;
         if is_new {
@@ -1263,8 +993,7 @@ unsafe fn may_close(state: *mut State, leave: Leave) -> bool {
 mod tests {
     use super::{BACKGROUND_DONE, MENU_REQUEST, opened, post_box};
     use crate::hidden::HiddenWindow;
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, PostMessageW};
+    use crate::win32::{LPARAM, MSG, PM_REMOVE, PeekMessageW, PostMessageW, WPARAM};
 
     /// Every program of the user can send any message with any number, and the window would
     /// take it for an address.

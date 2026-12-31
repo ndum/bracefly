@@ -4,12 +4,18 @@
 //! say goes to standard error, and a panel for files is cancelled unless
 //! [`ANSWER`] names a path.
 
+use crate::apple::{
+    CFString, CFUserNotificationDisplayAlert, DispatchQueue, MainThreadMarker, NSAlert,
+    NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertStyle, NSDate,
+    NSEventModifierFlags, NSFileManager, NSLocale, NSModalResponseOK, NSOpenPanel, NSPasteboard,
+    NSPasteboardTypeString, NSProcessInfo, NSRunLoop, NSSavePanel, NSString, NSTimeZone, NSURL,
+    Retained, autoreleasepool, block, kCFUserNotificationStopAlertLevel,
+};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::file::{MacReplace, file_url, io_error, rename_alone};
-use block2::RcBlock;
 use bracefly_core::file::{ReplaceFile, WriteOut};
 use bracefly_core::pictures::Decoder;
 use bracefly_core::programs::Environment;
@@ -22,17 +28,6 @@ use bracefly_core::ui::{
 use bracefly_core::updates::Verifier;
 use bracefly_core::watch::Watch;
 use bracefly_core::web::Asker;
-use objc2::MainThreadMarker;
-use objc2::rc::Retained;
-use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertStyle,
-    NSEventModifierFlags, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypeString,
-    NSSavePanel,
-};
-use objc2_core_foundation::{CFString, CFUserNotification, kCFUserNotificationStopAlertLevel};
-use objc2_foundation::{
-    NSDate, NSFileManager, NSLocale, NSProcessInfo, NSRunLoop, NSString, NSTimeZone, NSURL,
-};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,9 +42,9 @@ pub fn show_last_message(message: &str) {
     let (header, message) = (Some(&*name), Some(&*message));
     let level = kCFUserNotificationStopAlertLevel;
     let mut pressed = 0;
-    // SAFETY: the texts live for the call, which writes the button pressed.
+    // SAFETY: the call writes the button pressed.
     unsafe {
-        CFUserNotification::display_alert(
+        CFUserNotificationDisplayAlert(
             0.0,
             level,
             None,
@@ -60,7 +55,7 @@ pub fn show_last_message(message: &str) {
             None,
             None,
             None,
-            &mut pressed,
+            &raw mut pressed,
         );
     }
 }
@@ -82,14 +77,16 @@ pub fn end_at_once() -> ! {
 pub fn system_language(chosen: Option<&str>) -> Language {
     let first = || {
         let preferred = NSLocale::preferredLanguages().firstObject();
-        preferred.map(|tag| tag.to_string()).unwrap_or_default()
+        preferred.map_or_default(|tag| tag.to_string())
     };
-    let tag = chosen.map_or_else(first, str::to_owned);
-    let region = NSLocale::currentLocale()
-        .regionCode()
-        .map(|code| code.to_string())
-        .unwrap_or_default();
-    Language::from_system(&tag, &region)
+    // The command line asks for it too, where no event loop has a pool.
+    autoreleasepool(|| {
+        let tag = chosen.map_or_else(first, str::to_owned);
+        let region = NSLocale::currentLocale()
+            .regionCode()
+            .map_or_default(|code| code.to_string());
+        Language::from_system(&tag, &region)
+    })
 }
 
 /// The services of macOS for the app of one window.
@@ -231,19 +228,15 @@ impl Platform for MacPlatform {
     }
 
     fn clipboard_text(&mut self) -> Option<String> {
-        // SAFETY: the type is a constant of AppKit.
-        let kind = unsafe { NSPasteboardTypeString };
-        let text = self.pasteboard().stringForType(kind)?;
-        Some(crate::plain(&text))
+        let text = self.pasteboard().stringForType(NSPasteboardTypeString)?;
+        Some(text.to_string())
     }
 
     fn set_clipboard_text(&mut self, text: &str) -> bool {
         let pasteboard = self.pasteboard();
         pasteboard.clearContents();
         // Text on macOS ends its lines in line feeds, as the core hands it.
-        // SAFETY: the type is a constant of AppKit.
-        let kind = unsafe { NSPasteboardTypeString };
-        pasteboard.setString_forType(&NSString::from_str(text), kind)
+        pasteboard.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
     }
 
     fn shortcut_label(&self, command: Command, language: Language) -> Option<String> {
@@ -261,11 +254,11 @@ impl Platform for MacPlatform {
 
     fn run_in_background(&mut self, task: Task) {
         let window = self.window;
-        std::thread::spawn(move || {
+        bracefly_core::on_thread(Box::new(move || {
             if let Some(event) = task() {
                 crate::window::post(window, event);
             }
-        });
+        }));
     }
 
     fn sender(&self) -> Arc<dyn Fn(Event) + Send + Sync> {
@@ -340,7 +333,7 @@ impl Platform for MacPlatform {
     /// Asks every window, after the running call, and closes them all when none
     /// was cancelled.
     fn quit(&mut self) {
-        dispatch2::DispatchQueue::main().exec_async(crate::window::quit_all);
+        DispatchQueue::main().exec_async(crate::window::quit_all);
     }
 
     fn file_writer(&self) -> Arc<dyn ReplaceFile + Send + Sync> {
@@ -351,7 +344,7 @@ impl Platform for MacPlatform {
     /// running call: the app is asked whether it may.
     fn close_window(&mut self) {
         let window = self.window;
-        dispatch2::DispatchQueue::main().exec_async(move || crate::window::close(window));
+        DispatchQueue::main().exec_async(move || crate::window::close(window));
     }
 
     fn language(&self, chosen: Option<&str>) -> Language {
@@ -367,7 +360,7 @@ impl Platform for MacPlatform {
         }
         // The window that a start opens shows first.
         let message = message.to_owned();
-        dispatch2::DispatchQueue::main().exec_async(move || {
+        DispatchQueue::main().exec_async(move || {
             if let Some(mtm) = MainThreadMarker::new() {
                 warn(mtm, &message);
             }
@@ -380,7 +373,7 @@ impl Platform for MacPlatform {
             return;
         }
         let (window, entries) = (self.window, entries.to_vec());
-        let shows = RcBlock::new(move || {
+        let shows = block(move || {
             if let Some(mtm) = MainThreadMarker::new() {
                 crate::window::pop_up_menu(mtm, window, &entries, at);
             }

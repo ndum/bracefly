@@ -160,7 +160,7 @@ impl Layout {
     }
 
     /// The area of row `index` of `list`, the files or the commits.
-    pub(super) fn row_of(&self, list: &Rect, index: usize) -> Rect {
+    pub(super) const fn row_of(&self, list: &Rect, index: usize) -> Rect {
         #[expect(clippy::cast_precision_loss, reason = "a row of a window")]
         let above = index as f32;
         Rect {

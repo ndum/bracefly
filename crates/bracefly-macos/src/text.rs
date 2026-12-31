@@ -9,7 +9,20 @@
 //! one with four channels. The measures of a line come from the tables of the
 //! shipped font through the core, and for another font from Core Text.
 
-use std::ptr::NonNull;
+use crate::apple::{
+    CFData, CGBitmapContextCreate, CGColorSpace, CGColorSpaceCreateDeviceGray,
+    CGColorSpaceCreateWithName, CGContextScaleCTM, CGContextSetAllowsFontSmoothing,
+    CGContextSetAllowsFontSubpixelPositioning, CGContextSetAllowsFontSubpixelQuantization,
+    CGContextSetGrayFillColor, CGContextSetShouldAntialias, CGContextSetShouldSmoothFonts,
+    CGContextSetShouldSubpixelPositionFonts, CGContextSetShouldSubpixelQuantizeFonts,
+    CGImageAlphaInfo, CGPoint, CGRect, CGSize, CTFont, CTFontCreateCopyWithAttributes,
+    CTFontCreateUIFontForLanguage, CTFontCreateWithFontDescriptor, CTFontDrawGlyphs,
+    CTFontGetAdvancesForGlyphs, CTFontGetAscent, CTFontGetBoundingRectsForGlyphs, CTFontGetDescent,
+    CTFontGetGlyphsForCharacters, CTFontGetSymbolicTraits, CTFontGetUnitsPerEm,
+    CTFontManagerCreateFontDescriptorFromData, CTFontOrientation, CTFontSymbolicTraits,
+    CTFontUIFontType, Retained, autoreleasepool, kCGColorSpaceSRGB,
+};
+use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 use bracefly_core::fonts::{CASCADIA_CODE, DesignMetrics, Widths};
@@ -18,14 +31,6 @@ use bracefly_core::render::{
     Face, FontList, Fonts, GlyphBitmap, LARGEST_ATLAS, LoadedFont, Pixels, PlacedGlyph, ShapedText,
 };
 use bracefly_core::ui::Style;
-use objc2_core_foundation::{CFData, CFRetained, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{
-    CGBitmapContextCreate, CGColorSpace, CGContext, CGImageAlphaInfo, kCGColorSpaceSRGB,
-};
-use objc2_core_text::{
-    CTFont, CTFontManagerCreateFontDescriptorFromData, CTFontOrientation, CTFontSymbolicTraits,
-    CTFontUIFontType,
-};
 
 use crate::Error;
 use crate::shape::{
@@ -44,6 +49,9 @@ const INTERFACE_SIZE: f32 = 13.0;
 const EMOJI: &str = "AppleColorEmoji";
 const SIGNS: &str = "Menlo-Regular";
 
+/// How the glyphs stand: as the letters of a line do.
+const UPRIGHT: CTFontOrientation = CTFontOrientation::Default;
+
 /// The sign of Apple, which every program on a Mac shows and nothing else in its place.
 const APPLE: char = '\u{F8FF}';
 
@@ -51,9 +59,9 @@ const APPLE: char = '\u{F8FF}';
 struct Loaded {
     /// The font at as many pixels as an em has design units, so that all its
     /// measures are in those units.
-    font: CFRetained<CTFont>,
+    font: Retained<CTFont>,
     /// The font at the size it last drew at.
-    sized: Option<(f32, CFRetained<CTFont>)>,
+    sized: Option<(f32, Retained<CTFont>)>,
     /// Whether its letters stay those of [`font`](Self::font) at every size.
     is_enlarged: bool,
     /// Whether they lean, which Core Text may not count when it compares two fonts.
@@ -71,27 +79,23 @@ impl Loaded {
         clippy::cast_precision_loss,
         reason = "the measures of a font are small numbers"
     )]
-    fn new(font: &CTFont) -> Self {
-        // SAFETY: plain queries.
-        unsafe {
-            let units_per_em = font.units_per_em().max(1) as f32;
-            let font = at_size(font, units_per_em);
-            Self {
-                design: DesignMetrics {
-                    units_per_em,
-                    ascent: font.ascent() as f32,
-                    descent: font.descent() as f32,
-                    advance: 0.0,
-                },
-                has_colors: font
-                    .symbolic_traits()
-                    .contains(CTFontSymbolicTraits::TraitColorGlyphs),
-                font,
-                sized: None,
-                is_enlarged: false,
-                is_slanted: false,
-            }
-        }
+    fn new(font: &CTFont) -> Option<Self> {
+        let units_per_em = CTFontGetUnitsPerEm(font).max(1) as f32;
+        let font = at_size(font, units_per_em)?;
+        let colors = CTFontSymbolicTraits::TraitColorGlyphs;
+        Some(Self {
+            design: DesignMetrics {
+                units_per_em,
+                ascent: CTFontGetAscent(&font) as f32,
+                descent: CTFontGetDescent(&font) as f32,
+                advance: 0.0,
+            },
+            has_colors: CTFontGetSymbolicTraits(&font).contains(colors),
+            font,
+            sized: None,
+            is_enlarged: false,
+            is_slanted: false,
+        })
     }
 
     /// The font of macOS for its own interface, or its bold cut. All its measures
@@ -106,24 +110,21 @@ impl Loaded {
         } else {
             CTFontUIFontType::System
         };
-        let size = f64::from(INTERFACE_SIZE);
-        // SAFETY: plain queries; without a language it is that of the user.
-        unsafe {
-            let font = CTFont::new_ui_font_for_language(kind, size, None)?;
-            Some(Self {
-                design: DesignMetrics {
-                    units_per_em: INTERFACE_SIZE,
-                    ascent: font.ascent() as f32,
-                    descent: font.descent() as f32,
-                    advance: 0.0,
-                },
-                has_colors: false,
-                font,
-                sized: None,
-                is_enlarged: true,
-                is_slanted: false,
-            })
-        }
+        // Without a language it is that of the user.
+        let font = CTFontCreateUIFontForLanguage(kind, f64::from(INTERFACE_SIZE), None)?;
+        Some(Self {
+            design: DesignMetrics {
+                units_per_em: INTERFACE_SIZE,
+                ascent: CTFontGetAscent(&font) as f32,
+                descent: CTFontGetDescent(&font) as f32,
+                advance: 0.0,
+            },
+            has_colors: false,
+            font,
+            sized: None,
+            is_enlarged: true,
+            is_slanted: false,
+        })
     }
 
     /// The glyphs for `characters`, all of the first plane, and how far each
@@ -132,22 +133,15 @@ impl Loaded {
         let units = characters
             .iter()
             .map(|code| u16::try_from(*code).unwrap_or(0));
-        let mut units: Vec<u16> = units.collect();
+        let units: Vec<u16> = units.collect();
         let mut glyphs = vec![0_u16; units.len()];
         let mut advances = vec![CGSize::default(); units.len()];
         // SAFETY: each list has a place for every character.
         unsafe {
-            let count = units.len().cast_signed();
-            let glyphs = NonNull::from(glyphs.as_mut_slice()).cast();
-            self.font.glyphs_for_characters(
-                NonNull::from(units.as_mut_slice()).cast(),
-                glyphs,
-                count,
-            );
-            let orientation = CTFontOrientation::Default;
-            let advances = advances.as_mut_ptr();
-            self.font
-                .advances_for_glyphs(orientation, glyphs, advances, count);
+            let (font, count) = (&self.font, units.len().cast_signed());
+            CTFontGetGlyphsForCharacters(font, units.as_ptr(), glyphs.as_mut_ptr(), count);
+            let (glyphs, advances) = (glyphs.as_ptr(), advances.as_mut_ptr());
+            CTFontGetAdvancesForGlyphs(font, UPRIGHT, glyphs, advances, count);
         }
         #[expect(
             clippy::cast_possible_truncation,
@@ -162,20 +156,20 @@ impl Loaded {
 
     /// The font to draw with at `size` pixels, and how many times larger than
     /// that font the letters are to be.
-    fn sized(&mut self, size: f32) -> (CFRetained<CTFont>, f64) {
+    fn sized(&mut self, size: f32) -> Option<(Retained<CTFont>, f64)> {
         if self.is_enlarged {
             let times = f64::from(size) / f64::from(self.design.units_per_em);
-            return (self.font.clone(), times);
+            return Some((self.font.clone(), times));
         }
         let font = match &self.sized {
             Some((sized, font)) if sized.to_bits() == size.to_bits() => font.clone(),
             _ => {
-                let font = at_size(&self.font, size);
+                let font = at_size(&self.font, size)?;
                 self.sized = Some((size, font.clone()));
                 font
             }
         };
-        (font, 1.0)
+        Some((font, 1.0))
     }
 }
 
@@ -200,17 +194,9 @@ impl LoadedFont for Loaded {
         // basic plane takes two units and gives its glyph in the first place,
         // whose advance the second call returns.
         let advance = unsafe {
-            self.font.glyphs_for_characters(
-                NonNull::from(&mut units).cast(),
-                NonNull::from(&mut glyphs).cast(),
-                count.cast_signed(),
-            );
-            self.font.advances_for_glyphs(
-                CTFontOrientation::Default,
-                NonNull::from(&mut glyphs).cast(),
-                std::ptr::null_mut(),
-                1,
-            )
+            let count = count.cast_signed();
+            CTFontGetGlyphsForCharacters(&self.font, units.as_ptr(), glyphs.as_mut_ptr(), count);
+            CTFontGetAdvancesForGlyphs(&self.font, UPRIGHT, glyphs.as_ptr(), null_mut(), 1)
         };
         #[expect(
             clippy::cast_possible_truncation,
@@ -226,14 +212,14 @@ impl LoadedFont for Loaded {
         let bold = match (font.is_bold, font.family) {
             (false, _) => None,
             (true, Family::Interface) => Self::of_interface(true),
-            (true, _) => bold_font(&self.font).map(|font| Self::new(&font)),
+            (true, _) => bold_font(&self.font).and_then(|font| Self::new(&font)),
         };
         if !font.is_italic {
             return bold;
         }
         let upright = bold.as_ref().unwrap_or(self);
         Some(Self {
-            font: slanted_font(&upright.font),
+            font: slanted_font(&upright.font)?,
             sized: None,
             is_enlarged: upright.is_enlarged,
             is_slanted: true,
@@ -253,21 +239,23 @@ fn measure_bold(characters: &[u32]) -> Vec<(u16, f32)> {
 /// The names of the installed families in which a text can show, for the list
 /// of the settings: those that [`WindowFonts::choose`] takes. It opens every
 /// font, so it is for a thread; Core Text allows that for its functions and
-/// fonts.
+/// fonts. What it leaves behind for one goes before the next one.
 pub(crate) fn fonts_of_one_width() -> Vec<String> {
-    let fits = |name: &String| installed(name).is_some_and(|font| font.of_one_width().is_some());
+    let fits = |name: &String| {
+        autoreleasepool(|| installed(name).is_some_and(|font| font.of_one_width().is_some()))
+    };
     family_names().filter(fits).collect()
 }
 
 /// The regular font of the installed family `name`, ready to draw.
 fn installed(name: &str) -> Option<Loaded> {
-    installed_font(name).map(|font| Loaded::new(&font))
+    installed_font(name).and_then(|font| Loaded::new(&font))
 }
 
 /// The font `font` at `size` pixels.
-fn at_size(font: &CTFont, size: f32) -> CFRetained<CTFont> {
+fn at_size(font: &CTFont, size: f32) -> Option<Retained<CTFont>> {
     // SAFETY: a null matrix keeps that of the font.
-    unsafe { font.copy_with_attributes(f64::from(size), std::ptr::null(), None) }
+    unsafe { CTFontCreateCopyWithAttributes(font, f64::from(size), null(), None) }
 }
 
 /// The fonts of a window: the shipped one, that of the interface, those that the
@@ -278,8 +266,8 @@ pub(crate) struct WindowFonts {
     /// The fonts with the emoji and with the signs, once a character needs
     /// them.
     emoji: Option<Face>,
-    signs: Option<CFRetained<CTFont>>,
-    gray: CFRetained<CGColorSpace>,
+    signs: Option<Retained<CTFont>>,
+    gray: Retained<CGColorSpace>,
 }
 
 impl WindowFonts {
@@ -289,20 +277,15 @@ impl WindowFonts {
         let bytes = CASCADIA_CODE;
         let design =
             DesignMetrics::read(bytes).ok_or_else(|| Error::new("the font lacks its tables"))?;
-        let data = CFData::from_static_bytes(bytes);
-        // SAFETY: the data holds a font file and lives as long as the program;
-        // a null matrix stands for the identity.
-        let font = unsafe {
-            let descriptor = CTFontManagerCreateFontDescriptorFromData(&data)
-                .ok_or_else(|| Error::new("Core Text cannot read the font"))?;
-            CTFont::with_font_descriptor(&descriptor, 0.0, std::ptr::null())
-        };
-        let gray = CGColorSpace::new_device_gray()
+        let data = CFData::from_static(bytes);
+        let font = CTFontManagerCreateFontDescriptorFromData(&data)
+            // SAFETY: a null matrix stands for the identity.
+            .and_then(|own| unsafe { CTFontCreateWithFontDescriptor(&own, 0.0, null()) })
+            .and_then(|font| Loaded::new(&font))
+            .ok_or_else(|| Error::new("Core Text cannot read the font"))?;
+        let gray = CGColorSpaceCreateDeviceGray()
             .ok_or_else(|| Error::new("the gray colour space is missing"))?;
-        let mut list = FontList::new(Loaded {
-            design,
-            ..Loaded::new(&font)
-        });
+        let mut list = FontList::new(Loaded { design, ..font });
         if let Some(font) = Loaded::of_interface(false) {
             // Every window shows in the same one.
             static WIDTHS: OnceLock<Widths> = OnceLock::new();
@@ -332,7 +315,7 @@ impl WindowFonts {
 
     /// The number of `font`, which it gets when it shows for the first time.
     fn load(&mut self, font: &CTFont) -> Option<Face> {
-        self.list.load(Loaded::new(font))
+        self.list.load(Loaded::new(font)?)
     }
 
     /// The measures of the font of the interface, of that of the text and of that of
@@ -344,7 +327,7 @@ impl WindowFonts {
     /// The font with the emoji.
     fn emoji(&mut self) -> Option<Face> {
         if self.emoji.is_none() {
-            self.emoji = self.load(&system_font(EMOJI));
+            self.emoji = system_font(EMOJI).and_then(|font| self.load(&font));
         }
         self.emoji
     }
@@ -366,8 +349,10 @@ impl Fonts for WindowFonts {
         {
             return Some(emoji);
         }
-        let signs = self.signs.get_or_insert_with(|| system_font(SIGNS));
-        let font = font_for(signs, text)?;
+        if self.signs.is_none() {
+            self.signs = system_font(SIGNS);
+        }
+        let font = font_for(self.signs.as_ref()?, text)?;
         self.load(&font)
     }
 
@@ -399,15 +384,15 @@ impl Fonts for WindowFonts {
         } else {
             Pixels::Coverage
         };
-        let (font, times) = loaded.sized(size);
-        let mut indices: Vec<u16> = glyphs.iter().map(|glyph| glyph.index).collect();
-        let first = NonNull::from(indices.as_mut_slice()).cast();
+        let (font, times) = loaded.sized(size)?;
+        let indices: Vec<u16> = glyphs.iter().map(|glyph| glyph.index).collect();
+        let first = indices.as_ptr();
         let mut bounds = vec![CGRect::default(); glyphs.len()];
         // SAFETY: a rectangle for each of the glyphs.
         unsafe {
             let count = glyphs.len().cast_signed();
             let bounds = bounds.as_mut_ptr();
-            font.bounding_rects_for_glyphs(CTFontOrientation::Default, first, bounds, count);
+            CTFontGetBoundingRectsForGlyphs(&font, UPRIGHT, first, bounds, count);
         }
         for bounds in &mut bounds {
             bounds.origin.x *= times;
@@ -428,8 +413,7 @@ impl Fonts for WindowFonts {
         let (space, alpha, fill) = match pixels {
             Pixels::Coverage => (Some(&*self.gray), CGImageAlphaInfo::None, 1.0),
             Pixels::Color => {
-                // SAFETY: the name is a constant of Core Graphics.
-                color = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
+                color = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
                 (color.as_deref(), CGImageAlphaInfo::PremultipliedLast, 0.5)
             }
         };
@@ -452,25 +436,23 @@ impl Fonts for WindowFonts {
             bracefly_core::report!("bracefly: Core Graphics cannot make a bitmap for a glyph");
             return None;
         };
-        let context_ref = Some(&*context);
-        CGContext::set_should_antialias(context_ref, true);
-        CGContext::set_allows_font_smoothing(context_ref, false);
-        CGContext::set_should_smooth_fonts(context_ref, false);
-        CGContext::set_allows_font_subpixel_positioning(context_ref, true);
-        CGContext::set_should_subpixel_position_fonts(context_ref, true);
-        CGContext::set_allows_font_subpixel_quantization(context_ref, false);
-        CGContext::set_should_subpixel_quantize_fonts(context_ref, false);
-        CGContext::set_gray_fill_color(context_ref, fill, 1.0);
+        CGContextSetShouldAntialias(&context, true);
+        CGContextSetAllowsFontSmoothing(&context, false);
+        CGContextSetShouldSmoothFonts(&context, false);
+        CGContextSetAllowsFontSubpixelPositioning(&context, true);
+        CGContextSetShouldSubpixelPositionFonts(&context, true);
+        CGContextSetAllowsFontSubpixelQuantization(&context, false);
+        CGContextSetShouldSubpixelQuantizeFonts(&context, false);
+        CGContextSetGrayFillColor(&context, fill, 1.0);
         // The places are enlarged with the letters.
-        CGContext::scale_ctm(context_ref, times, times);
+        CGContextScaleCTM(&context, times, times);
         let place = |glyph: &PlacedGlyph| CGPoint {
             x: (f64::from(glyph.x) - f64::from(left)) / times,
             y: (f64::from(glyph.y) - f64::from(bottom)) / times,
         };
-        let mut places: Vec<CGPoint> = glyphs.iter().map(place).collect();
-        let places = NonNull::from(places.as_mut_slice()).cast();
+        let places: Vec<CGPoint> = glyphs.iter().map(place).collect();
         // SAFETY: a place for each of the glyphs.
-        unsafe { font.draw_glyphs(first, places, glyphs.len(), &context) };
+        unsafe { CTFontDrawGlyphs(&font, first, places.as_ptr(), glyphs.len(), &context) };
         drop(context);
         if pixels == Pixels::Color {
             GlyphBitmap::make_straight(&mut data);
@@ -792,12 +774,12 @@ mod tests {
 
     #[test]
     fn the_signs_of_a_prompt_come_from_a_font_that_is_made_for_them() {
+        /// A branch, which only shows where somebody installed such a font.
+        const BRANCH: char = '\u{E0A0}';
         let mut fonts = fonts();
         // The sign of Apple lies among them, and macOS has a font for it.
         let apple = fonts.sign(APPLE).expect("a font");
         at_the_pen(&mut fonts, apple, APPLE);
-        // This one, a branch, only shows where somebody installed such a font.
-        const BRANCH: char = '\u{E0A0}';
         let is_made = |name: String| rank_for_signs(&name).is_some();
         let is_there = family_names().any(is_made);
         let sign = fonts.sign(BRANCH);

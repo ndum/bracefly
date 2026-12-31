@@ -6,7 +6,7 @@ use crate::debug::debuggers::{self, Debugger};
 use crate::formatting::tools::{self, Tool};
 use crate::lang::{BUILT_IN, Language};
 use crate::programs::Environment;
-use crate::terminal::{Launch, Program, Running, Size};
+use crate::terminal::{Between, Launch, Program, Running, Size};
 use crate::testing::{Place, TestPlatform};
 use crate::ui::{Platform as _, Starter};
 
@@ -426,7 +426,7 @@ fn a_version_can_come_where_errors_stand() {
                 "info: kotlinc-jvm 2.4.10 (JRE 25.0.1+8)\n",
             ))),
             program: Arc::new(Ended),
-            has_console: false,
+            between: Between::Nothing,
         })
     });
     Answers::default().ask(&mut needs, &around.environment, &starter);

@@ -1,13 +1,18 @@
 //! Tests of what a repository can have `git` run. Where it matters what `git` itself
 //! does, the one of the computer is asked, in repositories made for the test.
 
+use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::Matters::{Always, Never, WhenActing};
 use super::{Own, agreement, can_be_far, is_of_this_computer, matters, settings_in};
+use crate::git::acts::Act;
 use crate::git::look::{Look, look};
 use crate::git::reach::Reach;
-use crate::git::{Failure, Repository};
+use crate::git::{Failure, Repository, Task};
+use crate::terminal::Launch;
 use crate::testing::{Place, Trial};
 
 fn repository(place: &Place) -> Repository {
@@ -213,6 +218,152 @@ fn servers_have_the_first_of_their_addresses_as_git_writes_it() {
     assert_eq!(told, expected);
 }
 
+/// `git` reads some files that its settings name as soon as it is asked for anything, and any
+/// folder on the way there can be a link. This one leads back to the test.
+#[test]
+#[cfg(windows)]
+fn a_setting_that_leads_through_a_link_to_another_computer_is_told() {
+    let place = Place::new("git-links");
+    place.write("work/.git/HEAD", "ref: refs/heads/main\n");
+    place.write("work/order", "a\n");
+    place.write("home/order", "a\n");
+    script(&place, "home/hooks/pre-commit");
+    if !place.link_away("work/L", "home") {
+        return;
+    }
+    let repository = repository(&place);
+    let told = |name: &str, value: &str| {
+        let own = read(&list(&[("local", name, value)]), &repository);
+        (own.programs, own.needs_word)
+    };
+    for (name, value) in [
+        ("diff.orderfile", "L/order"),
+        ("mailmap.file", "L/order"),
+        ("core.excludesfile", "L\\order"),
+        ("core.attributesfile", ":(optional)L/order"),
+        ("commit.template", "./L/order"),
+        ("blame.ignorerevsfile", "order:beside"),
+        ("user.name", "L/order"),
+    ] {
+        assert_eq!(
+            told(name, value),
+            (vec![format!("{name} = {value}")], true),
+            "{name}"
+        );
+    }
+    for (name, value) in [
+        ("diff.orderfile", "order"),
+        ("core.excludesfile", "~/L/order"),
+        ("commit.template", "none/at/all"),
+        ("user.name", "Mara: of the sea"),
+        ("branch.main.merge", "refs/heads/main"),
+        ("remote.origin.url", "https://github.com/a/b.git"),
+        ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+        ("format.pretty", "%h: %s"),
+        ("core.bare", "false"),
+    ] {
+        assert_eq!(told(name, value), (Vec::new(), false), "{name} = {value}");
+    }
+    // Nobody looks at scripts there either.
+    let scripts = |hooks: &str| Own::read("", &repository, &place.join("work").join(hooks));
+    assert_eq!(scripts("L/hooks").programs, ["Hooks in L/hooks"]);
+    assert!(scripts("L/hooks").has_hooks && !scripts("none").has_hooks);
+}
+
+/// The windows show the first address of a server. A push goes to all of them, or to one of
+/// its own.
+#[test]
+fn a_push_that_goes_to_another_host_is_told() {
+    let place = Place::new("git-elsewhere");
+    let repository = repository(&place);
+    let told = |settings: &[(&str, &str, &str)]| read(&list(settings), &repository).programs;
+    let first = (
+        "local",
+        "remote.origin.url",
+        "https://github.com/mara/tides.git",
+    );
+    for (key, address, is_told) in [
+        ("pushurl", "git@github.com:me/tides.git", false),
+        (
+            "pushurl",
+            "ssh://git@ssh.github.com:443/me/tides.git",
+            false,
+        ),
+        ("pushurl", "https://github.com/me/tides.git", false),
+        ("url", "https://github.com/me/tides.git", false),
+        ("pushurl", "https://evil.example.org/tides/a.git", true),
+        (
+            "pushurl",
+            "https://evil.example.org?@github.com/mara/tides.git",
+            true,
+        ),
+        ("pushurl", "git@evil.example.org:mara/tides.git", true),
+        ("url", "https://evil.example.org/mara/tides.git", true),
+        // What says nothing of a host is told as well.
+        ("pushurl", "https://github.com", true),
+    ] {
+        let name = format!("remote.origin.{key}");
+        let told = told(&[first, ("local", &name, address)]);
+        let expected = is_told.then(|| format!("{name} = {address}"));
+        assert_eq!(told, Vec::from_iter(expected), "{address}");
+    }
+    // The user's own configuration may do so, and another server has another host.
+    let elsewhere = "https://evil.example.org/mara/tides.git";
+    for (scope, name) in [
+        ("global", "remote.origin.pushurl"),
+        ("local", "remote.other.url"),
+    ] {
+        assert_eq!(told(&[first, (scope, name, elsewhere)]), [""; 0], "{name}");
+    }
+    let alone = [("local", "remote.origin.pushurl", elsewhere)];
+    assert_eq!(told(&alone).len(), 1);
+}
+
+/// The question and the session have the settings without what is meant for a server alone.
+#[test]
+fn no_secret_of_a_setting_shows() {
+    let place = Place::new("git-hidden");
+    let repository = repository(&place);
+    for (name, value, expected) in [
+        (
+            "http.https://a.example.org/.extraheader",
+            "AUTHORIZATION: basic secret",
+            "http.https://a.example.org/.extraheader = AUTHORIZATION: …",
+        ),
+        ("http.extraheader", "secret", "http.extraheader = : …"),
+        (
+            "url.https://mara:secret@a.example.org/.insteadof",
+            "https://a.example.org/",
+            "url.https://…@a.example.org/.insteadof = https://a.example.org/",
+        ),
+        (
+            "url.HTTP://secret@a.example.org/.insteadof",
+            "https://b:secret@c.example.org/@x and https://secret@d.example.org",
+            "url.HTTP://…@a.example.org/.insteadof = https://…@c.example.org/@x and https://…@d.example.org",
+        ),
+        (
+            "remote.a.proxy",
+            "http://mara:secret@@proxy.example.org:8080",
+            "remote.a.proxy = http://…@proxy.example.org:8080",
+        ),
+        (
+            "remote.a.proxy",
+            "mara:secret@proxy.example.org",
+            "remote.a.proxy = …@proxy.example.org",
+        ),
+        // What `git` runs shows as it is, and so does who one is for SSH.
+        (
+            "credential.helper",
+            "!f() { ssh git@a.example.org; } ssh://git@a.example.org",
+            "credential.helper = !f() { ssh git@a.example.org; } ssh://git@a.example.org",
+        ),
+    ] {
+        let own = read(&list(&[("local", name, value)]), &repository);
+        assert_eq!(own.programs, [expected], "{name}");
+        assert!(!agreement(&repository.root, &own.programs).contains("secret"));
+    }
+}
+
 #[test]
 fn a_new_branch_goes_to_the_server_that_the_settings_name() {
     let place = Place::new("git-pushes");
@@ -387,13 +538,12 @@ fn a_path_to_another_computer_is_found_before_git_is_called() {
         files.push(format!("{FAR}/a").into());
     }
     files.push(folder.join("none"));
-    assert_eq!(reach.files[..files.len()], files);
+    for file in &files {
+        assert!(reach.files.iter().any(|(own, _)| own == file), "{file:?}");
+    }
     if cfg!(windows) {
-        let list = folder.join("objects/../other/info/alternates");
-        let list = list.strip_prefix(place.join("work")).expect("inside");
-        let list = list.to_string_lossy().replace('\\', "/");
         let expected = [
-            format!("{list}: {FAR}"),
+            format!(".git/other/info/alternates: {FAR}"),
             format!(".git/more: include.path = {FAR}/a"),
         ];
         assert_eq!(reach.far, expected);
@@ -406,10 +556,37 @@ fn a_path_to_another_computer_is_found_before_git_is_called() {
         ("objects/info/alternates", "/near\n\n#//x\n"),
     ]);
     assert_eq!(reach.far, [""; 0]);
-    // Neither does a file that stands for the folder lead there.
-    place.write("other/.git", format!("gitdir: {FAR}/.git\n"));
-    let other = Repository::around(&place.join("other"));
-    assert_eq!(other.is_none(), cfg!(windows));
+    // Neither does a file that stands for the folder lead there. Elsewhere it is a path of
+    // this computer, on which a repository has to lie.
+    let around = |folder: &str| {
+        place.write("other/.git", format!("gitdir: {folder}\n"));
+        Repository::around(&place.join("other")).is_some()
+    };
+    assert!(!around(&format!("{FAR}/.git")));
+    let own = place.join("work").join(".git");
+    assert_eq!(around(&format!("/{}", own.display())), !cfg!(windows));
+}
+
+/// Each list can name the same folder again, in another way each time.
+#[test]
+fn folders_with_objects_that_name_each_other_end_soon() {
+    let Some(trial) = Trial::new("config-alternates") else {
+        return;
+    };
+    let list = ".git/objects/info/alternates";
+    let same = ".\n".repeat(60);
+    let others: String = (0..60)
+        .map(|number| format!("../x{number}/../objects\n"))
+        .collect();
+    let missing = "../none\n".repeat(100_000);
+    for (text, is_told) in [(same, false), (others, true), (missing, true)] {
+        trial.write(list, &text);
+        let begun = std::time::Instant::now();
+        let reach = Reach::of(&trial.git, &trial.repository()).expect("a look");
+        assert_eq!(!reach.far.is_empty(), is_told && cfg!(windows));
+        assert!(reach.far.len() <= 200 && reach.files.len() <= 200);
+        assert!(begun.elapsed().as_secs() < 10, "{:?}", begun.elapsed());
+    }
 }
 
 /// An archive can bring links in the folder of the repository, which `git` follows.
@@ -421,8 +598,12 @@ fn a_link_in_the_folder_of_a_repository_is_found() {
         return;
     };
     let folder = trial.root().join(".git");
-    let none = Reach::of(&trial.git, &trial.repository()).expect("a look");
-    assert_eq!(none.far, [""; 0]);
+    let told = || match Own::of(&trial.git, &trial.repository(), &|_| false) {
+        Ok(_) => Vec::new(),
+        Err(Failure::Distrusted(_, lines)) => lines,
+        Err(failure) => panic!("{failure:?}"),
+    };
+    assert_eq!(told(), [""; 0]);
     let made = [
         std::os::windows::fs::symlink_file(format!("{FAR}\\a"), folder.join("packed-refs")),
         std::os::windows::fs::symlink_dir(FAR, folder.join("objects/pack/far")),
@@ -431,8 +612,7 @@ fn a_link_in_the_folder_of_a_repository_is_found() {
     if made.iter().any(Result::is_err) {
         return;
     }
-    let found = Reach::of(&trial.git, &trial.repository()).expect("a look");
-    let mut found = found.far;
+    let mut found = told();
     found.sort();
     let is_told = |line: &String| line.contains("localhost");
     assert!(found.len() == 2 && found.iter().all(is_told), "{found:?}");
@@ -477,7 +657,7 @@ fn a_repository_that_leads_to_another_computer_waits_for_the_word_of_the_user() 
 
 /// The first look at the repository of `trial`, for a user who agreed to `agreed`.
 fn looked(trial: &Trial, agreed: &[String]) -> Result<Look, Failure> {
-    look(trial.repository(), None, agreed, || Ok(trial.git.clone()))
+    look(&trial.repository(), None, agreed, || Ok(trial.git.clone()))
 }
 
 /// Whether the script beside it ran, which leaves a file.
@@ -505,6 +685,131 @@ fn a_repository_with_a_filter_of_its_own_is_read_only_with_the_word_of_the_user(
     let found = looked(&trial, &[agreed]).expect("a look");
     assert_eq!(found.known.own.programs, programs);
     assert!(ran(&trial.root().join("tools")));
+}
+
+/// Writes `text` into the file at `path` with the time of change that it had, as whoever
+/// can write there can do it.
+fn exchange(path: &Path, text: &str) {
+    let before = std::fs::metadata(path).expect("a file");
+    assert_eq!(before.len(), text.len() as u64);
+    std::fs::write(path, text).expect("written");
+    let file = std::fs::File::options().write(true).open(path);
+    let time = before.modified().expect("a time");
+    file.expect("the file")
+        .set_modified(time)
+        .expect("its time");
+}
+
+/// The settings `text` for a repository whose filter is a script beside it, once with the
+/// filter in a comment and once not, and equally long.
+fn with_filter(trial: &Trial) -> [String; 2] {
+    trial.write("a.txt", "a\n");
+    trial.write(".gitattributes", "*.txt filter=own\n");
+    trial.commit("First");
+    script(&trial.place, "work/tools/filter");
+    trial.write("a.txt", "b\n");
+    let config = trial.root().join(".git/config");
+    let text = std::fs::read_to_string(&config).expect("its settings");
+    let both = [";", " "].map(|sign| {
+        let filter = format!("[filter \"own\"]\n{sign}clean = tools/filter\n");
+        format!("{text}{filter}")
+    });
+    std::fs::write(&config, &both[0]).expect("written");
+    both
+}
+
+/// Whoever can write into the folder of the repository chooses the size and the time of a
+/// file as well.
+#[test]
+fn settings_that_change_without_a_trace_are_judged_anew() {
+    let Some(trial) = Trial::new("config-exchanged") else {
+        return;
+    };
+    let [_, harmful] = with_filter(&trial);
+    let found = looked(&trial, &[]).expect("a look");
+    exchange(&trial.root().join(".git/config"), &harmful);
+    let git = || Ok(trial.git.clone());
+    let then = look(&trial.repository(), Some(found.known.clone()), &[], git);
+    let programs = vec!["filter.own.clean = tools/filter".to_owned()];
+    let distrusted = Failure::Distrusted(trial.root(), programs);
+    assert_eq!(then.map(|_| ()), Err(distrusted.clone()));
+    // Neither does an act go by what the look before it knew.
+    let act = Act::Create("other".to_owned());
+    let done = act.run(&trial.git, &found.known, &[], &Task::default());
+    assert_eq!(done, Err(distrusted));
+    assert!(!ran(&trial.root().join("tools")));
+}
+
+/// They can also change right after `git` has read them, before anybody notes what they are.
+#[test]
+fn settings_that_change_while_they_are_read_are_read_again() {
+    /// What a program says, and what happens once all of it is read.
+    struct Then(Box<dyn Read + Send>, Option<Box<dyn FnOnce() + Send>>);
+    impl Read for Then {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.0.read(buffer)?;
+            if count == 0
+                && let Some(then) = self.1.take()
+            {
+                then();
+            }
+            Ok(count)
+        }
+    }
+    let Some(trial) = Trial::new("config-meanwhile") else {
+        return;
+    };
+    let [_, harmful] = with_filter(&trial);
+    let config = trial.root().join(".git/config");
+    let times = Arc::new(AtomicUsize::new(0));
+    let mut git = trial.git.clone();
+    let real = Arc::clone(&git.starter);
+    let counted = Arc::clone(&times);
+    git.starter = Arc::new(move |launch: &Launch<'_>| {
+        let mut running = real(launch)?;
+        let is_list = launch.arguments.iter().any(|own| own == "--show-scope");
+        if is_list && counted.fetch_add(1, Ordering::Relaxed) == 0 {
+            let (config, harmful) = (config.clone(), harmful.clone());
+            let then = Box::new(move || exchange(&config, &harmful));
+            running.output = Box::new(Then(running.output, Some(then)));
+        }
+        Ok(running)
+    });
+    let found = look(&trial.repository(), None, &[], || Ok(git));
+    assert!(matches!(found, Err(Failure::Distrusted(..))), "{found:?}");
+    assert!(times.load(Ordering::Relaxed) == 2 && !ran(&trial.root().join("tools")));
+}
+
+/// A script can come into a folder whose time says nothing of it.
+#[test]
+fn a_script_that_comes_without_a_trace_is_told() {
+    let Some(trial) = Trial::new("config-script") else {
+        return;
+    };
+    trial.write("a.txt", "a\n");
+    trial.commit("First");
+    let hooks = trial.root().join(".git/hooks");
+    std::fs::create_dir_all(&hooks).expect("a folder");
+    let time = std::fs::metadata(&hooks).and_then(|own| own.modified());
+    let time = time.expect("a time");
+    let found = looked(&trial, &[]).expect("a look");
+    trial.script(".git/hooks/pre-commit", &trial.place.join("ran"));
+    let mut folder = std::fs::File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // The one by which Windows opens a folder.
+        folder.write(true).custom_flags(0x0200_0000);
+    }
+    #[cfg(not(windows))]
+    folder.read(true);
+    let folder = folder.open(&hooks).expect("the folder");
+    folder.set_modified(time).expect("its time");
+    let act = Act::Create("other".to_owned());
+    let done = act.run(&trial.git, &found.known, &[], &Task::default());
+    let programs = vec!["Hooks in .git/hooks: pre-commit".to_owned()];
+    let expected = Failure::Distrusted(trial.root(), programs);
+    assert_eq!(done, Err(expected));
 }
 
 /// A file that is not there on purpose would be fetched by a program that the repository
@@ -581,7 +886,7 @@ fn the_settings_are_read_again_when_they_can_be_others() {
     trial.write("evil", "[filter \"a\"]\n\tclean = tools/filter\n");
     let look_again = |before: &Look| {
         let known = Some(before.known.clone());
-        look(trial.repository(), known, &[], || unreachable!())
+        look(&trial.repository(), known, &[], || unreachable!())
     };
     let found = looked(&trial, &[]).expect("a look");
     assert!(look_again(&found).is_ok());
@@ -613,11 +918,101 @@ fn a_folder_in_which_git_finds_another_repository_is_left_alone() {
     std::fs::create_dir_all(&other).expect("a folder");
     trial.act(&["config", "core.worktree", &other.to_string_lossy()]);
     assert_eq!(looked(&trial, &[]).map(|_| ()), Err(Failure::Elsewhere));
-    // An empty folder with this name in one that is a repository without files itself.
+    // An empty folder with this name in one that is a repository without files itself, whose
+    // settings nobody has looked at. Neither the editor nor `git` takes that for one.
     trial.act(&["init", "--bare", "../bare"]);
     let bare = trial.place.join("bare");
+    let settings = std::fs::read_to_string(bare.join("config")).expect("its settings");
+    let settings = settings + "[x]\n\ty = read\n";
+    std::fs::write(bare.join("config"), settings).expect("written");
     std::fs::create_dir_all(bare.join(".git")).expect("a folder");
-    let bare = Repository::around(&bare).expect("a repository");
-    let found = look(bare, None, &[], || Ok(trial.git.clone()));
-    assert!(found.is_err());
+    assert_eq!(Repository::around(&bare), None);
+    assert!(trial.git.read(&bare, &["config", "x.y"]).is_err());
+    // Nor does it go on to one above, which is another one as well.
+    trial.act(&["config", "x.y", "read"]);
+    let inner = trial.root().join("inner");
+    std::fs::create_dir_all(&inner).expect("a folder");
+    assert!(trial.git.read(&trial.root(), &["config", "x.y"]).is_ok());
+    assert!(trial.git.read(&inner, &["config", "x.y"]).is_err());
+}
+
+/// What goes beyond what is read could be anything, such as a filter behind a million
+/// settings that do nothing.
+#[test]
+fn a_list_that_is_too_long_to_be_read_is_not_judged() {
+    let Some(trial) = Trial::new("config-long") else {
+        return;
+    };
+    trial.write("a.txt", "a\n");
+    trial.write(".gitattributes", "*.txt filter=x\n");
+    trial.commit("First");
+    script(&trial.place, "work/tools/filter");
+    trial.write("a.txt", "b\n");
+    let config = trial.root().join(".git/config");
+    let before = std::fs::read_to_string(&config).expect("its settings");
+    let many = "x\n".repeat(6_000);
+    let section = "n".repeat(1_000);
+    let filter = "[filter \"x\"]\n\tclean = tools/filter\n";
+    let text = format!("{before}[am \"{section}\"]\n{many}{filter}");
+    std::fs::write(&config, text).expect("written");
+    let found = looked(&trial, &[]).map(|_| ());
+    assert_eq!(found, Err(Failure::TooMuch));
+    assert!(!ran(&trial.root().join("tools")));
+    // So do short ones, of which nobody has so many.
+    let text = format!("{before}[am]\n{}{filter}", "x\n".repeat(super::MOST));
+    std::fs::write(&config, text).expect("written");
+    let found = looked(&trial, &[]).map(|_| ());
+    assert_eq!(found, Err(Failure::TooMuch));
+    let text = format!("{before}[am]\n{}{filter}", "x\n".repeat(super::MOST / 2));
+    std::fs::write(&config, text).expect("written");
+    let found = looked(&trial, &[]).map(|_| ());
+    assert!(matches!(found, Err(Failure::Distrusted(..))), "{found:?}");
+}
+
+/// A path can go up and down thousands of times, and lead through as many folders that are
+/// not there.
+#[test]
+#[cfg(windows)]
+fn a_very_long_path_in_a_setting_is_judged_soon() {
+    let place = Place::new("git-long-path");
+    let repository = repository(&place);
+    let begun = std::time::Instant::now();
+    let long = |part: &str, length: usize| part.repeat(length / part.len());
+    for (path, is_told) in [
+        (long("../", 30_000), false),
+        (long("a/../", 30_000), false),
+        (long("a/", 30_000), false),
+        (long("a/", 60_000), true),
+        (long("../", 1_000_000), true),
+        (long("../", 30_000) + "//localhost/bracefly-none", false),
+    ] {
+        let own = read(&list(&[("local", "commit.template", &path)]), &repository);
+        assert_eq!(!own.programs.is_empty(), is_told, "{:?}", &path[..20]);
+    }
+    let taken = begun.elapsed();
+    assert!(taken.as_secs() < 5, "{taken:?}");
+}
+
+/// Whoever made the repository wrote its settings.
+#[test]
+fn damaged_settings_are_judged_soon() {
+    let place = Place::new("git-damaged");
+    let repository = repository(&place);
+    let sample = list(&[
+        ("local", "core.bare", "false"),
+        (
+            "local",
+            "remote.origin.url",
+            "https://mara:x@example.org/a/b.git",
+        ),
+        ("local", "remote.origin.pushurl", "git@github.com:a/b.git"),
+        ("local", "url.https://a.ch/.insteadof", "gh:"),
+        ("global", "http.https://a.ch/.extraheader", "A: b"),
+        ("local", "branch.main.pushremote", "origin"),
+        ("local", "filter.lfs.clean", "git-lfs clean -- %f"),
+    ]);
+    crate::testing::outlives(&[&sample], 0xC0F, |text| {
+        let own = read(&String::from_utf8_lossy(text), &repository);
+        let _ = agreement(&repository.root, &own.programs);
+    });
 }

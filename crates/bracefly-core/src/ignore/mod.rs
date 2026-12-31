@@ -21,16 +21,22 @@ pub(crate) mod glob;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::git;
 use crate::near::{self, Content};
 use crate::spelling::composed;
 use config::Core;
-use glob::wildmatch;
+use glob::{Steps, wildmatch};
 
 /// The largest ignore file that is read, in bytes. Each of its patterns is held against
 /// each name of a folder.
 const LARGEST: u64 = 256 << 10;
+/// The most steps that all patterns may take together with one name, and with the names of
+/// one folder. A thousand patterns that somebody wrote take some thousand for a name. An
+/// entry of which nobody can say it after these is not ignored, so that it shows.
+const OF_NAME: u32 = 200_000;
+const OF_FOLDER: u64 = 100_000_000;
 
 /// The names that every folder feature skips.
 pub(crate) const ALWAYS_SKIPPED: &[&str] =
@@ -87,15 +93,18 @@ impl Pattern {
 
     /// Whether the pattern matches the entry at `path`, relative to the
     /// folder of the pattern's file, whose name is `name`.
-    fn matches(&self, path: &[char], name: &[char], folder: bool, fold: bool) -> bool {
-        if self.folders_only && !folder {
+    fn matches(&self, entry: &Named<'_>, path: &[char]) -> bool {
+        if self.folders_only && !entry.is_folder {
             return false;
         }
-        if self.name_only {
-            wildmatch(&self.text, name, false, fold)
-        } else {
-            wildmatch(&self.text, path, true, fold)
-        }
+        let subject = if self.name_only { entry.name } else { path };
+        wildmatch(
+            &self.text,
+            subject,
+            !self.name_only,
+            entry.fold,
+            entry.steps,
+        )
     }
 }
 
@@ -170,14 +179,23 @@ impl List {
     /// What the last pattern that matches the entry at `path`, relative to
     /// the top, says: `Some(true)` ignored, `Some(false)` included again,
     /// `None` when none matches.
-    fn decide(&self, path: &[char], name: &[char], folder: bool, fold: bool) -> Option<bool> {
+    fn decide(&self, path: &[char], entry: &Named<'_>) -> Option<bool> {
         let rest = path.get(self.base.len()..)?;
-        self.patterns
-            .iter()
-            .rev()
-            .find(|pattern| pattern.matches(rest, name, folder, fold))
-            .map(|pattern| !pattern.negative)
+        let mut last = self.patterns.iter().rev();
+        let found = last.find(|pattern| pattern.matches(entry, rest) || entry.steps.left() == 0)?;
+        // The one that nobody could hold against it to the end says nothing.
+        Some(!found.negative && entry.steps.left() > 0)
     }
+}
+
+/// An entry of a folder, as the patterns are held against it.
+struct Named<'a> {
+    name: &'a [char],
+    is_folder: bool,
+    /// Whether letters match without regard to case.
+    fold: bool,
+    /// What is left for all patterns together.
+    steps: &'a Steps,
 }
 
 /// Where Git looks for the user's files, from the environment.
@@ -258,6 +276,8 @@ pub(crate) struct Rules {
     fold: bool,
     /// Where Git's files of the user are, for a repository met inside.
     environment: Arc<Environment>,
+    /// The steps that are left for the names of the folder.
+    left: Arc<AtomicU64>,
 }
 
 impl Rules {
@@ -311,6 +331,7 @@ impl Rules {
             here: Vec::new(),
             fold,
             environment: Arc::clone(&environment),
+            left: steps_of_folder(),
         };
         rules.add_list(top);
         let Ok(rest) = root.strip_prefix(top) else {
@@ -330,6 +351,40 @@ impl Rules {
         rules
     }
 
+    /// The rules at the top of the working tree `top` of a repository whose working trees
+    /// share the folder `common`, where `git` itself has told its settings: the file with
+    /// what is ignored everywhere, and whether the repository names that; and whether
+    /// letters of both cases are told apart.
+    pub(crate) fn for_repository(
+        top: &Path,
+        common: &Path,
+        excludes: Option<&(String, bool)>,
+        is_exact: bool,
+    ) -> Self {
+        let environment = Environment::current();
+        let core = |is_foreign: bool| {
+            let named = excludes.filter(|(_, own)| *own == is_foreign);
+            Core {
+                excludes_file: named.map(|(value, _)| value.clone()),
+                ignore_case: None,
+            }
+        };
+        let global = environment.excludes_file(&core(false), &core(true), top);
+        let exclude = near::reached(common, "info/exclude");
+        let lists = exclude.into_iter().chain(global);
+        let lists = lists.filter_map(|file| List::read(&file, &[], true));
+        let mut rules = Self {
+            lists: Vec::new(),
+            excludes: lists.map(Arc::new).collect(),
+            here: Vec::new(),
+            fold: !is_exact,
+            environment: Arc::new(environment),
+            left: steps_of_folder(),
+        };
+        rules.add_list(top);
+        rules
+    }
+
     /// The rules of a folder at `root` taken as the top of its own tree,
     /// without a repository's `info/exclude`.
     fn fresh(
@@ -344,6 +399,7 @@ impl Rules {
             here: Vec::new(),
             fold,
             environment,
+            left: steps_of_folder(),
         };
         rules.add_list(root);
         rules
@@ -364,12 +420,22 @@ impl Rules {
         let name: Vec<char> = name.chars().collect();
         let mut path = self.here.clone();
         path.extend_from_slice(&name);
-        self.lists
-            .iter()
-            .rev()
-            .chain(&self.excludes)
-            .find_map(|list| list.decide(&path, &name, folder, self.fold))
-            .unwrap_or(false)
+        let left = self.left.load(Ordering::Relaxed);
+        let most = u32::try_from(left).unwrap_or(u32::MAX).min(OF_NAME);
+        let steps = Steps::new(most);
+        let entry = Named {
+            name: &name,
+            is_folder: folder,
+            fold: self.fold,
+            steps: &steps,
+        };
+        let mut lists = self.lists.iter().rev().chain(&self.excludes);
+        let found = lists.find_map(|list| list.decide(&path, &entry));
+        // Several threads can ask at once, and then it is a little more than that.
+        let taken = u64::from(most - steps.left());
+        self.left
+            .store(left.saturating_sub(taken), Ordering::Relaxed);
+        found.unwrap_or(false)
     }
 
     /// The rules inside the folder `name` of this folder, which lies at
@@ -395,6 +461,7 @@ impl Rules {
             return Self::for_folder_in(path, &self.environment);
         }
         let mut rules = self.clone();
+        rules.left = steps_of_folder();
         rules.here.extend(name.chars());
         rules.here.push('/');
         if list {
@@ -402,6 +469,10 @@ impl Rules {
         }
         rules
     }
+}
+
+fn steps_of_folder() -> Arc<AtomicU64> {
+    Arc::new(AtomicU64::new(OF_FOLDER))
 }
 
 /// Whether Git ignores the file at `path` or a folder that it lies in. Outside a

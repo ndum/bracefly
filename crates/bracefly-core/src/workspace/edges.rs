@@ -51,7 +51,7 @@ pub(super) struct Sizes {
 }
 
 impl Sizes {
-    fn of_mut(&mut self, edge: Edge) -> &mut Option<u32> {
+    const fn of_mut(&mut self, edge: Edge) -> &mut Option<u32> {
         match edge {
             Edge::Tree => &mut self.tree,
             Edge::Lower => &mut self.lower,

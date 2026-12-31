@@ -675,7 +675,7 @@ fn a_press_on_the_bar_ends_the_name_and_closes_the_list() {
         (after[0].0.as_str(), after[5].0.as_str()),
         ("src/a.md", "Markdown")
     );
-    let middle = (before[2].1 + before[2].2) / 2.0;
+    let middle = f32::midpoint(before[2].1, before[2].2);
     assert_eq!((before[2].0.as_str(), after[3].0.as_str()), ("LF", "UTF-8"));
     assert!((after[3].1 - 12.0..after[3].2).contains(&middle));
     assert!(matches!(driven.kind(), Some(Kind::LineEndings { .. })));

@@ -13,6 +13,7 @@ mod beside;
 mod bindings;
 mod changes;
 mod clipboard;
+mod commands;
 mod comments;
 mod completing;
 #[cfg(test)]
@@ -69,7 +70,7 @@ use crate::killed::Killed;
 use crate::rope::Rope;
 use crate::save::Version;
 use crate::settings::Where;
-use crate::ui::{App, Command, Event, Platform, PointerShape};
+use crate::ui::{App, Event, Platform, PointerShape};
 use crate::unicode::Segmenter;
 pub(crate) use beside::{Beside, PointState};
 pub(crate) use completing::Typed;
@@ -275,7 +276,7 @@ impl TextView {
 
     /// The language of the text.
     #[must_use]
-    pub fn language(&self) -> crate::lang::Language {
+    pub const fn language(&self) -> crate::lang::Language {
         self.highlight.language()
     }
 
@@ -344,7 +345,7 @@ impl TextView {
     }
 
     /// Whether there is a step to undo.
-    pub(crate) fn can_undo(&self) -> bool {
+    pub(crate) const fn can_undo(&self) -> bool {
         self.history.can_undo()
     }
 
@@ -354,7 +355,7 @@ impl TextView {
     }
 
     /// Ends the open step of undo, as every command does.
-    pub(crate) fn seal(&mut self) {
+    pub(crate) const fn seal(&mut self) {
         self.history.seal();
     }
 
@@ -491,7 +492,7 @@ impl TextView {
     }
 
     /// Puts the cursor at `index` and leaves the window where it is.
-    fn put_cursor(&mut self, index: usize) {
+    const fn put_cursor(&mut self, index: usize) {
         self.cursor = index;
         self.goal_column = None;
     }
@@ -635,7 +636,7 @@ impl TextView {
         self.auto_closers.clear();
         // What is selected from its end on has the cursor at the other one.
         let all = (Some(0), self.text.len_bytes());
-        let changed = self.single_cursor() | ((self.anchor, self.cursor) != all);
+        let changed = self.single_cursor() || ((self.anchor, self.cursor) != all);
         (self.anchor, self.cursor) = all;
         self.goal_column = None;
         changed
@@ -679,53 +680,18 @@ impl App for TextView {
     }
 
     fn handle(&mut self, event: &Event, viewport: &Viewport, platform: &mut dyn Platform) -> bool {
-        // The occurrence commands and the cloning of cursors remember their
-        // state only while they are repeated.
-        if !matches!(
-            event,
-            Event::Scroll { .. }
-                | Event::Command(Command::AddNextOccurrence | Command::RemoveLastOccurrence)
-        ) {
-            self.occurrence_words = false;
-        }
-        // Moves with Shift keep the clones, as in the IntelliJ Platform.
-        let shift_move = matches!(
-            event,
-            Event::Key { key, modifiers } if modifiers.shift && Self::moves(*key)
-        );
-        if !shift_move
-            && !matches!(
-                event,
-                Event::Scroll { .. }
-                    | Event::Command(Command::AddCursorAbove | Command::AddCursorBelow)
-            )
-        {
-            self.cloning = None;
-        }
+        self.end_repetitions(event);
         match event {
-            Event::Command(Command::SelectAll) => self.select_all(),
-            Event::Command(Command::Undo) => self.undo_redo(true, viewport),
-            Event::Command(Command::Redo) => self.undo_redo(false, viewport),
-            Event::Command(Command::Copy) => self.copy(false, platform, viewport),
-            Event::Command(Command::Cut) => self.copy(true, platform, viewport),
-            Event::Command(Command::Paste) => self.paste(platform, viewport),
-            Event::Command(Command::DuplicateLine) => self.duplicate(viewport),
-            Event::Command(Command::DeleteLine) => self.delete_lines(viewport),
-            Event::Command(Command::MoveLineUp) => self.move_lines(true, viewport),
-            Event::Command(Command::MoveLineDown) => self.move_lines(false, viewport),
-            Event::Command(Command::AddNextOccurrence) => self.add_next_occurrence(viewport),
-            Event::Command(Command::RemoveLastOccurrence) => self.remove_last_occurrence(viewport),
-            Event::Command(Command::SelectAllOccurrences) => self.select_all_occurrences(viewport),
-            Event::Command(Command::AddCursorAbove) => self.clone_cursors(true, viewport),
-            Event::Command(Command::AddCursorBelow) => self.clone_cursors(false, viewport),
-            Event::Command(Command::IndentLines) => self.shift_lines(true, viewport),
-            Event::Command(Command::UnindentLines) => self.shift_lines(false, viewport),
-            Event::Command(Command::CommentLine) => self.comment_lines(viewport),
-            Event::Command(Command::BlockComment) => self.block_comment(viewport),
-            Event::Command(Command::ExtendSelection) => self.extend_selection(viewport),
-            Event::Command(Command::ShrinkSelection) => self.shrink_selection(viewport),
-            Event::Command(Command::ToggleWrapping) => self.toggle_wrapping(viewport),
-            Event::Command(Command::Binding(binding)) => self.bind(*binding, viewport),
+            Event::Command(command) => self.run(*command, viewport, platform),
+            Event::Key { key, modifiers } => self.key(*key, *modifiers, viewport),
+            Event::Mouse {
+                action,
+                x,
+                y,
+                modifiers,
+            } => self.mouse(*action, (*x, *y), *modifiers, viewport),
+            Event::Scroll { wheel, .. } => self.wheel(wheel, viewport),
+            Event::Text(text) => self.type_text(text, viewport),
             // Time, focus and what the pointer is over are the workspace's.
             Event::Tick
             | Event::Pressed { .. }
@@ -753,192 +719,13 @@ impl App for TextView {
             | Event::Fonts(_)
             | Event::Found { .. }
             | Event::FilesChanged
+            | Event::Watched
             | Event::Replaced
             | Event::TextsChanged
             | Event::SettingsChanged
             | Event::SettingsWritten { .. }
             | Event::Dropped(_)
             | Event::OpenPaths { .. } => false,
-            // The commands of the window and of its files are the
-            // workspace's.
-            Event::Command(
-                Command::Save
-                | Command::SaveAs
-                | Command::ChangeEncoding
-                | Command::ChangeLineEnding
-                | Command::ChangeIndentation
-                | Command::OpenFile
-                | Command::Open
-                | Command::ToggleFileTree
-                | Command::ToggleTerminal
-                | Command::NewTerminal
-                | Command::StartShell(_)
-                | Command::OpenInTerminal
-                | Command::ClearTerminal
-                | Command::CloseTerminal
-                | Command::NextTerminal
-                | Command::PreviousTerminal
-                | Command::NewFile
-                | Command::NewFolder
-                | Command::Rename
-                | Command::MoveToTrash
-                | Command::QuickOpen
-                | Command::ToggleIgnoredFiles
-                | Command::Quit
-                | Command::Register
-                | Command::Unregister
-                | Command::ChangeLanguage
-                | Command::CommandPalette
-                | Command::LargerFont
-                | Command::SmallerFont
-                | Command::ResetFontSize
-                | Command::Settings
-                | Command::OpenSettingsFile
-                | Command::AddLanguage
-                | Command::AddFormatter
-                | Command::Format
-                | Command::Run
-                | Command::Debug
-                | Command::Stop
-                | Command::Resume
-                | Command::StepOver
-                | Command::StepInto
-                | Command::StepOut
-                | Command::ToggleBreakpoint
-                | Command::RemoveBreakpoints
-                | Command::ToggleDebugger
-                | Command::ChooseRun(_)
-                | Command::EditRuns
-                | Command::AddDebugger
-                | Command::CompleteWord
-                | Command::ShowParameters
-                | Command::Outline
-                | Command::About
-                | Command::WhatIsNew
-                | Command::CheckForUpdates
-                | Command::InstallUpdate
-                | Command::Licenses
-                | Command::CopyFacts
-                | Command::CloseTab
-                | Command::CloseOtherTabs
-                | Command::CloseAllTabs
-                | Command::CloseFolder
-                | Command::ReopenClosedTab
-                | Command::NextTab
-                | Command::PreviousTab
-                | Command::SwitchTab
-                | Command::SwitchTabBack
-                | Command::SwitchPreview
-                | Command::OpenBeside
-                | Command::MoveTab
-                | Command::OtherSide
-                | Command::FileHistory
-                | Command::NextDifference
-                | Command::PreviousDifference
-                | Command::DeleteHistory
-                | Command::NextChange
-                | Command::PreviousChange
-                | Command::RevertChange
-                | Command::CompareWithCommit
-                | Command::Commit
-                | Command::CommitAndPush
-                | Command::AmendCommit
-                | Command::Push
-                | Command::Pull
-                | Command::Fetch
-                | Command::Branches
-                | Command::NewBranch
-                | Command::MergeBranch
-                | Command::RenameBranch
-                | Command::DeleteBranch
-                | Command::ToggleChanges
-                | Command::OpenChanged
-                | Command::DiscardChanges
-                | Command::ShowCommit
-                | Command::OpenOnServer
-                | Command::NewRequest
-                | Command::ShowRequests
-                | Command::CheckOutRequest
-                | Command::CreateRepository
-                | Command::Clone
-                | Command::SignIn
-                | Command::GoToLine
-                | Command::RecentFiles
-                | Command::SearchEverywhere
-                | Command::Back
-                | Command::Forward
-                // The search bar is the workspace's.
-                | Command::Find
-                | Command::FindNext
-                | Command::FindPrevious
-                | Command::ToggleMatchCase
-                | Command::ToggleWholeWords
-                | Command::ToggleRegex
-                | Command::ToggleInSelection
-                | Command::Replace
-                | Command::ReplaceMatch
-                | Command::ReplaceAll
-                | Command::ExcludeMatch
-                | Command::TogglePreserveCase
-                | Command::InSelectionOrPreserveCase
-                // So is the panel of the folder search.
-                | Command::FindInFolder
-                | Command::NextResult
-                | Command::PreviousResult
-                | Command::ReplaceInFolder,
-            ) => false,
-            Event::Command(
-                command @ (Command::ScrollToStart
-                | Command::ScrollToEnd
-                | Command::ScrollPageUp
-                | Command::ScrollPageDown),
-            ) => self.scroll_to(*command, viewport),
-            Event::Key { key, modifiers } => self.key(*key, *modifiers, viewport),
-            Event::Mouse {
-                action,
-                x,
-                y,
-                modifiers,
-            } => self.mouse(*action, (*x, *y), *modifiers, viewport),
-            Event::Text(text) => {
-                let text: String = text
-                    .chars()
-                    .filter(|character| !character.is_control())
-                    .collect();
-                if text.is_empty() {
-                    return false;
-                }
-                let mut characters = text.chars();
-                let single = match (characters.next(), characters.next()) {
-                    (Some(character), None) => Some(character),
-                    _ => None,
-                };
-                self.for_each_cursor(viewport, |view, _| {
-                    if let Some(character) = single {
-                        if let Some(changed) = view.type_pair(character, viewport) {
-                            return changed;
-                        }
-                        // A closing bracket at the start of a line goes back a
-                        // level, and a word that ends a block does once a blank
-                        // or a sign follows it.
-                        if view.type_closing_bracket(character, viewport) {
-                            return true;
-                        }
-                        if character == ' ' || character.is_ascii_punctuation() {
-                            view.outdent_word(Some(character), viewport);
-                        }
-                    }
-                    // Typed text replaces the selection.
-                    view.replace(
-                        view.selection_or_cursor(),
-                        &text,
-                        EditKind::Typing,
-                        viewport,
-                    );
-                    true
-                })
-            }
-            Event::Scroll { wheel, .. } => self.wheel(wheel, viewport),
         }
     }
 
@@ -1049,10 +836,26 @@ mod tests {
         assert_eq!(view.selection(), Some(3..13));
         assert!(press_with(&mut view, Key::Left, false));
         assert_eq!((view.selection(), view.cursor), (None, 3));
-        // Up on the first line cannot move, but it still ends a selection.
+        // Up on the first line cannot move, but it still ends a selection, at its start.
         press_with(&mut view, Key::Right, true);
         assert!(press_with(&mut view, Key::Up, false));
-        assert_eq!((view.selection(), view.cursor), (None, 4));
+        assert_eq!((view.selection(), view.cursor), (None, 3));
+    }
+
+    /// As in the IntelliJ Platform, Up goes on from the start of the selection and Down from
+    /// its end, whichever of the two the cursor stands at.
+    #[test]
+    fn up_and_down_without_shift_go_on_from_the_ends_of_the_selection() {
+        for backwards in [false, true] {
+            for (key, place) in [(Key::Up, 1), (Key::Down, 14)] {
+                let mut view = TextView::new(Rope::from("one\ntwo\nfour\nfive"));
+                let (start, end) = (5, 9);
+                view.cursor = if backwards { start } else { end };
+                view.anchor = Some(if backwards { end } else { start });
+                assert!(press_with(&mut view, key, false));
+                assert_eq!((view.selection(), view.cursor), (None, place), "{key:?}");
+            }
+        }
     }
 
     /// What is selected backwards already has the cursor at its start.

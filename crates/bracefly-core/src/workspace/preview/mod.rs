@@ -442,7 +442,7 @@ impl Workspace {
     fn base_of(&self, tab: &Tab) -> Base {
         let path = tab.doc().view.path.clone();
         let folder = path.as_deref().and_then(Path::parent);
-        let folder = folder.map(Path::to_path_buf).unwrap_or_default();
+        let folder = folder.map_or_default(Path::to_path_buf);
         let root = self.tree.as_ref().map(|tree| tree.root.clone());
         let root = root.filter(|root| folder.starts_with(root));
         let root = root.unwrap_or_else(|| folder.clone());
@@ -586,7 +586,8 @@ impl Workspace {
                 preview.scroll - height,
                 2.0f32.mul_add(height, preview.scroll),
             );
-            preview.pictures.ask(laid, near, &base, platform);
+            let followed = &self.followed;
+            preview.pictures.ask(laid, near, &base, followed, platform);
         }
         changed
     }
@@ -1063,7 +1064,7 @@ impl Workspace {
             .split_once('#')
             .map(|(_, name)| pictures::path_in(name));
         let was_there = self.is_open(&path);
-        let opened = self.open_path(path, platform);
+        let opened = self.open_path(&path, platform);
         let index = self.tabs.active_index();
         if opened && self.can_preview(index) {
             let preview = &mut self.tabs[index].preview;

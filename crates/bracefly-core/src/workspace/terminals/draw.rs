@@ -15,9 +15,9 @@ use crate::frame::{
     Color, Fill, FontMetrics, FontUse, Frame, Glyph, Layer, Mark, Quad, Rect, Viewport,
 };
 use crate::icons::{CellSign, Icon};
-use crate::terminal::Size;
 use crate::terminal::row::{Kind, Marks, Paint, Row, Style};
 use crate::terminal::screen::{Emulator, Place, Screen, Shape, Tones, tone_of};
+use crate::terminal::{Between, Size};
 use crate::theme::readable;
 use crate::theme::schemes::Scheme;
 use crate::ui::Command;
@@ -123,7 +123,7 @@ impl Places {
         }
     }
 
-    fn buttons(&self) -> [(Rect, Button); 3] {
+    const fn buttons(&self) -> [(Rect, Button); 3] {
         [
             (self.add, Button::Add),
             (self.more, Button::More),
@@ -684,7 +684,7 @@ impl<'a> Lines<'a> {
 
 impl Tab {
     /// Draws the lines that show and the cursor into `lines`.
-    fn draw(&mut self, lines: &mut Lines<'_>, has_focus: bool) {
+    fn draw(&self, lines: &mut Lines<'_>, has_focus: bool) {
         self.terminal.begin_frame();
         let mut emulator = self.terminal.look();
         emulator.screen.set_tones(lines.tones);
@@ -750,7 +750,7 @@ pub(in crate::workspace) fn shown(
         ground: area,
         ..Places::of_cells(area, viewport)
     };
-    let mut emulator = Emulator::new(places.size, tones(&scheme), false);
+    let mut emulator = Emulator::new(places.size, tones(&scheme), Between::default());
     // Nobody types into it, so it has no cursor.
     emulator.feed(b"\x1B[?25l");
     emulator.feed(text.as_bytes());
@@ -792,10 +792,14 @@ impl Told {
         let length = line.text_length().max(cursor.unwrap_or(0));
         let mut stops = Vec::new();
         for column in 0..length {
+            let own = line.cells().get(column);
             if cursor == Some(column) {
-                self.cursor = Some(self.text.len());
+                // The second half of a wide character is that character as well.
+                let is_half = own.is_some_and(|own| own.kind == Kind::Rest);
+                let begin = stops.last().filter(|_| is_half).map(|(at, _)| *at);
+                self.cursor = Some(begin.unwrap_or(self.text.len()));
             }
-            let Some(own) = line.cells().get(column) else {
+            let Some(own) = own else {
                 stops.push((self.text.len(), left(column)));
                 self.text.push(' ');
                 continue;
@@ -936,11 +940,7 @@ fn draw_cursor(
     let area = lines.area(row, column, if kind == Kind::Wide { 2 } else { 1 });
     let thick = (2.0 * lines.scale).round().max(1.0);
     let color = lines.scheme.cursor;
-    let quad = if !has_focus {
-        let line = lines.scale.round().max(1.0);
-        let dim = lines.scheme.appearance().palette().dim;
-        Quad::new(area, dim).filled(Fill::Edge(line))
-    } else {
+    let quad = if has_focus {
         let rect = match shape {
             Shape::Block => area,
             Shape::Underline => Rect {
@@ -954,6 +954,10 @@ fn draw_cursor(
             },
         };
         Quad::new(rect, color)
+    } else {
+        let line = lines.scale.round().max(1.0);
+        let dim = lines.scheme.appearance().palette().dim;
+        Quad::new(area, dim).filled(Fill::Edge(line))
     };
     lines.plain.quads.push(quad);
 }

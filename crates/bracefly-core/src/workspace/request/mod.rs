@@ -375,11 +375,10 @@ impl Workspace {
             head: details.head.clone(),
             base: details.base.clone(),
         };
-        let git = known.git.unasked(known.own.ssh.as_deref());
         let task = Arc::new(Task::default());
         let own = Arc::clone(&task);
         let done = Slot::of(Event::Repository, platform, move || {
-            fetched::fetch(&git, &known, &approved, &place, &own)
+            fetched::fetch(&known.git, &known, &approved, &place, &own)
         });
         page.fetching = Some(Fetching { done, task });
         true

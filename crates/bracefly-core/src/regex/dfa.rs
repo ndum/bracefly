@@ -121,26 +121,26 @@ impl Cache {
 
     /// Notes that the searches go on in another text after one of `length`
     /// bytes.
-    pub(super) fn leave_text(&mut self, length: usize) {
+    pub(super) const fn leave_text(&mut self, length: usize) {
         self.before += length;
     }
 
     /// How many states the cache holds.
     #[cfg(test)]
-    pub(super) fn states(&self) -> usize {
+    pub(super) const fn states(&self) -> usize {
         self.keys.len()
     }
 
     /// Sets the memory the states may take, so that a test can make them
     /// overflow.
     #[cfg(test)]
-    pub(super) fn limit(&mut self, bytes: usize) {
+    pub(super) const fn limit(&mut self, bytes: usize) {
         self.limit = bytes;
     }
 
     /// How often the states were thrown away.
     #[cfg(test)]
-    pub(super) fn clears(&self) -> u32 {
+    pub(super) const fn clears(&self) -> u32 {
         self.clears
     }
 }
@@ -148,7 +148,7 @@ impl Cache {
 impl Dfa {
     /// The DFA of `program` over `alphabet`; `reverse` when the program was
     /// compiled backwards; `tag_starts` when a prefilter will be used.
-    pub(super) fn new(
+    pub(super) const fn new(
         alphabet: &Alphabet,
         context_mask: u8,
         reverse: bool,

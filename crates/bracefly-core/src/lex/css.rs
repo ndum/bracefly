@@ -344,7 +344,9 @@ impl<'a> Line<'a, '_> {
         let end = run_end(bytes, start, is_css_name);
         let is_inside = self.value || self.arguments > 0;
         let name = &self.text[start..end];
-        let is_rule = !is_inside && (RULES.has(name, false) || name.starts_with('-'));
+        // `@@name` is the variable that another one names.
+        let is_alone = start == at + 1;
+        let is_rule = is_alone && !is_inside && (RULES.has(name, false) || name.starts_with('-'));
         if end == start {
             // Signs without a name.
             return Some(start);

@@ -138,4 +138,17 @@ mod tests {
         assert_eq!(decoder.feed(&stream), [Json::Bool(true)]);
         assert_eq!(encode(&Json::Null), b"Content-Length: 4\r\n\r\nnull");
     }
+
+    /// A debugger is a program of somebody else, and what it debugs can write into its line.
+    #[test]
+    fn a_damaged_stream_ends_soon() {
+        let sample =
+            "Content-Length: 13\r\nX: y\r\n\r\n{\"seq\":1,\"a\":2}Content-Length: 2\r\n\r\n{}";
+        crate::testing::outlives(&[sample], 0x317E, |text| {
+            let mut wire = Decoder::default();
+            for part in text.chunks(700) {
+                let _ = wire.feed(part);
+            }
+        });
+    }
 }

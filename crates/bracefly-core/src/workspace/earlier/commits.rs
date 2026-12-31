@@ -21,7 +21,7 @@ use crate::git::log::{self, Changed, Commit, OfFile};
 use crate::git::look::{self, Held, Known, Origin};
 use crate::git::status;
 use crate::git::{Failure, Task};
-use crate::near::{self, Content};
+use crate::near::{self, Content, Followed};
 use crate::rope::Rope;
 use crate::save::FileStamp;
 use crate::ui::{Event, Language, Platform};
@@ -145,7 +145,7 @@ impl Page {
             Some(about) => return Version::File(path, about.id.clone(), None),
             None => commits.and_then(|own| own.origin.as_ref()),
         };
-        let commit = commit.map(|own| own.commit.clone()).unwrap_or_default();
+        let commit = commit.map_or_default(|own| own.commit.clone());
         let stamp = self.stamps.iter().find(|(own, _)| *own == path);
         Version::File(path, commit, stamp.and_then(|(_, stamp)| *stamp))
     }
@@ -158,7 +158,7 @@ impl Page {
             .map(|index| self.entries[index].version());
         let origin = self.commits.as_ref().and_then(|own| own.origin.as_ref());
         let head = Entry {
-            what: What::Head(origin.map(|own| own.commit.clone()).unwrap_or_default()),
+            what: What::Head(origin.map_or_default(|own| own.commit.clone())),
             moment: moment_of(found.first().map_or(0, |own| own.commit.at)),
             sizes: None,
         };
@@ -338,7 +338,7 @@ impl Workspace {
             return false;
         }
         if change.kind == status::Kind::New {
-            return self.open_path(path, platform);
+            return self.open_path(&path, platform);
         }
         self.show_files(Kind::Changes, None, Some(change.path))
     }
@@ -381,7 +381,7 @@ impl Workspace {
         else {
             return;
         };
-        if !self.open_path(file, platform) {
+        if !self.open_path(&file, platform) {
             return;
         }
         let document = self.tabs.active().map(|tab| Rc::clone(&tab.doc));
@@ -414,7 +414,7 @@ impl Workspace {
         view: &Viewport,
         platform: &mut dyn Platform,
     ) -> bool {
-        let language = self.language;
+        let (language, followed) = (self.language, self.followed.clone());
         let known = self.known_repository();
         let Some(file) = self.earlier_on(side).and_then(Page::file) else {
             return false;
@@ -481,7 +481,7 @@ impl Workspace {
             changed = true;
         }
         changed |= page.refresh(view, language);
-        page.read_wanted(known.as_ref(), single_byte, None, platform);
+        page.read_wanted(known.as_ref(), &followed, single_byte, None, platform);
         changed
     }
 
@@ -492,7 +492,7 @@ impl Workspace {
         view: &Viewport,
         platform: &mut dyn Platform,
     ) -> bool {
-        let language = self.language;
+        let (language, followed) = (self.language, self.followed.clone());
         let look = self.versions.look().cloned();
         let failure = self.versions.failure().cloned();
         let now = now(platform);
@@ -570,16 +570,18 @@ impl Workspace {
             let tab = tabs.find(|tab| tab.doc().view.path.as_ref() == Some(file))?;
             (!tab.doc().is_being_read()).then(|| Rc::clone(&tab.doc))
         });
+        let stamp = file.as_ref().filter(|_| is_of_disk && open.is_none());
+        let stamp = stamp.filter(|file| !self.leads_away(file));
+        let stamp = stamp.and_then(|file| FileStamp::of(file).ok());
         let Some(page) = self.earlier_mut_on(side) else {
             return changed;
         };
         if let Some(path) = path.filter(|_| is_of_disk) {
-            let stamp = file.as_ref().filter(|_| open.is_none());
-            let stamp = stamp.and_then(|file| FileStamp::of(file).ok());
             page.stamps = vec![(path, stamp)];
         }
         changed |= page.refresh(view, language);
-        page.read_wanted(known.as_ref(), single_byte, open.as_ref(), platform);
+        let open = open.as_ref();
+        page.read_wanted(known.as_ref(), &followed, single_byte, open, platform);
         changed
     }
 
@@ -654,6 +656,7 @@ impl Page {
     fn read_wanted(
         &mut self,
         known: Option<&Known>,
+        followed: &Followed,
         single_byte: Encoding,
         open: Option<&Shared>,
         platform: &mut dyn Platform,
@@ -715,7 +718,7 @@ impl Page {
             _ => None,
         };
         self.present = open.map(Rc::downgrade);
-        let known = known.clone();
+        let (known, followed) = (known.clone(), followed.clone());
         let slot = Slot::of(Event::Repository, platform, move || {
             let old = if origin.commit.is_empty() {
                 Ok(Rope::new())
@@ -731,11 +734,17 @@ impl Page {
                 read(&known, &origin, single_byte)
             });
             // A file that is gone has no text now.
-            let of_disk = file.map(|file| match Content::up_to(&file, LONGEST as u64) {
-                Content::Bytes(bytes) => text_of(&bytes, single_byte),
-                Content::Nothing => Ok(Rope::new()),
-                Content::Unread if near::leads_far(&file) => Err(Obstacle::NoText),
-                Content::Unread => Err(Obstacle::TooLong),
+            let of_disk = file.map(|file| {
+                // What lies behind a link to another computer counts as gone.
+                if { file.parent() }.is_some_and(|folder| !followed.reaches(folder)) {
+                    return Ok(Rope::new());
+                }
+                match Content::up_to(&file, LONGEST as u64) {
+                    Content::Bytes(bytes) => text_of(&bytes, single_byte),
+                    Content::Nothing => Ok(Rope::new()),
+                    Content::Unread if near::leads_far(&file) => Err(Obstacle::NoText),
+                    Content::Unread => Err(Obstacle::TooLong),
+                }
             });
             Both {
                 old,

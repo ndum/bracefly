@@ -62,7 +62,7 @@ fn run() -> Run {
         output: Box::new(from_program),
         errors: None,
         program: Arc::clone(&program) as Arc<dyn Program>,
-        has_console: false,
+        between: Between::Nothing,
     };
     let (tell, news) = mpsc::channel();
     let tell = move || {
@@ -133,16 +133,27 @@ fn the_window_is_told_once_until_it_shows_the_news() {
     run.terminal.begin_frame();
     run.says("c");
     run.waits();
-    // A frame that is held back is told of when it is whole.
+    // Of a frame that is not whole yet it learns how long it may wait, and it hears of the
+    // rest, too.
+    assert_eq!(run.terminal.hold(), None);
     run.terminal.begin_frame();
     run.says("\x1B[?2026h\rd");
-    while run.first_line() != "dbc" {
-        std::thread::yield_now();
-    }
-    assert!(run.news.try_recv().is_err());
+    run.waits();
+    assert!(
+        run.terminal
+            .hold()
+            .is_some_and(|left| left < Duration::from_secs(1))
+    );
     run.says("e\x1B[?2026l");
     run.waits();
+    assert_eq!(run.terminal.hold(), None);
     assert_eq!(run.first_line(), "dec");
+    // Nobody waits for a program that has ended in the middle of one.
+    run.terminal.begin_frame();
+    run.says("\x1B[?2026h");
+    run.waits();
+    run.terminal.finish();
+    assert_eq!(run.terminal.hold(), None);
 }
 
 /// One can ask any number of times and never listen.

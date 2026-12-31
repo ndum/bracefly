@@ -33,6 +33,7 @@ use crate::file::TextFile;
 use crate::frame::{Rect, Viewport};
 use crate::git::log::{Changed, OfFile};
 use crate::leveled::Leveled;
+use crate::near::Followed;
 use crate::rope::Rope;
 use crate::save::FileStamp;
 use crate::scroll::{Extent, Offset, count};
@@ -397,7 +398,7 @@ impl Page {
     /// the file.
     fn read(
         &mut self,
-        chronicle: &Chronicle,
+        (chronicle, followed): (&Chronicle, &Followed),
         number: u64,
         now: Moment,
         moment_of: impl Fn(i64) -> Moment,
@@ -411,7 +412,9 @@ impl Page {
         let document = file.borrow();
         let path = document.view.path.clone().unwrap_or_default();
         let mut known = std::mem::take(&mut self.entries);
-        self.entries = { chronicle.states(&path).into_iter() }
+        // Where the history of a file lies goes by the end of its path.
+        let states = { followed.reaches(&path) }.then(|| chronicle.states(&path));
+        self.entries = { states.into_iter().flatten() }
             .map(|state| Entry {
                 sizes: known
                     .iter_mut()

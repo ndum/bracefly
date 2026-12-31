@@ -242,7 +242,7 @@ fn what_waits_is_given_up_when_the_user_goes_elsewhere() {
     slow.run(Command::Find);
     slow.typed("ab");
     slow.key(Key::Enter);
-    place(&mut slow.workspace, 4);
+    place(&slow.workspace, 4);
     slow.goes_on();
     assert_eq!(slow.selection(), 4..4);
     assert_eq!(slow.counter(), "3 matches");
@@ -275,7 +275,7 @@ fn find_next_without_the_bar_goes_on_beside_the_window() {
     assert_eq!((slow.goes_on(), slow.selection()), (0, SECOND));
     assert!(!bar_open(&slow.workspace));
     // Another text has other matches, also right behind the cursor.
-    place(&mut slow.workspace, 0);
+    place(&slow.workspace, 0);
     slow.typed("ab ab ");
     assert!(slow.tasks().is_empty(), "nobody asks for them yet");
     slow.key(Key::Home);
@@ -287,7 +287,7 @@ fn find_next_without_the_bar_goes_on_beside_the_window() {
     assert!(!bar_open(&slow.workspace));
     // The matches of a scope are not all there are.
     let mut scoped = Slow::searching();
-    select(&mut scoped.workspace, 3..8);
+    select(&scoped.workspace, 3..8);
     scoped.run(Command::ToggleInSelection);
     scoped.goes_on();
     assert_eq!(
@@ -303,7 +303,7 @@ fn find_next_without_the_bar_goes_on_beside_the_window() {
     );
     // At the end the bar opens to say so, with the keys left to the text.
     let last = text(&slow.workspace).len() - 4;
-    select(&mut slow.workspace, last..last + 2);
+    select(&slow.workspace, last..last + 2);
     slow.run(Command::FindNext);
     assert_eq!(slow.goes_on(), 0);
     let bar = slow.workspace.tabs[0].bar.as_ref().expect("an open bar");
@@ -394,7 +394,7 @@ fn replacing_waits_for_the_matches() {
     let mut slow = replacing();
     slow.goes_on();
     slow.run(Command::ReplaceAll);
-    place(&mut slow.workspace, 3);
+    place(&slow.workspace, 3);
     slow.goes_on();
     assert_eq!(text(&slow.workspace), large());
     slow.workspace.search.replacement.set("Y");
@@ -437,7 +437,7 @@ fn a_text_that_was_locked_meanwhile_is_not_replaced() {
 fn a_change_of_the_text_moves_its_matches_along_until_they_are_found_again() {
     let mut slow = Slow::searching();
     slow.workspace.leave_search();
-    place(&mut slow.workspace, 0);
+    place(&slow.workspace, 0);
     slow.typed("ab ");
     assert!(slow.tasks().is_empty(), "the typing has not paused yet");
     // The cursor stands before the first one, and the new one is not known.
@@ -459,7 +459,7 @@ fn a_change_of_the_text_moves_its_matches_along_until_they_are_found_again() {
     // Where the next match is none any more, a step waits for the search,
     // which then begins at once.
     slow.workspace.leave_search();
-    select(&mut slow.workspace, 1..2);
+    select(&slow.workspace, 1..2);
     slow.key(Key::Backspace);
     slow.run(Command::FindPrevious);
     assert_eq!(slow.selection(), 1..1);
@@ -475,7 +475,7 @@ fn a_query_that_comes_once_more_goes_to_a_match_of_the_text_as_it_is() {
     let mut slow = Slow::searching();
     // The first one is none any more, but moved along.
     slow.workspace.leave_search();
-    select(&mut slow.workspace, 1..2);
+    select(&slow.workspace, 1..2);
     slow.typed("x");
     assert!(text(&slow.workspace).starts_with("ax\n  ab\n"));
     assert!(slow.tasks().is_empty(), "the typing has not paused yet");
@@ -497,9 +497,9 @@ fn a_match_typed_behind_the_last_one_is_not_passed_over() {
     let mut slow = Slow::searching();
     slow.workspace.leave_search();
     let end = text(&slow.workspace).len();
-    place(&mut slow.workspace, end);
+    place(&slow.workspace, end);
     slow.typed("ab");
-    place(&mut slow.workspace, THIRD.end);
+    place(&slow.workspace, THIRD.end);
     // The matches that moved along end there, which says nothing yet.
     slow.run(Command::FindNext);
     assert_eq!(note(&slow.workspace), None);
@@ -531,7 +531,7 @@ fn what_was_found_in_the_text_before_a_change_says_nothing() {
 fn a_match_whose_text_is_gone_is_none_at_once() {
     let mut slow = Slow::searching();
     slow.workspace.leave_search();
-    select(&mut slow.workspace, FIRST);
+    select(&slow.workspace, FIRST);
     slow.key(Key::Delete);
     assert!(slow.tasks().is_empty(), "the typing has not paused yet");
     assert_eq!((slow.counter(), slow.marks()), ("2 matches".to_owned(), 1));
@@ -603,7 +603,7 @@ fn back_returns_from_a_step_that_came_later() {
     slow.typed("ab");
     slow.goes_on();
     slow.key(Key::Escape);
-    place(&mut slow.workspace, 0);
+    place(&slow.workspace, 0);
     slow.typed("y");
     slow.run(Command::FindNext);
     assert_eq!(slow.selection(), 1..1);
@@ -647,7 +647,7 @@ fn an_empty_match_right_behind_the_last_one_listed_is_none() {
     let matches = &list.list.as_ref().expect("the matches").matches;
     assert_eq!(matches[..3], [0..0, 1..2, 3..3]);
     assert_eq!(matches.last(), Some(&(last..last + 1)));
-    select(&mut slow.workspace, last..last + 1);
+    select(&slow.workspace, last..last + 1);
     slow.run(Command::FindNext);
     slow.goes_on();
     assert_eq!(slow.selection(), last + 2..last + 2);
@@ -690,7 +690,7 @@ fn a_match_that_is_selected_beyond_the_list_is_replaced() {
     slow.typed("word");
     slow.workspace.search.replacement.set("Z");
     let at = 5 * (LIMIT + 5);
-    select(&mut slow.workspace, at..at + 4);
+    select(&slow.workspace, at..at + 4);
     slow.run(Command::ReplaceMatch);
     assert_eq!(text(&slow.workspace)[at - 5..at + 7], *"word\nZ\nword\n");
     assert_eq!(slow.selection(), at + 2..at + 6);
@@ -730,7 +730,7 @@ fn the_matches_beyond_the_list_are_looked_for_from_the_cursor() {
     // another place.
     slow.workspace.leave_search();
     slow.run(Command::FindPrevious);
-    place(&mut slow.workspace, last - 50);
+    place(&slow.workspace, last - 50);
     assert_eq!(
         (slow.goes_on(), slow.selection()),
         (1, last - 50..last - 50)
@@ -738,20 +738,20 @@ fn the_matches_beyond_the_list_are_looked_for_from_the_cursor() {
     slow.run(Command::FindPrevious);
     assert_eq!(slow.goes_on(), 1);
     assert_eq!(slow.selection(), last - 55..last - 51);
-    place(&mut slow.workspace, last);
+    place(&slow.workspace, last);
     // Nor is what was found in the text before a change.
     let at = last - 100;
-    place(&mut slow.workspace, at);
+    place(&slow.workspace, at);
     slow.run(Command::FindPrevious);
-    place(&mut slow.workspace, 0);
+    place(&slow.workspace, 0);
     assert_eq!((slow.goes_on(), slow.selection()), (1, 0..0));
-    select(&mut slow.workspace, at - 5..at - 4);
+    select(&slow.workspace, at - 5..at - 4);
     slow.typed("v");
-    place(&mut slow.workspace, at);
+    place(&slow.workspace, at);
     slow.run(Command::FindPrevious);
     assert!(slow.goes_on() > 0);
     assert_eq!(slow.selection(), at - 10..at - 6);
-    place(&mut slow.workspace, last);
+    place(&slow.workspace, last);
     // After a change the window wakes up at the end of the pause, but not
     // while a search runs, whose end it is told.
     slow.typed(" ");

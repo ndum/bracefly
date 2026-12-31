@@ -115,9 +115,10 @@ impl TextView {
         let from = self.text.line_to_byte(first);
         let (mut before, mut tokens) = (String::new(), Vec::new());
         for number in first..=line {
-            let end = match number == line {
-                true => self.cursor,
-                false => self.text.line_to_byte(number + 1),
+            let end = if number == line {
+                self.cursor
+            } else {
+                self.text.line_to_byte(number + 1)
             };
             let content = self
                 .text
@@ -143,10 +144,16 @@ impl TextView {
     }
 
     /// Puts `word` in the place of the letters `typed` before every cursor, as
-    /// one step of undo.
+    /// one step of undo. Where other letters stand there, nothing changes.
     pub(crate) fn complete(&mut self, typed: &str, word: &str, viewport: &Viewport) {
         self.for_each_cursor(viewport, |view, _| {
-            let start = view.cursor.saturating_sub(typed.len());
+            let start = view.cursor.checked_sub(typed.len());
+            let Some(start) = start.filter(|at| view.text.is_char_boundary(*at)) else {
+                return false;
+            };
+            if view.text.slice_to_string(start..view.cursor) != typed {
+                return false;
+            }
             view.replace(start..view.cursor, word, EditKind::Other, viewport);
             true
         });
@@ -256,6 +263,23 @@ mod tests {
         assert!(view.typed_word().is_some());
         command(&mut view, Command::SelectAll);
         assert_eq!(view.typed_word(), None);
+    }
+
+    /// A cursor can have gone elsewhere since the letters were read.
+    #[test]
+    fn a_word_goes_only_where_its_letters_stand() {
+        for (text, at, expected) in [
+            ("geb", 3, "getElementById"),
+            ("abc", 3, "abc"),
+            ("geb", 2, "geb"),
+            // The letters would begin in the middle of a character.
+            ("\u{6F22}\u{E9}", 5, "\u{6F22}\u{E9}"),
+        ] {
+            let mut view = view(text, Language::JavaScript);
+            view.put_cursor(at);
+            view.complete("geb", "getElementById", &viewport(160));
+            assert_eq!(view.text.to_string(), expected, "{text}, {at}");
+        }
     }
 
     #[test]

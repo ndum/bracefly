@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 pub(crate) use self::keys::{Mouse, key, mouse, pasted};
 use self::screen::{Emulator, Tones};
@@ -76,11 +77,24 @@ pub struct Running {
     pub errors: Option<Box<dyn Read + Send>>,
     /// The program itself.
     pub program: Arc<dyn Program>,
-    /// Whether the console of Windows stands between the program and the
-    /// terminal. It keeps a screen of its own, which it draws again after every
-    /// change of its size, and there every character takes at least one cell,
-    /// also a mark over another one.
-    pub has_console: bool,
+    /// What stands between it and the terminal.
+    pub between: Between,
+}
+
+/// What stands between a program and its terminal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Between {
+    /// Nothing that changes what the two say: a pseudo terminal or a pipe.
+    #[default]
+    Nothing,
+    /// The console of Windows. It keeps a screen of its own, which it draws again
+    /// after every change of its size, and there every character takes at least
+    /// one cell, also a mark over another one.
+    Console,
+    /// The older one of Windows 10. It ends a line that it breaks like any other one,
+    /// and at another width it leaves the lines where they are. It drops the marks
+    /// around a text that is pasted, and takes an answer in words for keys.
+    OldConsole,
 }
 
 /// A program that the editor started, for the time that it runs.
@@ -155,12 +169,12 @@ impl Terminal {
             input: to_program,
             output,
             program,
-            has_console,
+            between,
             ..
         } = running;
         let ended = Arc::clone(&program);
         let shared = Arc::new(Shared {
-            emulator: Mutex::new(Emulator::new(size, tones, has_console)),
+            emulator: Mutex::new(Emulator::new(size, tones, between)),
             is_wanted: AtomicBool::new(false),
             is_told: AtomicBool::new(false),
             has_ended: AtomicBool::new(false),
@@ -194,7 +208,7 @@ impl Terminal {
     pub(crate) fn without_program(size: Size, tones: Tones) -> Self {
         Self {
             shared: Arc::new(Shared {
-                emulator: Mutex::new(Emulator::new(size, tones, false)),
+                emulator: Mutex::new(Emulator::new(size, tones, Between::Nothing)),
                 is_wanted: AtomicBool::new(false),
                 is_told: AtomicBool::new(false),
                 has_ended: AtomicBool::new(false),
@@ -234,6 +248,15 @@ impl Terminal {
         self.shared.is_told.store(false, Ordering::Release);
     }
 
+    /// How long the window waits with what there is to show, because the program says that
+    /// its frame is not whole yet. It hears of the end of the frame like of anything new.
+    pub(crate) fn hold(&self) -> Option<Duration> {
+        self.look().screen.hold().filter(|_| !self.has_ended())?;
+        // From now on it does; the frame can have ended just before.
+        self.begin_frame();
+        self.look().screen.hold()
+    }
+
     /// Sends `bytes` to the program as if they were typed.
     pub(crate) fn send(&self, bytes: Vec<u8>) {
         if !bytes.is_empty() {
@@ -247,11 +270,19 @@ impl Terminal {
     /// numbers now.
     pub(crate) fn resize(&mut self, size: Size) -> bool {
         let before = std::mem::replace(&mut self.size, size);
-        if size != before {
-            self.look().screen.resize(size);
-            self.program.resize(size);
+        if size == before {
+            return false;
         }
-        size.columns != before.columns
+        let has_moved = {
+            let screen = &mut self.look().screen;
+            let top = screen.top();
+            screen.resize(size);
+            // The lines of the second screen are counted from the end of the past, which
+            // the first one makes longer or shorter behind it.
+            screen.is_second() && screen.top() != top
+        };
+        self.program.resize(size);
+        has_moved || size.columns != before.columns
     }
 
     pub(crate) const fn size(&self) -> Size {
@@ -322,22 +353,19 @@ impl Drop for Terminal {
 /// answers that the program gets to `input`, and tells the window of news.
 fn read(output: impl Read, shared: &Shared, input: &Sender<Vec<u8>>, tell: &impl Fn()) {
     streams::read(output, |bytes| {
-        let (mut answers, mut is_held) = (Vec::new(), false);
+        let mut answers = Vec::new();
         // A few bytes can fill the whole screen, so the window gets its turn between them.
         for part in bytes.chunks(PORTION) {
             while shared.is_wanted.load(Ordering::Acquire) {
                 std::thread::yield_now();
             }
-            let mut emulator = shared.lock();
-            answers.extend(emulator.feed(part));
-            is_held = emulator.screen.is_held();
+            answers.extend(shared.lock().feed(part));
         }
         if !answers.is_empty() && shared.unread.load(Ordering::Acquire) < UNREAD {
             shared.unread.fetch_add(answers.len(), Ordering::AcqRel);
             let _ = input.send(answers);
         }
-        // A program can say that its frame is not whole yet.
-        if !is_held && !shared.is_told.swap(true, Ordering::AcqRel) {
+        if !shared.is_told.swap(true, Ordering::AcqRel) {
             tell();
         }
     });

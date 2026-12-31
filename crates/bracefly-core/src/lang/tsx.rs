@@ -13,7 +13,7 @@ pub(super) const DEFINITION: Definition = Definition {
     comments: CommentMarks::SLASHES,
     quotes: &['"', '\'', '`'],
     blocks: Blocks {
-        tags: Tags::Html,
+        tags: Tags::Jsx,
         ..Blocks::NONE
     },
     lexer: Lexer::Own(|text, base, state, tokens| {

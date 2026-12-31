@@ -219,7 +219,7 @@ fn a_text_without_tokens_keeps_nothing_for_its_lines() {
 }
 
 /// Pieces of text that start, end or nest what the lexers keep track of.
-const PIECES: &[&str] = &[
+pub(super) const PIECES: &[&str] = &[
     "pub",
     "pub(crate) ",
     "\"",
@@ -387,6 +387,46 @@ const PIECES: &[&str] = &[
     "key = ",
     "\\",
 ];
+
+/// The window asks for the lines in sight with each frame. The tokens of a long one are kept,
+/// and they are those of its text as it is.
+#[test]
+fn the_tokens_of_a_long_line_are_found_once() {
+    let long = "let a = \"b\"; ".repeat(100);
+    let text = |first: &str| format!("{first}\n{long}\n{long}\nlet a;\n");
+    let mut rope = Rope::from(text("let b;").as_str());
+    let mut highlight = Highlight::new(Language::Rust);
+    let looked = |highlight: &mut Highlight, rope: &Rope| {
+        highlight.prepare(rope, 9);
+        let mut fresh = Highlight::new(Language::Rust);
+        fresh.prepare(rope, 9);
+        for line in 0..rope.len_lines() {
+            let tokens = |own: &Highlight| {
+                let mut tokens = vec![Token {
+                    start: 0,
+                    kind: TokenKind::Text,
+                }];
+                own.tokens(rope, line, &mut tokens);
+                tokens
+            };
+            assert_eq!(tokens(highlight), tokens(&fresh), "line {line}");
+        }
+        highlight.kept.borrow().lexed
+    };
+    assert_eq!(looked(&mut highlight, &rope), 2);
+    assert_eq!(looked(&mut highlight, &rope), 2);
+    // One that changes, and all of them where a comment begins above.
+    let at = rope.line_to_byte(2) + 4;
+    rope.replace(at..at + 1, "c");
+    highlight.edited(&rope, at, 1, 5);
+    assert_eq!(looked(&mut highlight, &rope), 3);
+    rope.replace(0..6, "/* b;");
+    highlight.edited(&rope, 0, 5, 5);
+    assert_eq!(looked(&mut highlight, &rope), 5);
+    highlight.set_language(Language::C);
+    highlight.set_language(Language::Rust);
+    assert_eq!(looked(&mut highlight, &rope), 2);
+}
 
 #[test]
 fn no_lexer_panics_on_odd_text_or_states() {

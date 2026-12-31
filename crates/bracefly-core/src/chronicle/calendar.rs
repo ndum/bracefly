@@ -89,22 +89,23 @@ const fn days_to(year: i64, month: i64, day: i64) -> i64 {
     year.div_euclid(400) * 146_097 + days - 719_468
 }
 
+/// The numbers in `text`, each with as many digits as `lengths` says.
+fn numbers<const N: usize>(text: &str, between: char, lengths: [usize; N]) -> Option<[i64; N]> {
+    let mut parts = text.split(between);
+    let mut numbers = [0; N];
+    for (number, length) in numbers.iter_mut().zip(lengths) {
+        let part = parts.next()?;
+        let is_whole = part.len() == length && part.bytes().all(|byte| byte.is_ascii_digit());
+        *number = part.parse().ok().filter(|_| is_whole)?;
+    }
+    parts.next().is_none().then_some(numbers)
+}
+
 /// The seconds from the start of 1970 to the moment `text`, which is written as servers
 /// do: `2026-12-29T14:03:22Z`, also with parts of a second, and with the time ahead of
 /// Greenwich in the place of the `Z`. `None` for something else.
 pub(crate) fn seconds_in(text: &str) -> Option<i64> {
     let (day, time) = text.split_once('T')?;
-    /// The numbers in `text`, each with as many digits as `lengths` says.
-    fn numbers<const N: usize>(text: &str, between: char, lengths: [usize; N]) -> Option<[i64; N]> {
-        let mut parts = text.split(between);
-        let mut numbers = [0; N];
-        for (number, length) in numbers.iter_mut().zip(lengths) {
-            let part = parts.next()?;
-            let is_whole = part.len() == length && part.bytes().all(|byte| byte.is_ascii_digit());
-            *number = part.parse().ok().filter(|_| is_whole)?;
-        }
-        parts.next().is_none().then_some(numbers)
-    }
     let [year, month, day] = numbers(day, '-', [4, 2, 2])?;
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;

@@ -1,12 +1,10 @@
 //! What keeps the program apart from its surroundings, before it does anything else.
 
 use crate::size;
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
-use windows::Win32::System::LibraryLoader::{
-    LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories,
+use crate::win32::{
+    CloseHandle, GetCurrentProcess, GetTokenInformation, HANDLE, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    OpenProcessToken, SetDefaultDllDirectories, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 /// How the variables begin that are for checks of the editor.
 const OWN: &str = "BRACEFLY_";
@@ -28,7 +26,8 @@ pub unsafe fn stand_apart() {
     unsafe {
         let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     }
-    if !is_elevated() {
+    // SAFETY: the pseudo handle of this process, which needs no closing.
+    if !is_elevated(unsafe { GetCurrentProcess() }) {
         return;
     }
     let own = std::env::vars_os().map(|(name, _)| name);
@@ -43,15 +42,16 @@ pub unsafe fn stand_apart() {
     }
 }
 
-/// Whether this process has the rights of an administrator.
-fn is_elevated() -> bool {
+/// Whether the process at `process`, a handle that may be asked, has the rights of an
+/// administrator.
+pub(crate) fn is_elevated(process: HANDLE) -> bool {
     let mut token = HANDLE::default();
     let mut elevation = TOKEN_ELEVATION::default();
     let mut length = 0;
-    // SAFETY: a query of the token of this process, which is closed after it, into a
+    // SAFETY: a query of the token of the process, which is closed after it, into a
     // structure of the size that is given.
     unsafe {
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token).is_err() {
+        if OpenProcessToken(process, TOKEN_QUERY, &raw mut token).is_err() {
             return false;
         }
         let known = GetTokenInformation(

@@ -9,7 +9,7 @@
 
 mod tables;
 
-/// The Grapheme_Cluster_Break property of UAX #29.
+/// The `Grapheme_Cluster_Break` property of UAX #29.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GraphemeBreak {
     /// None of the others.
@@ -42,7 +42,7 @@ pub(crate) enum GraphemeBreak {
     Lvt,
 }
 
-/// The Indic_Conjunct_Break property of rule GB9c.
+/// The `Indic_Conjunct_Break` property of rule `GB9c`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConjunctBreak {
     /// None of the others.
@@ -72,7 +72,7 @@ fn contains(table: &[(u32, u32)], character: char) -> bool {
     table.get(index).is_some_and(|&(first, _)| first <= code)
 }
 
-/// The Grapheme_Cluster_Break property of `character`.
+/// The `Grapheme_Cluster_Break` property of `character`.
 pub(crate) fn grapheme_break(character: char) -> GraphemeBreak {
     lookup(tables::GRAPHEME_BREAK, character, GraphemeBreak::Other)
 }
@@ -208,7 +208,7 @@ pub(crate) fn is_emoji(cluster: &str) -> bool {
     }
 }
 
-/// Whether `character` has the property Emoji_Presentation: the regional
+/// Whether `character` has the property `Emoji_Presentation`: the regional
 /// indicators, the skin tones, and the wide ones among the pictographic
 /// characters, but for some signs of Chinese and Japanese text.
 fn is_emoji_by_itself(character: char) -> bool {
@@ -248,11 +248,15 @@ enum Pictographic {
     /// No sequence.
     #[default]
     None,
-    /// An Extended_Pictographic character and Extend characters after it.
+    /// An `Extended_Pictographic` character and Extend characters after it.
     Started,
     /// Such a start and a zero width joiner after it.
     Joined,
 }
+
+/// The most characters of a cluster. The rules know no end: any number of accents can stand
+/// behind a letter, and all of them would lie in its cell. What people write has a dozen.
+pub(crate) const LONGEST: u8 = 32;
 
 /// Finds the boundaries of extended grapheme clusters in a run of
 /// characters, one character at a time, from the start of a text or from a
@@ -264,8 +268,10 @@ pub(crate) struct Segmenter {
     indicators: usize,
     pictographic: Pictographic,
     /// Whether a linker with Extend characters after it came just before,
-    /// for rule GB9c.
+    /// for rule `GB9c`.
     linker: bool,
+    /// How many characters the cluster has so far.
+    length: u8,
 }
 
 impl Segmenter {
@@ -278,6 +284,19 @@ impl Segmenter {
     /// Takes the next character; returns whether a cluster boundary lies
     /// before it.
     pub(crate) fn next(&mut self, character: char) -> bool {
+        let length = self.length;
+        let mut boundary = self.has_boundary(character);
+        if !boundary && length >= LONGEST {
+            // The next cluster begins here, as if nothing came before it.
+            *self = Self::default();
+            boundary = self.has_boundary(character);
+        }
+        self.length = if boundary { 1 } else { length + 1 };
+        boundary
+    }
+
+    /// The same by the rules alone, which know no longest cluster.
+    fn has_boundary(&mut self, character: char) -> bool {
         use GraphemeBreak::{
             Control, Cr, Extend, L, Lf, Lv, Lvt, Other, Prepend, RegionalIndicator, SpacingMark, T,
             V, Zwj,
@@ -393,6 +412,34 @@ mod tests {
         assert!(count > 800, "only {count} cases");
     }
 
+    /// Any number of characters can join another one, and a line of nothing else would lie in
+    /// a single cell.
+    #[test]
+    fn a_cluster_has_an_end() {
+        for (first, joins) in [
+            ("a", "\u{301}"),
+            ("", "\u{200D}"),
+            ("", "\u{600}"),
+            ("\u{1F469}", "\u{200D}\u{1F469}"),
+            ("\u{1100}", "\u{1100}"),
+            ("\u{915}", "\u{94D}\u{915}"),
+        ] {
+            let text = first.to_owned() + &joins.repeat(1_000);
+            let bounds = boundaries(&text);
+            let mut ends = vec![0];
+            for cluster in clusters(&text) {
+                let count = cluster.chars().count();
+                ends.push(ends[ends.len() - 1] + cluster.len());
+                let is_last = ends[ends.len() - 1] == text.len();
+                assert!(
+                    count == 32 || is_last && count < 32,
+                    "{first:?} {joins:?} {count}"
+                );
+            }
+            assert_eq!(ends, bounds, "{first:?} {joins:?}");
+        }
+    }
+
     #[test]
     fn clusters_and_widths_of_common_text() {
         // A letter with a combining accent, a flag, a family emoji and a
@@ -427,8 +474,14 @@ mod tests {
         }
         // An accent, a vowel sign, the joiner and a selector show on another
         // character; a skin tone has a look of its own.
-        assert!(['\u{301}', '\u{93E}', '\u{200D}', '\u{FE0F}'].map(is_mark) == [true; 4]);
-        assert!(['a', 'é', '中', '\u{1F3FD}', '\u{202E}'].map(is_mark) == [false; 5]);
+        assert_eq!(
+            ['\u{301}', '\u{93E}', '\u{200D}', '\u{FE0F}'].map(is_mark),
+            [true; 4]
+        );
+        assert_eq!(
+            ['a', 'é', '中', '\u{1F3FD}', '\u{202E}'].map(is_mark),
+            [false; 5]
+        );
     }
 
     #[test]
@@ -488,9 +541,12 @@ mod tests {
 
     #[test]
     fn common_characters_have_the_properties_the_segmenter_takes_for_granted() {
-        assert!([' ', '~'].map(is_plain) == [true; 2]);
-        assert!(['é', 'ß', 'λ', 'Ж', '«', '’', '…', '€'].map(is_plain_narrow) == [true; 8]);
-        assert!(['中', 'あ', 'カ'].map(is_plain_wide) == [true; 3]);
+        assert_eq!([' ', '~'].map(is_plain), [true; 2]);
+        assert_eq!(
+            ['é', 'ß', 'λ', 'Ж', '«', '’', '…', '€'].map(is_plain_narrow),
+            [true; 8]
+        );
+        assert_eq!(['中', 'あ', 'カ'].map(is_plain_wide), [true; 3]);
         for character in ('\0'..=char::MAX).filter(|character| is_common(*character)) {
             assert_eq!(grapheme_break(character), GraphemeBreak::Other);
             assert_eq!(conjunct_break(character), ConjunctBreak::None);

@@ -390,6 +390,8 @@ pub(crate) fn formatted(text: &str, level: &str, cells: usize) -> Result<String,
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+
     use super::{Fault, formatted};
     use crate::json::Json;
     use crate::testing::Random;
@@ -527,7 +529,7 @@ mod tests {
                     }
                     blank(random, out);
                     if !is_list {
-                        out.push_str(&format!("\"n{index}\""));
+                        let _ = write!(out, "\"n{index}\"");
                         blank(random, out);
                         out.push(':');
                     }

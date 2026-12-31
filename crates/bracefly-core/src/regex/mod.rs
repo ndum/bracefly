@@ -108,7 +108,7 @@ impl Cache {
     /// DFAs count over all the texts how far they get with their states, so
     /// that many small texts are no reason to give up, and where they gave
     /// up on one, they are asked again for the next.
-    fn enter_text(&mut self, length: usize) {
+    const fn enter_text(&mut self, length: usize) {
         self.forward.leave_text(self.text);
         self.reverse.leave_text(self.text);
         self.text = length;
@@ -223,7 +223,7 @@ impl Regex {
 
     /// How many groups the expression has, the whole match counted.
     #[must_use]
-    pub fn group_count(&self) -> usize {
+    pub const fn group_count(&self) -> usize {
         self.names.len()
     }
 

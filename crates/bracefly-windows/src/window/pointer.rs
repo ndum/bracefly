@@ -1,23 +1,20 @@
 //! The mouse over a window and its title bar, and how the pointer looks.
 
+use bracefly_core::ui::{Command, Event, MouseAction, PointerShape, TitlePart};
+
 use super::{BUSY, dispatch, drawing::viewport, quiet};
 use super::{Message, State};
 use crate::keyboard::modifiers;
 use crate::mouse::{lines_of_a_notch, point, wheel};
 use crate::size;
 use crate::title_bar;
-use bracefly_core::ui::{Command, Event, MouseAction, PointerShape, TitlePart};
-use windows::Win32::Foundation::{LRESULT, POINT};
-use windows::Win32::Graphics::Gdi::ScreenToClient;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+use crate::win32::{
+    BOOL, GetCursor, GetCursorPos, GetMessageTime, IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_SIZENS,
+    IDC_SIZEWE, LRESULT, LoadCursorW, POINT, ReleaseCapture, SPI_GETMOUSEVANISH,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ScreenToClient, SetCapture, SetCursor,
+    SystemParametersInfoW, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+    WM_MOUSEHWHEEL, WM_MOUSEMOVE, XBUTTON1, XBUTTON2,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursor, GetCursorPos, GetMessageTime, IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_SIZENS,
-    IDC_SIZEWE, LoadCursorW, SPI_GETMOUSEVANISH, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetCursor,
-    SystemParametersInfoW, WM_MOUSEHWHEEL, WM_MOUSEMOVE, XBUTTON1, XBUTTON2,
-};
-use windows::core::BOOL;
 
 /// The left button goes down.
 ///

@@ -5,10 +5,13 @@ mod line;
 mod objc;
 mod types;
 
+use std::borrow::Cow;
 use std::ops::Range;
+use std::time::{Duration, Instant};
 
 use line::{Place, declared, held, own_field};
 
+use super::expression::without_texts;
 use super::pieces::{Piece, Sort, pieces};
 use super::{Defined, Kind, Shape};
 use crate::lang::Language;
@@ -22,12 +25,14 @@ use crate::theme::TokenKind;
 const MOST: usize = 20_000;
 /// How many names back a field is looked for that a function gives to its object again.
 const BACK: usize = 1_000;
-/// How much of what a function takes is kept, in bytes, and over how many lines
-/// it is followed.
+/// How much of what a function takes is kept, in bytes, and of any other text; and over how
+/// many lines a function is followed.
 const LONGEST: usize = 400;
 const LINES: usize = 60;
-/// The cells of a tab.
-const TAB: usize = 4;
+/// The most pieces of a line that is looked at, and how long a text is read: one can be made
+/// so that every line takes its time. A long text in quotation marks is a single piece.
+const PIECES: usize = 1_000;
+const PATIENCE: Duration = Duration::from_secs(if cfg!(debug_assertions) { 20 } else { 1 });
 /// The words that begin more of a head.
 static GOES_ON: Words = words!("extends implements permits throws where with");
 /// Those before the fields that a constructor makes of what it takes.
@@ -119,15 +124,6 @@ struct Open {
     lines: usize,
 }
 
-/// The cells of blanks before `line`.
-fn indentation(line: &str) -> usize {
-    let blanks = line.chars().take_while(|own| matches!(own, ' ' | '\t'));
-    blanks.fold(0, |cells, blank| match blank {
-        '\t' => cells + TAB - cells % TAB,
-        _ => cells + 1,
-    })
-}
-
 /// What `text` in `language` defines, which is lexed within `limits`.
 pub(super) fn scan(text: &Rope, language: Language, limits: Limits) -> Vec<Defined> {
     scan_in(text, (language, language), limits, None).names
@@ -164,6 +160,7 @@ pub(super) fn scan_in(
     }
     let mut state = State::default();
     let (mut tokens, mut content) = (Vec::new(), String::new());
+    let begun = Instant::now();
     for number in 0..text.len_lines() {
         content.clear();
         for chunk in text.chunks(text.line_range(number)) {
@@ -184,7 +181,7 @@ pub(super) fn scan_in(
                 reader.line(number, &line[part], &tokens);
             }
         }
-        if reader.found.names.len() >= MOST {
+        if reader.found.names.len() >= MOST || begun.elapsed() > PATIENCE {
             break;
         }
     }
@@ -216,6 +213,26 @@ fn tokens_in(tokens: &[Token], part: &Range<usize>) -> Vec<Token> {
         ..*token
     });
     std::iter::once(first).chain(others).collect()
+}
+
+/// As much of `text` as is kept: a line can hold a thousand names that share one long type.
+fn cut(text: &str) -> &str {
+    &text[..text.floor_char_boundary(LONGEST)]
+}
+
+/// What is kept of `gives`, the type or the value of a name. The texts in a long value say
+/// nothing that counts. Of one that is long without them nothing is kept, because its
+/// beginning alone can have another type.
+fn kept(gives: &str) -> Cow<'_, str> {
+    if gives.len() <= LONGEST || !gives.starts_with(['=', '*']) {
+        return cut(gives).into();
+    }
+    let short = without_texts(gives);
+    if short.len() <= LONGEST {
+        short.into()
+    } else {
+        "".into()
+    }
 }
 
 struct Reader {
@@ -256,7 +273,9 @@ impl Reader {
         }
         if let Some(open) = self.open.take() {
             let pieces = pieces(line, tokens, self.language);
-            self.follow(open, number, line, &pieces);
+            if pieces.len() <= PIECES {
+                self.follow(open, number, line, &pieces);
+            }
             return;
         }
         let Some(first) = line.trim_start().chars().next() else {
@@ -298,7 +317,7 @@ impl Reader {
             return;
         }
         let pieces = pieces(line, tokens, self.language);
-        let Some(first) = pieces.first() else {
+        let Some(first) = pieces.first().filter(|_| pieces.len() <= PIECES) else {
             return;
         };
         if pieces.iter().all(|piece| piece.sort == Sort::Text) {
@@ -440,7 +459,7 @@ impl Reader {
 
     /// How far `line` is indented. What nobody indents counts as if somebody did.
     fn level(&self, line: &str) -> usize {
-        indentation(line) + usize::from(self.is_between)
+        outline::indentation(line) + usize::from(self.is_between)
     }
 
     /// Notes in which type the cursor lies, whose line is `line`.
@@ -465,11 +484,11 @@ impl Reader {
 
     fn add(&mut self, (name, kind): (&str, Kind), owner: &str, takes: &str, gives: &str) {
         self.found.names.push(Defined {
-            name: name.into(),
+            name: cut(name).into(),
             kind,
-            owner: owner.into(),
-            takes: takes.into(),
-            gives: gives.into(),
+            owner: cut(owner).into(),
+            takes: cut(takes).into(),
+            gives: kept(gives).into(),
             is_static: false,
             is_shut: false,
         });
@@ -478,8 +497,8 @@ impl Reader {
     fn add_local(&mut self, line: usize, name: &str, gives: &str) {
         if self.cursor.is_some_and(|cursor| line <= cursor) {
             self.found.locals.push(Local {
-                name: name.to_owned(),
-                gives: gives.to_owned(),
+                name: cut(name).to_owned(),
+                gives: kept(gives).into_owned(),
                 line,
             });
         }

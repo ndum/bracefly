@@ -11,7 +11,6 @@
 //! a few runs. The first run after a start of the system reads the files
 //! from the disk; the later ones find them in the system's memory.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -70,13 +69,9 @@ fn measure_the_folder_search() {
                     ignore_case: !case,
                     whole_words: false,
                 };
-                let query = Query {
-                    root: root.clone(),
-                    regex: Regex::with_options(pattern, options).expect("a pattern"),
-                    patterns: Patterns::parse(patterns),
-                    include_ignored: false,
-                    unsaved: HashMap::new(),
-                };
+                let regex = Regex::with_options(pattern, options).expect("a pattern");
+                let mut query = Query::new(root.clone(), regex);
+                query.patterns = Patterns::parse(patterns);
                 let run = search(query, threads);
                 if best.is_none_or(|best| run.3 < best.3) {
                     best = Some(run);

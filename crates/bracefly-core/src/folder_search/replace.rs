@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use std::fs;
 use std::hash::{DefaultHasher, Hasher as _};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::SystemTime;
@@ -22,7 +22,8 @@ use super::{FileMatches, Run, matches};
 use crate::chronicle::{self, Chronicle, Former};
 use crate::editorconfig::Conventions;
 use crate::encoding::{self, Encoding, Lacking};
-use crate::file::{Endings, LineEnding, Lock, ReplaceFile};
+use crate::file::{Endings, Guarded, LineEnding, Lock, ReplaceFile, Torn};
+use crate::near::Followed;
 use crate::regex::{Cache, Haystack, Replacement, ReplacementError};
 use crate::replacements::Replacements;
 use crate::rope::{Rope, TextSummary};
@@ -190,6 +191,8 @@ pub(crate) enum Failure {
     Lacking(Lacking),
     /// The system did not let it be read or written.
     System(SystemError),
+    /// The same, in the middle of it: its new text is whole in this other file alone.
+    Torn(PathBuf),
     /// The editor failed.
     Broken,
 }
@@ -213,6 +216,13 @@ impl Failure {
             Self::Broken => ("internal error", "interner Fehler"),
             Self::Lacking(lacking) => return Cow::Owned(lacking.message(language)),
             Self::System(error) => return error.message(language),
+            Self::Torn(whole) => {
+                let whole = whole.display();
+                let english = format!("written only in part, the whole text is in {whole}");
+                let german =
+                    format!("nur teilweise geschrieben, der vollständige Text liegt in {whole}");
+                return Cow::Owned(language.pick(&english, &german).into_owned());
+            }
         };
         language.pick(english, german)
     }
@@ -330,6 +340,8 @@ pub(crate) type Outcome = Result<Option<Arc<TextChange>>, Failure>;
 pub(crate) struct Task {
     pub(crate) path: PathBuf,
     pub(crate) step: Step,
+    /// The links to other computers that the user has agreed to.
+    pub(crate) followed: Followed,
 }
 
 /// A file's new content, not written yet.
@@ -341,21 +353,26 @@ struct Prepared {
     content: Vec<u8>,
 }
 
-/// The file at `path` as the system describes it. The search follows no
-/// links, so one that lies there now took the place of the file.
-fn look_at(path: &Path) -> Result<FileStamp, Failure> {
-    let metadata = fs::symlink_metadata(path).map_err(|error| Failure::reading(&error))?;
-    if !metadata.is_file() {
-        return Err(Failure::Changed);
-    }
-    FileStamp::from_metadata(&metadata).map_err(|error| Failure::reading(&error))
-}
-
 impl Task {
+    /// The file as the system describes it. The search follows no links, so one that lies
+    /// there now took the place of the file, and one to another computer on the way there
+    /// is asked for nothing.
+    fn look_at(&self) -> Result<FileStamp, Failure> {
+        if !self.followed.reaches(&self.path) {
+            return Err(Failure::Changed);
+        }
+        let metadata =
+            fs::symlink_metadata(&self.path).map_err(|error| Failure::reading(&error))?;
+        if !metadata.is_file() {
+            return Err(Failure::Changed);
+        }
+        FileStamp::from_metadata(&metadata).map_err(|error| Failure::reading(&error))
+    }
+
     /// Reads the file and makes its new content; `None` when it is already
     /// as it is to be.
     fn prepare(&self, cache: &mut Option<Cache>) -> Result<Option<Prepared>, Failure> {
-        let stamp = look_at(&self.path)?;
+        let stamp = self.look_at()?;
         let bytes = fs::read(&self.path).map_err(|error| Failure::reading(&error))?;
         let single_byte = || Conventions::default().of(&self.path).single_byte();
         let file = encoding::decode(&bytes, single_byte).ok_or(Failure::Changed)?;
@@ -402,8 +419,19 @@ impl Task {
                         std::mem::take(&mut prepared.before),
                         prepared.stamp.modified,
                     );
-                    let change = self.write(prepared, replace)?;
-                    if keeper.keeps() && chronicle::fits(before.len()) {
+                    let keeps = keeper.keeps() && chronicle::fits(before.len());
+                    let change = self.write(prepared, replace).inspect_err(|failure| {
+                        // Its old text is nowhere else any more.
+                        if keeps && matches!(failure, Failure::Torn(_)) {
+                            let former = Former {
+                                text: Rope::from(&*before),
+                                since,
+                                is_own: false,
+                            };
+                            keeper.keep(&self.path, &[former]);
+                        }
+                    })?;
+                    if keeps {
                         let places = change.places(self.step.way());
                         let after: String = places.pieces(&before).collect();
                         let texts = [(before, since, false), (after, SystemTime::now(), true)];
@@ -428,12 +456,19 @@ impl Task {
         prepared: Prepared,
         replace: &dyn ReplaceFile,
     ) -> Result<Arc<TextChange>, Failure> {
-        if look_at(&self.path)? != prepared.stamp {
+        let fits = || self.look_at().is_ok_and(|stamp| stamp == prepared.stamp);
+        if !fits() {
             return Err(Failure::Changed);
         }
-        replace
-            .replace_file(&self.path, &prepared.content)
-            .map_err(|error| Failure::System(error.into()))?;
+        let guarded = Guarded::new(&prepared.content, &fits);
+        let written = replace.replace_file(&self.path, &guarded);
+        if guarded.was_refused() {
+            return Err(Failure::Changed);
+        }
+        written.map_err(|error| match Torn::of(&error) {
+            Some(torn) => Failure::Torn(torn.whole.clone()),
+            None => Failure::System(error.into()),
+        })?;
         Ok(prepared.change)
     }
 }

@@ -32,18 +32,18 @@ pub fn encode_rgba(width: usize, height: usize, rgba: &[u8]) -> Vec<u8> {
     // Eight bits per channel, colour type 6 (RGBA), default compression,
     // filter and no interlace.
     header.extend_from_slice(&[8, 6, 0, 0, 0]);
-    chunk(&mut png, b"IHDR", &header);
-    chunk(&mut png, b"IDAT", &zlib_stored(&raw));
-    chunk(&mut png, b"IEND", &[]);
+    chunk(&mut png, *b"IHDR", &header);
+    chunk(&mut png, *b"IDAT", &zlib_stored(&raw));
+    chunk(&mut png, *b"IEND", &[]);
     png
 }
 
 /// Appends a chunk with its length and checksum.
-fn chunk(png: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
     let length = u32::try_from(data.len()).expect("a PNG chunk is shorter than 4 GiB");
     png.extend_from_slice(&length.to_be_bytes());
     let start = png.len();
-    png.extend_from_slice(kind);
+    png.extend_from_slice(&kind);
     png.extend_from_slice(data);
     let crc = crc32(&png[start..]);
     png.extend_from_slice(&crc.to_be_bytes());

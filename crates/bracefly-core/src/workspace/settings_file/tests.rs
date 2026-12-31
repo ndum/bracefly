@@ -342,14 +342,9 @@ fn ignored_files_leave_the_tree_and_come_back() {
 #[test]
 fn the_file_is_watched_wherever_it_lies_or_is_to_lie() {
     let place = folder("settings-watched", &[("app/a.txt", "one\n")]);
-    let entry = |folder: PathBuf, name: &str| Watch {
-        folder,
-        scope: Scope::Entry(name.into()),
-    };
-    let tree = Watch {
-        folder: place.join("app"),
-        scope: Scope::Tree,
-    };
+    let entry =
+        |folder: PathBuf, name: &str| Watch::new(folder, Scope::Entry(name.into())).of_user();
+    let tree = Watch::new(place.join("app"), Scope::Tree);
     let mut driven = window(&place);
     // Its folder has yet to be made.
     let to_come = [entry(place.to_path_buf(), "own"), tree.clone()];

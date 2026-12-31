@@ -998,6 +998,25 @@ fn a_rename_through_another_spelling_of_the_folder_is_followed() {
     assert_files(&place, &expected);
 }
 
+/// Not every letter has one small and one large form, and a file with such a name is the same
+/// one for the search, the replacing and the tab that shows it.
+#[test]
+fn a_file_is_replaced_in_its_tab_whatever_letters_its_name_has() {
+    for name in ["\u{130}\u{E7}.txt", "\u{3A3}\u{3A3}.txt", "\u{1E9E}.txt"] {
+        let place = folder("replacing-letters", &[(name, "one\n"), ("b.txt", "one\n")]);
+        let mut driven = Driven::new(&place);
+        driven.open(&place, name);
+        driven.typed("mine, one, ");
+        driven.replace_all("one", "two");
+        assert_eq!(driven.whole_text(), "mine, two, two\n", "{name}");
+        // The tab has it, and Undo there takes it back in every file.
+        driven.workspace.keys = Keys::Text;
+        driven.run(Command::Undo);
+        assert_eq!(driven.whole_text(), "mine, one, one\n", "{name}");
+        assert_files(&place, &[("b.txt", "one\n")]);
+    }
+}
+
 #[test]
 fn undo_in_a_tab_of_another_folder_leaves_the_list_as_it_is() {
     let files = [("x/a.txt", "one\n"), ("y/a.txt", "one\none\none\n")];
@@ -1208,6 +1227,10 @@ fn go_on(windows: &mut [Driven; 2]) {
 /// for byte what it was at each point. Now and then the threads that look at
 /// the files and write them come late, so that the next step is asked for
 /// before the last one is done, and stops it when it is the opposite one.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one walk with all that can happen on it"
+)]
 fn random_walk(seed: u64) {
     const PIECES: &[&str] = &[
         "a",

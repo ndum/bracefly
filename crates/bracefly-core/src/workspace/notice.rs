@@ -9,7 +9,7 @@
 //! that the buttons leave room for the reason.
 
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::document::Document;
@@ -44,6 +44,8 @@ pub(super) enum Notice {
     },
     /// The last save failed because of the system.
     Failed(SystemError),
+    /// The last save broke off in the middle of the file; the text is whole in this one.
+    Torn(PathBuf),
     /// The encoding of the file cannot hold the text.
     Lacking(Lacking),
     /// The text did not take the encoding that cannot hold it, and keeps
@@ -123,7 +125,19 @@ pub(super) fn reason(error: &WriteError, language: Language) -> String {
             )
             .into_owned(),
         WriteError::System(error) => format!("{}.", error.message(language)),
+        WriteError::Torn(whole) => torn_text(whole, language),
     }
+}
+
+/// What to say of a file that holds a part of its text, which is whole in the one at
+/// `whole`.
+fn torn_text(whole: &Path, language: Language) -> String {
+    let whole = whole.display();
+    let english = format!("The file was only partly written. The whole text is in {whole}.");
+    let german = format!(
+        "Die Datei wurde nur teilweise geschrieben. Der vollständige Text liegt in {whole}."
+    );
+    language.pick(&english, &german).into_owned()
 }
 
 impl Notice {
@@ -149,6 +163,7 @@ impl Notice {
         match &doc.failure {
             Some(WriteError::Lacking(lacking)) => return Some(Self::Lacking(*lacking)),
             Some(WriteError::System(error)) => return Some(Self::Failed(error.clone())),
+            Some(WriteError::Torn(whole)) => return Some(Self::Torn(whole.clone())),
             // The lock itself says it, once it stands in the way.
             Some(WriteError::Locked(_) | WriteError::Overtaken) | None => {}
         }
@@ -193,6 +208,7 @@ impl Notice {
                     and(text, ".", ".")
                 }
             }
+            Self::Torn(whole) => torn_text(whole, language),
             Self::Failed(error) => {
                 let failed = language.pick(
                     "The file could not be saved:",
@@ -234,7 +250,7 @@ impl Notice {
                 lock: Lock::Own, ..
             } => &[Button::Close],
             Self::Locked { .. } => &[Button::SaveAs, Button::Close],
-            Self::Failed(_) => &[Button::Retry, Button::SaveAs],
+            Self::Failed(_) | Self::Torn(_) => &[Button::Retry, Button::SaveAs],
             Self::Lacking(_) => &[Button::SaveAsUtf8],
             Self::Unformatted(trouble) if trouble.line.is_some() => {
                 &[Button::GoToLine, Button::Close]

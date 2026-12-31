@@ -21,8 +21,8 @@ This is a preview release. Expect a few rough edges, and please open an
 
 ## Installation
 
-Get the installer from the [releases page](../../releases/latest). You need Windows 11 (x64)
-or macOS 27 (Apple Silicon).
+Get the installer from the [releases page](../../releases/latest). You need Windows 10 (22H2)
+or 11 on x64, or macOS 27 on Apple Silicon.
 
 The installers aren't signed yet, so your system will warn you. On Windows, click *More info*
 and then *Run anyway*. On macOS, go to *System Settings > Privacy & Security* and click
@@ -44,8 +44,7 @@ line tools. The scripts for the installers are in `scripts`. The one for Windows
 [Inno Setup 7](https://jrsoftware.org/isinfo.php).
 
 `crates/bracefly-core` is the editor itself and has no platform code. The parts for the two
-systems are in `bracefly-windows` and `bracefly-macos`. The only dependencies are the `windows`
-and `objc2` crates.
+systems are in `bracefly-windows` and `bracefly-macos`. There are no dependencies.
 
 ## Contributing
 

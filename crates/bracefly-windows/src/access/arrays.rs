@@ -1,10 +1,11 @@
 //! The arrays in which UI Automation wants its answers.
 
-use windows::Win32::Foundation::E_OUTOFMEMORY;
-use windows::Win32::System::Com::SAFEARRAY;
-use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayDestroy, SafeArrayPutElement};
-use windows::Win32::System::Variant::{VARENUM, VT_I4, VT_R8, VT_UNKNOWN};
-use windows::core::{Interface, Result};
+use std::io::Result;
+
+use crate::win32::{
+    E_OUTOFMEMORY, Interface, SAFEARRAY, SafeArrayCreateVector, SafeArrayDestroy,
+    SafeArrayPutElement, VARENUM, VT_I4, VT_R8, VT_UNKNOWN,
+};
 
 /// An array of `count` things of the kind `kind`, of which `put` gives the address of each.
 fn array_of(

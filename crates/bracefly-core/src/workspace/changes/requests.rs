@@ -116,7 +116,7 @@ pub(in crate::workspace) fn facts_of(
     let parts = [
         service.numbered(own.number),
         own.author.clone(),
-        own.at.map(moment).unwrap_or_default(),
+        own.at.map_or_default(moment),
         if own.is_draft {
             draft.into_owned()
         } else {

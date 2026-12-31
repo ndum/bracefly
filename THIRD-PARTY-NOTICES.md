@@ -28,15 +28,8 @@ schemes for the terminal. They are used under the MIT license:
 
 ## In the compiled program
 
-Cargo downloads these packages when it builds the program. All of them are used under the
-MIT license: [assets/licenses/MIT.txt](assets/licenses/MIT.txt).
-
-| Component | System | Copyright |
-|---|---|---|
-| The standard library of [Rust](https://www.rust-lang.org) and the packages it contains | both | The Rust Project Contributors, and the authors listed in the program |
-| [windows](https://github.com/microsoft/windows-rs) and its parts | Windows | Microsoft Corporation |
-| [objc2](https://github.com/madsmtm/objc2) and its frameworks | macOS | Mads Marquart |
-| [bitflags](https://github.com/bitflags/bitflags) | macOS | The Rust Project Developers |
-
-The notices of all packages are in `crates/bracefly-core/src/workspace/about.rs`. A test
-compares this list with `Cargo.lock`, so that no package can be added without its notice.
+The program contains the standard library of [Rust](https://www.rust-lang.org) and the
+packages inside it, Copyright (c) The Rust Project Contributors and the authors listed in the
+program. They are used under the MIT license:
+[assets/licenses/MIT.txt](assets/licenses/MIT.txt). Their notices are in
+`crates/bracefly-core/src/workspace/about.rs`. There are no other packages.

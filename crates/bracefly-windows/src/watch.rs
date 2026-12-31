@@ -22,20 +22,18 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use bracefly_core::ui::Event;
 use bracefly_core::watch::Watch;
-use windows::Win32::Foundation::{HANDLE, HWND, WAIT_OBJECT_0, WAIT_TIMEOUT};
-use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED, FILE_LIST_DIRECTORY,
-    FILE_NOTIFY_CHANGE_ATTRIBUTES, FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME,
-    FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, FILE_NOTIFY_INFORMATION,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, ReadDirectoryChangesW,
-};
-use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
-use windows::Win32::System::Threading::{
-    CreateEventW, INFINITE, ResetEvent, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
-};
-use windows::core::PCWSTR;
 
+use crate::win32::{
+    CancelIoEx, CreateEventW, CreateFileW, ERROR_NOTIFY_ENUM_DIR, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OVERLAPPED, FILE_LIST_DIRECTORY, FILE_NOTIFY_CHANGE_ATTRIBUTES,
+    FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
+    FILE_NOTIFY_CHANGE_SIZE, FILE_NOTIFY_INFORMATION, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, GetOverlappedResult, HANDLE, HWND, INFINITE, OPEN_EXISTING, OVERLAPPED,
+    PCWSTR, ReadDirectoryChangesW, ResetEvent, SetEvent, WAIT_EVENT, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    WaitForMultipleObjects, WaitForSingleObject,
+};
 use crate::{handle_of, wide};
 
 /// How long a burst must be quiet before it is reported.
@@ -48,8 +46,10 @@ const SOON: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 1_000 }
 /// of no changes.
 const RARELY: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 10_000 });
 /// How long the end of a watch waits for its thread while that opens the
-/// folder, which takes longer only where a server does not answer.
+/// folder, which takes longer only where a server does not answer, and while it closes the
+/// folder.
 const MOMENT: Duration = Duration::from_millis(100);
+const LONG: Duration = Duration::from_secs(2);
 /// The size of the buffer for the records, in 32-bit words: 64 KB, the most
 /// a folder on the network allows.
 const BUFFER_WORDS: usize = 16 * 1024;
@@ -145,7 +145,7 @@ impl Shared {
         let waited = self.changed.wait_timeout_while(hold, MOMENT, is_opening);
         let (hold, _) = waited.unwrap_or_else(PoisonError::into_inner);
         let is_open = |hold: &mut Hold| *hold == Hold::Open;
-        drop(self.changed.wait_while(hold, is_open));
+        drop(self.changed.wait_timeout_while(hold, LONG, is_open));
     }
 }
 
@@ -214,13 +214,14 @@ fn begin(watchers: &mut Vec<Watcher>, window: HWND, watch: &Watch) {
 
 impl Watcher {
     /// Starts the thread that watches `watch` for `window`; `None` when the
-    /// stop event cannot be made.
+    /// stop event or the thread cannot be made.
     fn start(window: HWND, watch: Watch) -> Option<Self> {
         let shared = Arc::new(Shared::new()?);
         // A window handle is a number that any thread may use.
         let number = window.0 as isize;
         let (watched, known) = (watch.clone(), Arc::clone(&shared));
-        std::thread::spawn(move || run(&watched, HWND(number as *mut c_void), &known));
+        let run = move || run(&watched, HWND(number as *mut c_void), &known);
+        std::thread::Builder::new().spawn(run).ok()?;
         Some(Self {
             window,
             watch,
@@ -246,6 +247,10 @@ fn counts(buffer: &[u32], length: usize, watch: &Watch) -> bool {
         if offset + head > length {
             return false;
         }
+        #[expect(
+            clippy::cast_ptr_alignment,
+            reason = "it is read as if it lay anywhere"
+        )]
         // SAFETY: the head of the record lies within the first `length` bytes, which are
         // whole u32.
         let (next, size) = unsafe {
@@ -256,8 +261,10 @@ fn counts(buffer: &[u32], length: usize, watch: &Watch) -> bool {
         };
         let name = offset + head..(offset + head).saturating_add(size);
         // The records come from the server on a shared drive, which can write anything
-        // there. Whatever it means, something changed.
-        if name.end > length || !next.is_multiple_of(4) {
+        // there. Whatever it means, something changed. A name that reaches into the next
+        // record could have the same bytes read again and again.
+        let is_wrong = next != 0 && name.end > offset.saturating_add(next);
+        if name.end > length || !next.is_multiple_of(4) || is_wrong {
             return true;
         }
         // SAFETY: the name lies within the first `length` bytes.
@@ -287,19 +294,22 @@ fn run(watch: &Watch, window: HWND, shared: &Shared) {
     let Some(done) = Handle::event() else {
         return;
     };
-    let mut is_untold = watch.tells_its_start();
+    let mut untold = watch.first_event();
     loop {
-        let pause = match open_and_follow(watch, window, shared, done.get(), is_untold) {
+        let pause = match open_and_follow(watch, window, shared, done.get(), untold) {
             End::Stopped => return,
             End::Gone => SOON,
-            End::Refused => RARELY,
+            // The folder is closed by now, so nobody waits while a server says nothing.
+            End::Refused if watch.is_free() && watch.folder.is_dir() => RARELY,
+            End::Refused => SOON,
         };
         if stops_within(shared, pause) {
             return;
         }
         // What came with the folder or in the meantime went unseen. Where the
         // system tells of no changes, the end of each try says so already.
-        is_untold = pause == SOON;
+        let begins = || watch.first_event().unwrap_or_else(|| watch.event());
+        untold = (pause == SOON).then(begins);
     }
 }
 
@@ -321,7 +331,7 @@ fn open_and_follow(
     window: HWND,
     shared: &Shared,
     done: HANDLE,
-    is_untold: bool,
+    untold: Option<Event>,
 ) -> End {
     // Whoever ends the watch from here on waits until the folder is closed;
     // whoever did before is seen now.
@@ -330,27 +340,30 @@ fn open_and_follow(
     if stops_within(shared, Duration::ZERO) {
         return End::Stopped;
     }
+    if !watch.is_free() {
+        return End::Gone;
+    }
     let Some(folder) = Handle::folder(&watch.folder) else {
         return End::Gone;
     };
     shared.set(Hold::Open);
-    follow(folder.get(), done, watch, window, shared, is_untold)
+    follow(folder.get(), done, watch, window, shared, untold)
 }
 
 /// The loop of [`run`]: reads the changes of `handle`, the folder of `watch`,
-/// with the event `done` and reports their bursts to `window`, with
-/// `is_untold` also its own beginning, until `shared` is told to stop or the
-/// folder can no longer be read.
+/// with the event `done` and reports their bursts to `window`, its own beginning
+/// with `untold`, until `shared` is told to stop or the folder can no longer be
+/// read.
 fn follow(
     handle: HANDLE,
     done: HANDLE,
     watch: &Watch,
     window: HWND,
     shared: &Shared,
-    mut is_untold: bool,
+    mut untold: Option<Event>,
 ) -> End {
     let stop = shared.stop.get();
-    let mut has_begun = false;
+    let (mut has_begun, mut has_read) = (false, false);
     let mut buffer = vec![0_u32; BUFFER_WORDS];
     let filter = FILE_NOTIFY_CHANGE_FILE_NAME
         | FILE_NOTIFY_CHANGE_DIR_NAME
@@ -387,9 +400,9 @@ fn follow(
             return if has_begun { End::Gone } else { End::Refused };
         }
         has_begun = true;
-        if std::mem::take(&mut is_untold) {
+        if let Some(event) = untold.take() {
             // From now on nothing is missed.
-            crate::window::post_event(window, watch.event());
+            crate::window::post_event(window, event);
         }
         loop {
             let timeout = burst.map_or(INFINITE, |(first, last)| {
@@ -398,13 +411,15 @@ fn follow(
                 u32::try_from(wait.as_millis()).unwrap_or(u32::MAX)
             });
             // SAFETY: two live event handles.
-            let woke = unsafe { WaitForMultipleObjects(&[done, stop], false, timeout) };
+            let woke = unsafe { WaitForMultipleObjects(&[stop, done], false, timeout) };
             if woke == WAIT_TIMEOUT {
                 crate::window::post_event(window, watch.event());
                 burst = None;
                 continue;
             }
-            if woke == WAIT_OBJECT_0 {
+            // Of two that are set the first one counts, so that no server that always has
+            // something to say keeps the end of the watch waiting.
+            if woke == WAIT_EVENT(WAIT_OBJECT_0.0 + 1) {
                 break;
             }
             // Asked to stop, or the wait failed: the read is cancelled and
@@ -421,8 +436,16 @@ fn follow(
         // SAFETY: the read has ended, as its event says.
         let ended =
             unsafe { GetOverlappedResult(handle, &raw const overlapped, &raw mut length, false) };
-        // A read that failed, or one whose records did not fit and were
-        // lost, counts as a change of everything.
+        if let Err(error) = &ended
+            && !ERROR_NOTIFY_ENUM_DIR.is(error)
+        {
+            // A server can refuse only here, and at once each time.
+            crate::window::post_event(window, watch.event());
+            return if has_read { End::Gone } else { End::Refused };
+        }
+        has_read = true;
+        // A read whose records did not fit and were lost counts as a change of
+        // everything.
         let change = ended.is_err() || length == 0 || counts(&buffer, length as usize, watch);
         if change {
             let now = Instant::now();
@@ -438,12 +461,12 @@ mod tests {
         open_and_follow, set, without,
     };
     use crate::hidden::HiddenWindow;
+    use crate::win32::{MSG, PM_REMOVE, PeekMessageW};
     use crate::window::{BACKGROUND_DONE, opened};
     use bracefly_core::ui::Event;
     use bracefly_core::watch::{Scope, Watch};
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
-    use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW};
 
     /// Whether something keeps the folder at `path` from being renamed; it
     /// has its old name afterwards.
@@ -459,10 +482,7 @@ mod tests {
     /// On a shared drive the records come from the server, which can write anything there.
     #[test]
     fn a_record_that_reaches_beyond_its_buffer_is_not_followed() {
-        let watch = Watch {
-            folder: PathBuf::from("C:\\work"),
-            scope: Scope::Tree,
-        };
+        let watch = Watch::new(PathBuf::from("C:\\work"), Scope::Tree);
         // The next record, what happened, the length of the name, and its letters.
         let record = |next: u32, length: u32| vec![next, 1, length, 0x0061_0061];
         let whole = 16;
@@ -480,10 +500,7 @@ mod tests {
             );
         }
         // A name that counts for nothing leads to the next record, and that ends beyond.
-        let watch = Watch {
-            scope: Scope::Entries,
-            ..watch
-        };
+        let watch = Watch::new(watch.folder, Scope::Entries);
         let deeper: Vec<u32> = "a\\bc"
             .encode_utf16()
             .collect::<Vec<_>>()
@@ -502,6 +519,10 @@ mod tests {
             assert!(counts(&record(next, length), 20, &watch), "{next} {length}");
         }
         assert!(!counts(&[], 0, &watch));
+        // A name that reaches into the next record, where the same bytes say that there is no
+        // further one: neither name counts, but nobody knows what happened.
+        let both = [&[16, 1, 8, deeper[0], 0, 1, 8][..], &deeper].concat();
+        assert!(counts(&both, 36, &watch));
     }
 
     #[test]
@@ -509,10 +530,8 @@ mod tests {
         let place = std::env::temp_dir().join(format!("bracefly-watch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&place);
         std::fs::create_dir_all(place.join("a/b/c")).expect("a folder");
-        let watch = |folder: &str, scope| Watch {
-            folder: place.join(folder).components().collect(),
-            scope,
-        };
+        let watch =
+            |folder: &str, scope| Watch::new(place.join(folder).components().collect(), scope);
         let watches = [
             watch("", Scope::Tree),
             watch("a", Scope::Tree),
@@ -559,10 +578,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&place);
         std::fs::create_dir_all(place.join("a/b")).expect("a folder");
         let window = HWND(std::ptr::without_provenance_mut(2));
-        let watch = Watch {
-            folder: place.join("a/b"),
-            scope: Scope::Entries,
-        };
+        let watch = Watch::new(place.join("a/b"), Scope::Entries);
         let (from, to) = (place.join("a"), place.join("z"));
         let mut held = 0;
         for turn in 0..400_u32 {
@@ -585,17 +601,48 @@ mod tests {
     /// must not open the folder: here it would find that there is none.
     #[test]
     fn a_thread_that_is_told_to_stop_opens_nothing() {
-        let watch = Watch {
-            folder: std::env::temp_dir().join("bracefly-no-such-folder"),
-            scope: Scope::Entries,
-        };
+        let watch = Watch::new(
+            std::env::temp_dir().join("bracefly-no-such-folder"),
+            Scope::Entries,
+        );
         let shared = Shared::new().expect("an event");
         let done = Handle::event().expect("an event");
         let window = HWND(std::ptr::without_provenance_mut(3));
-        let tried = || open_and_follow(&watch, window, &shared, done.get(), false);
+        let tried = || open_and_follow(&watch, window, &shared, done.get(), None);
         assert_eq!(tried(), End::Gone);
         shared.stop();
         assert_eq!(tried(), End::Stopped);
+    }
+
+    /// A link can take the place of a folder at any time, and Windows signs in where it leads
+    /// as soon as somebody opens it. This one leads back here by a name of the kernel, which
+    /// counts as a way to another computer.
+    #[test]
+    fn a_folder_that_became_a_link_to_another_computer_is_not_opened() {
+        let place = std::env::temp_dir().join(format!("bracefly-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&place);
+        std::fs::create_dir_all(place.join("home")).expect("a folder");
+        let away = format!("\\\\?\\GLOBALROOT\\??\\{}", place.join("home").display());
+        let is_made = std::os::windows::fs::symlink_dir(away, place.join("a")).is_ok();
+        let window = HWND(std::ptr::without_provenance_mut(4));
+        let end = |name: &str| {
+            let shared = Shared::new().expect("an event");
+            let done = Handle::event().expect("an event");
+            let watch = Watch::new(place.join(name), Scope::Entries);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    std::thread::sleep(3 * MOMENT);
+                    shared.stop();
+                });
+                open_and_follow(&watch, window, &shared, done.get(), None)
+            })
+        };
+        // Not everybody may make a link.
+        if is_made {
+            assert!(Handle::folder(&place.join("a")).is_some());
+            assert_eq!((end("home"), end("a")), (End::Stopped, End::Gone));
+        }
+        std::fs::remove_dir_all(&place).expect("removed");
     }
 
     #[test]
@@ -627,9 +674,13 @@ mod tests {
         });
     }
 
-    /// How often `window` is told of something until `is_enough`, at most for
-    /// ten seconds.
-    fn told(window: &HiddenWindow, mut is_enough: impl FnMut(usize) -> bool) -> usize {
+    /// How often `window` is told of `expected`, and of nothing else, until `is_enough`, at
+    /// most for ten seconds.
+    fn heard(
+        window: &HiddenWindow,
+        expected: &Event,
+        mut is_enough: impl FnMut(usize) -> bool,
+    ) -> usize {
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut count = 0;
         while !is_enough(count) {
@@ -641,7 +692,7 @@ mod tests {
             unsafe {
                 if PeekMessageW(place, Some(window.0), kind, kind, PM_REMOVE).as_bool() {
                     let event = opened::<Event>(kind, message.lParam);
-                    assert_eq!(event, Some(Event::FilesChanged));
+                    assert_eq!(event.as_ref(), Some(expected));
                     count += 1;
                 }
             }
@@ -657,30 +708,23 @@ mod tests {
         let folder = place.join("a");
         std::fs::create_dir_all(&folder).expect("a folder");
         let window = HiddenWindow::new();
-        let watch = Watch {
-            folder: folder.clone(),
-            scope: Scope::Entries,
-        };
+        let watch = Watch::new(folder.clone(), Scope::Entries);
         set(window.0, &[watch]);
-        // The thread begins on its own time.
-        let mut number = 0;
-        told(&window, |count| {
-            number += 1;
-            std::fs::write(folder.join("b.txt"), number.to_string()).expect("a file");
-            std::thread::sleep(Duration::from_millis(20));
-            count > 0
-        });
+        // The thread begins on its own time, and says so. From then on nothing is missed.
+        heard(&window, &Event::Watched, |count| count > 0);
+        std::fs::write(folder.join("b.txt"), "a").expect("a file");
+        heard(&window, &Event::FilesChanged, |count| count > 0);
         for _ in 0..2 {
             std::fs::remove_dir_all(&folder).expect("removed");
-            told(&window, |count| count > 0);
+            heard(&window, &Event::FilesChanged, |count| count > 0);
             // The bursts of the removal are over.
             std::thread::sleep(Duration::from_millis(200));
-            told(&window, |_| true);
+            heard(&window, &Event::FilesChanged, |_| true);
             std::fs::create_dir(&folder).expect("a folder");
-            told(&window, |count| count > 0);
-            std::thread::sleep(Duration::from_millis(200));
+            // What came with the folder or before the watch went unseen.
+            heard(&window, &Event::Watched, |count| count > 0);
             std::fs::write(folder.join("b.txt"), "b").expect("a file");
-            told(&window, |count| count > 0);
+            heard(&window, &Event::FilesChanged, |count| count > 0);
         }
         set(window.0, &[]);
         std::fs::remove_dir_all(&place).expect("removed");
@@ -694,12 +738,9 @@ mod tests {
         std::fs::write(&file, "a").expect("a file");
         let window = HiddenWindow::new();
         let begun = Instant::now();
-        let watch = Watch {
-            folder: file.clone(),
-            scope: Scope::Entries,
-        };
+        let watch = Watch::new(file.clone(), Scope::Entries);
         set(window.0, &[watch]);
-        assert_eq!(told(&window, |count| count >= 4), 4);
+        assert_eq!(heard(&window, &Event::FilesChanged, |count| count >= 4), 4);
         assert!(begun.elapsed() >= 3 * RARELY);
         set(window.0, &[]);
         std::fs::remove_file(&file).expect("removed");
@@ -731,12 +772,9 @@ mod tests {
     #[test]
     fn a_burst_counts_when_one_of_its_records_does() {
         let found = |scope: &Scope, names: &[&str]| {
-            let watch = Watch {
-                folder: PathBuf::from("C:\\work"),
-                scope: scope.clone(),
-            };
+            let watch = Watch::new(PathBuf::from("C:\\work"), scope.clone());
             let (records, end) = records(names);
-            counts(&records, end, &watch)
+            super::counts(&records, end, &watch)
         };
         let skipped = "crates\\x\\target\\debug\\a.o";
         for (scope, names, is_counted) in [

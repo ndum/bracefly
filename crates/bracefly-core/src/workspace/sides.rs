@@ -117,7 +117,7 @@ impl Tabs {
     }
 
     /// The side on which tab `index` stands.
-    pub(super) fn side_of(&self, index: usize) -> Side {
+    pub(super) const fn side_of(&self, index: usize) -> Side {
         match self.second {
             Some(second) if index >= second.right => Side::Right,
             _ => Side::Left,
@@ -125,7 +125,7 @@ impl Tabs {
     }
 
     /// The side of the active tab.
-    pub(super) fn side(&self) -> Side {
+    pub(super) const fn side(&self) -> Side {
         self.side_of(self.active)
     }
 

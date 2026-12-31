@@ -271,10 +271,10 @@ impl Parser {
         if std::mem::take(&mut self.may_end) {
             self.end_string(actions);
             self.begin(State::Escape);
-            if byte != b'\\' {
-                self.byte(byte, actions);
-            } else {
+            if byte == b'\\' {
                 self.state = State::Ground;
+            } else {
+                self.byte(byte, actions);
             }
             return;
         }
@@ -292,7 +292,7 @@ impl Parser {
         }
     }
 
-    fn end_string(&mut self, actions: &mut impl Actions) {
+    fn end_string(&self, actions: &mut impl Actions) {
         if self.state == State::Command && self.command.len() <= LONGEST_COMMAND {
             actions.command(&self.command);
         }

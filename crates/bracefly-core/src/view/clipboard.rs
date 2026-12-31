@@ -48,7 +48,8 @@ impl TextView {
         }
         // The last line, which has no line ending, takes the one before it,
         // so that no empty line stays behind.
-        if whole_line && line > 0 && range.end == self.text.len_bytes() {
+        let is_open = range.end == self.text.len_bytes() && range.end == self.content_end(line);
+        if whole_line && line > 0 && is_open {
             range.start = self.content_end(line - 1);
         }
         if range.is_empty() {

@@ -121,7 +121,7 @@ impl SignIn {
 
     /// Whether it still holds what was typed as a token.
     #[cfg(test)]
-    pub(super) fn holds_token(&self) -> bool {
+    pub(super) const fn holds_token(&self) -> bool {
         !self.token.is_empty()
     }
 
@@ -491,7 +491,7 @@ impl Workspace {
             _ => None,
         };
         if let Some((trouble, tone)) = own.trouble.as_ref().zip(tone) {
-            let host = own.site().as_ref().map(shown).unwrap_or_default();
+            let host = own.site().as_ref().map_or_default(shown);
             form.note(&trouble.told(&host, self.language), tone, None);
         }
         let main = match (is_signing, own.has_token()) {
@@ -548,7 +548,7 @@ impl Workspace {
             button: None,
         });
         let site = own.site();
-        let host = site.as_ref().map(shown).unwrap_or_default();
+        let host = site.as_ref().map_or_default(shown);
         match &own.found {
             Found::Nothing => {
                 let hint = match own.service {
@@ -607,13 +607,12 @@ impl Workspace {
         }
         if own.is_foreign() {
             let english = format!(
-                "{host} is specified in the configuration of the repository. It receives the \
+                "{host} is specified by the repository or its server. It receives the \
                  credentials that Git has stored for it or that are entered here."
             );
             let german = format!(
-                "{host} ist in der Konfiguration des Repositorys angegeben. Der Server erhält \
-                 die Anmeldedaten, die Git für ihn gespeichert hat oder die hier eingegeben \
-                 werden."
+                "{host} wird vom Repository oder von dessen Server angegeben. {host} erhält die \
+                 Anmeldedaten, die Git dafür gespeichert hat oder die hier eingegeben werden."
             );
             form.note(&self.word(&english, &german), Tone::Careful, None);
         }

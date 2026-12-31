@@ -56,7 +56,7 @@ fn trial(test: &str, version: &str, settings: &str) -> Trial {
         let file = files.iter().find(|(own, _)| own == name);
         Ok(Answer {
             status: if file.is_some() { 200 } else { 503 },
-            body: file.map(|(_, data)| data.clone()).unwrap_or_default(),
+            body: file.map_or_default(|(_, data)| data.clone()),
         })
     }));
     driven.platform.can_be_updated = true;

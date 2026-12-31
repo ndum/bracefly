@@ -326,7 +326,7 @@ pub(crate) fn read(text: &str) -> Result<(Debugger, Vec<Problem>), toml::Error> 
     let mut problems = Vec::new();
     let mut in_table = false;
     for entry in entries {
-        let name = entry.key.first().map(String::as_str).unwrap_or_default();
+        let name = entry.key.first().map_or_default(String::as_str);
         if entry.is_header() {
             in_table = true;
         } else if in_table {

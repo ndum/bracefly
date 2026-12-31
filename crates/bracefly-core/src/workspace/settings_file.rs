@@ -13,7 +13,7 @@
 
 use std::cell::OnceCell;
 use std::fs;
-use std::io::{self, ErrorKind, Write as _};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -21,7 +21,7 @@ use super::document::{Document, Tab};
 use super::editor::Editor;
 use super::own_files::OwnFiles;
 use super::unread::Wanted;
-use super::{Workspace, languages, naming, notice};
+use super::{Workspace, languages, naming, notice, own_files};
 use crate::debug::debuggers::{self, Debugger};
 use crate::editorconfig::Conventions;
 use crate::file::{self, Lock, WriteError};
@@ -184,10 +184,10 @@ fn write(writer: &Writer, path: &Path, number: u64, changes: &[Change]) -> Setti
 /// The watch of what lies at `path`, if its folder is there.
 fn watch_of(path: &Path) -> Option<Watch> {
     let (folder, name) = (path.parent()?, path.file_name()?);
-    folder.is_dir().then(|| Watch {
-        folder: folder.to_path_buf(),
-        scope: Scope::Entry(name.to_owned()),
-    })
+    let scope = Scope::Entry(name.to_owned());
+    folder
+        .is_dir()
+        .then(|| Watch::new(folder.to_path_buf(), scope).of_user())
 }
 
 /// What has to be watched to hear of a change of the file at `path`: the file
@@ -291,7 +291,7 @@ impl SettingsFile {
     }
 
     /// Closes the bar in every window until there is something else to tell.
-    pub(super) fn close_bar(&mut self) {
+    pub(super) const fn close_bar(&mut self) {
         self.is_closed = true;
         self.revision += 1;
     }
@@ -324,7 +324,7 @@ impl SettingsFile {
 
     /// Works out anew what has to be watched.
     fn look_where(&mut self) {
-        self.watches = self.path.as_deref().map(watches_of).unwrap_or_default();
+        self.watches = self.path.as_deref().map_or_default(watches_of);
         self.watches.extend(self.languages.0.watch());
         self.watches.extend(self.debuggers.0.watch());
         self.watches.extend(self.formatters.0.watch());
@@ -435,7 +435,7 @@ impl SettingsFile {
 
     /// Whether the windows have something to follow that this did not tell
     /// yet.
-    fn has_news(&mut self) -> bool {
+    const fn has_news(&mut self) -> bool {
         std::mem::replace(&mut self.told, self.revision) != self.revision
     }
 }
@@ -603,18 +603,12 @@ impl Workspace {
         let Some(path) = self.editor.borrow().settings.path.clone() else {
             return false;
         };
-        let folder = path.parent().map_or(Ok(()), fs::create_dir_all);
-        let made = folder.and_then(|()| match fs::File::create_new(&path) {
-            Ok(mut file) => file.write_all(settings::new_file(self.language).as_bytes()),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
-            Err(error) => Err(error),
-        });
-        if let Err(error) = made {
+        if let Err(error) = own_files::make_first(&path, &settings::new_file(self.language)) {
             platform.show_error(&naming::not_created(error, self.language));
             return false;
         }
         self.editor.borrow_mut().settings.follow();
-        self.open_path(path, platform)
+        self.open_path(&path, platform)
     }
 
     /// Opens the file at `path` that the bar tells of at the line in question.
@@ -625,7 +619,7 @@ impl Workspace {
         viewport: &Viewport,
         platform: &mut dyn Platform,
     ) -> bool {
-        let is_open = self.open_path(path.to_path_buf(), platform);
+        let is_open = self.open_path(path, platform);
         if let Some(line) = trouble.line().filter(|_| is_open) {
             self.show_wanted(Wanted::Line(line), viewport);
         }

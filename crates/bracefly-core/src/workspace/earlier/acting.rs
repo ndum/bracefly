@@ -61,7 +61,7 @@ impl Workspace {
             let Some(path) = self.chosen_file() else {
                 return false;
             };
-            if !self.open_path(path, platform) {
+            if !self.open_path(&path, platform) {
                 return true;
             }
         }
@@ -141,6 +141,7 @@ impl Workspace {
         changed |= self.follow_requests_on_pages(platform);
         let islands: Vec<Island> = self.text_islands(viewport).collect();
         let (chronicle, language) = (self.editor.borrow().chronicle.clone(), self.language);
+        let followed = self.followed.clone();
         for island in islands {
             if self.earlier_on(island.side).is_none() {
                 continue;
@@ -175,7 +176,7 @@ impl Workspace {
             let is_read =
                 |(before, known): &(Moment, u64)| before.days == now.days && *known == number;
             if !page.now.as_ref().is_some_and(is_read) {
-                page.read(&chronicle, number, now, moment_of, listed);
+                page.read((&chronicle, &followed), number, now, moment_of, listed);
                 changed = true;
             }
             changed |= page.take_sizes();
@@ -367,12 +368,7 @@ impl Workspace {
     /// Undo and Redo while the page has the keys: those of its file. A step that a
     /// replacing in several files made stays for the tab of the file, which asks
     /// about all of them.
-    fn undo_in_history(
-        &mut self,
-        event: &Event,
-        view: &Viewport,
-        platform: &mut dyn Platform,
-    ) -> bool {
+    fn undo_in_history(&self, event: &Event, view: &Viewport, platform: &mut dyn Platform) -> bool {
         let Some(page) = self.earlier_on(self.tabs.side()) else {
             return false;
         };

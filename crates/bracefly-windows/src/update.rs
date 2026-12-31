@@ -5,15 +5,13 @@
 use std::path::{Path, PathBuf};
 
 use bracefly_core::updates::{Pair, Update};
-use windows::Win32::Foundation::ERROR_SUCCESS;
-use windows::Win32::Security::Cryptography::{
+
+use crate::win32::{
     BCRYPT_ECCKEY_BLOB, BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE,
     BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCRYPT_SHA256_ALG_HANDLE,
-    BCryptDestroyKey, BCryptHash, BCryptImportKeyPair, BCryptVerifySignature,
+    BCryptDestroyKey, BCryptHash, BCryptImportKeyPair, BCryptVerifySignature, ERROR_SUCCESS,
+    GetCurrentProcess, HKEY_CURRENT_USER, PCWSTR, RRF_RT_REG_SZ, RegGetValueW, w,
 };
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
-use windows::core::{PCWSTR, w};
-
 use crate::{start_alone, wide};
 
 /// Where Windows keeps what the installer of the editor did. The number is that of
@@ -58,18 +56,24 @@ pub(crate) fn verify(key: &Pair, data: &[u8], signature: &Pair) -> bool {
             &blob,
             0,
         );
-        if made.is_err() {
+        if !made.is_ok() {
             return false;
         }
         let own = Key(own);
-        BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut hash).is_ok()
+        BCryptHash(BCRYPT_SHA256_ALG_HANDLE, data, &mut hash).is_ok()
             && BCryptVerifySignature(own.0, None, &hash, signature, BCRYPT_FLAGS(0)).is_ok()
     }
 }
 
 /// Whether the installer put this program where it is, so that a newer one can take its
-/// place there.
+/// place there. An editor with the rights of an administrator leaves that to the next one
+/// without them: what it fetches lies where every program of the user can put something
+/// else, and the installer would run with its rights.
 pub(crate) fn can_be_updated() -> bool {
+    // SAFETY: the pseudo handle of this process, which needs no closing.
+    if crate::guard::is_elevated(unsafe { GetCurrentProcess() }) {
+        return false;
+    }
     let program = std::env::current_exe().ok();
     let folder = program.as_deref().and_then(Path::parent);
     folder.is_some_and(|folder| installed().is_some_and(|place| is_same(folder, &place)))

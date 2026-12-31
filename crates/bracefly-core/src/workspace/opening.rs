@@ -134,6 +134,7 @@ impl Workspace {
         let mut editor = self.editor.borrow_mut();
         document.view.share_clip(&editor.clip);
         document.reader = editor.reader.clone();
+        document.followed = editor.followed.clone();
         if document.unread.is_none() {
             editor.give_back(&mut document, None);
         }
@@ -168,7 +169,7 @@ impl Workspace {
                     (editor.reader.clone(), editor.keeps_steps(path))
                 };
                 let properties = conventions.of(path);
-                let left = self.editor.borrow_mut().copies.take(path);
+                let left = self.editor.borrow_mut().copies.take(path, &self.followed);
                 self.add_new(match left {
                     Some(left) => Document::of_copy(left, properties, &reader)?,
                     None => Document::open(path, properties, &reader, has_steps)?,
@@ -227,20 +228,20 @@ impl Workspace {
 
     /// Opens the file at `path` as [`Self::show_path`] does, or says why it
     /// cannot be read. Returns whether the window changed.
-    pub(super) fn open_path(&mut self, path: PathBuf, platform: &mut dyn Platform) -> bool {
-        if !self.may_follow(&path, platform) {
+    pub(super) fn open_path(&mut self, path: &Path, platform: &mut dyn Platform) -> bool {
+        if !self.may_follow(path, platform) {
             return false;
         }
         // Before anything takes the path for that of the file beside it.
-        let shown = if near::means_another(&path) {
+        let shown = if near::means_another(path) {
             Err(io::ErrorKind::InvalidFilename.into())
         } else {
-            self.show_path(&path)
+            self.show_path(path)
         };
         match shown {
             Ok(()) => true,
             Err(error) => {
-                platform.show_error(&self.unreadable(&path, &error.into()));
+                platform.show_error(&self.unreadable(path, &error.into()));
                 false
             }
         }
@@ -275,8 +276,14 @@ impl Workspace {
         open: impl FnOnce(&mut Self, &Path) -> Result<(), E>,
     ) -> Result<(), E> {
         let path = self.spelled(path);
-        self.finish_at(&path);
-        match self.find(&path) {
+        // `open` refuses one that leads away, and nothing else asks for it.
+        let shown = if self.leads_away(&path) {
+            None
+        } else {
+            self.finish_at(&path);
+            self.find(&path)
+        };
+        match shown {
             Some(index) => self.activate(index),
             None => open(self, &path)?,
         }
@@ -287,33 +294,33 @@ impl Workspace {
 
     /// Open File: a file chosen in the system's dialog.
     pub(super) fn open_file(&mut self, platform: &mut dyn Platform) -> bool {
-        match platform.choose_file_to_open() {
-            Some(path) => self.open_path(path, platform),
-            None => false,
-        }
+        let Some(path) = platform.choose_file_to_open() else {
+            return false;
+        };
+        self.follow_chosen(&path);
+        self.open_path(&path, platform)
     }
 
     /// A folder to open from this window: in the window that shows it already,
     /// which can be this one and comes to the front, else in this window while
     /// it has none, else in a new window. Returns whether it opened here.
-    pub(super) fn open_folder_window(
-        &mut self,
-        path: PathBuf,
-        platform: &mut dyn Platform,
-    ) -> bool {
-        let shown = self.editor.borrow().window_with_folder(&path);
+    pub(super) fn open_folder_window(&mut self, path: &Path, platform: &mut dyn Platform) -> bool {
+        if !self.may_follow(path, platform) {
+            return false;
+        }
+        let shown = self.editor.borrow().window_with_folder(path);
         match shown {
             Some(id) => {
                 platform.raise_window(id);
                 false
             }
             None if self.tree.is_none() => {
-                self.open_folder(&path);
+                self.open_folder(path);
                 true
             }
             None => {
                 let mut window = Self::with_editor(Rc::clone(&self.editor));
-                window.open_folder(&path);
+                window.open_folder(path);
                 platform.open_window(Box::new(window), None);
                 false
             }
@@ -325,10 +332,11 @@ impl Workspace {
     pub(super) fn dropped(&mut self, paths: &[PathBuf], platform: &mut dyn Platform) -> bool {
         let mut changed = false;
         for path in paths {
+            self.follow_chosen(path);
             changed |= if path.is_dir() {
-                self.open_folder_window(path.clone(), platform)
+                self.open_folder_window(path, platform)
             } else {
-                self.open_path(path.clone(), platform)
+                self.open_path(path, platform)
             };
         }
         changed
@@ -353,8 +361,9 @@ impl Workspace {
         let mut here = Vec::new();
         let mut elsewhere: Vec<(u64, Vec<PathBuf>)> = Vec::new();
         for path in paths {
+            self.follow_chosen(path);
             if path.is_dir() && !routed {
-                if self.open_folder_window(path.clone(), platform) {
+                if self.open_folder_window(path, platform) {
                     platform.raise_window(self.id);
                     changed = true;
                 }
@@ -419,10 +428,11 @@ impl Workspace {
         let Some(path) = platform.choose_to_open() else {
             return false;
         };
+        self.follow_chosen(&path);
         if path.is_dir() {
-            self.open_folder_window(path, platform)
+            self.open_folder_window(&path, platform)
         } else {
-            self.open_path(path, platform)
+            self.open_path(&path, platform)
         }
     }
 

@@ -19,7 +19,7 @@ use crate::debug::debuggers::Debugger;
 use crate::debug::plan::{Missing, Plan, Surroundings};
 use crate::debug::projects;
 use crate::debug::start::Start;
-use crate::formatting::choice::{self, Choice, Known, Subject};
+use crate::formatting::choice::{self, By, Choice, Known, Subject};
 use crate::formatting::tools::Tool;
 use crate::indentation::Level;
 use crate::lang::{self, Language};
@@ -259,7 +259,7 @@ impl Around {
             Choice::Itself => (String::new(), None, State::Itself),
             Choice::Tool(order) => {
                 let key = key_of(&order.name);
-                let is_brought = order.foreign.is_some_and(|foreign| foreign.is_tool);
+                let is_brought = order.foreign.is_some_and(|foreign| foreign.by == By::Tool);
                 let whose = if is_brought {
                     Whose::Project
                 } else {

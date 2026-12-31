@@ -224,7 +224,7 @@ mod tests {
 
     use super::{GROWTH, MORE, Reason, first_words, line_in, run};
     use crate::rope::Rope;
-    use crate::terminal::{Program, Running, Size};
+    use crate::terminal::{Between, Program, Running, Size};
     use crate::ui::Language;
 
     /// A tool that has ended with a number.
@@ -248,7 +248,7 @@ mod tests {
             output: Box::new(std::io::Cursor::new(output.to_owned())),
             errors: Some(Box::new(std::io::Cursor::new(errors.to_owned()))),
             program: Arc::new(Ended(Some(code))),
-            has_console: false,
+            between: Between::Nothing,
         }
     }
 

@@ -5,7 +5,7 @@
 //! some.
 
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpStream};
 use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
 use std::path::Path;
 use std::sync::Arc;
@@ -13,23 +13,15 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use bracefly_core::debug::line::{Address, Connector, Ends, over_port, patiently};
-use windows::Win32::Foundation::{
-    ERROR_BROKEN_PIPE, ERROR_INSUFFICIENT_BUFFER, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE,
-    NO_ERROR,
-};
-use windows::Win32::NetworkManagement::IpHelper::{
-    GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_CONNECTIONS,
-};
-use windows::Win32::Networking::WinSock::AF_INET;
-use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_NONE, OPEN_EXISTING, ReadFile,
-    SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
-};
-use windows::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
-use windows::Win32::System::Threading::CreateEventW;
-use windows::core::PCWSTR;
 
-use crate::ipc::same_user;
+use crate::ipc::has_same_rights;
+use crate::win32::{
+    AF_INET, CreateEventW, CreateFileW, ERROR_BROKEN_PIPE, ERROR_INSUFFICIENT_BUFFER,
+    ERROR_IO_PENDING, FILE_FLAG_OVERLAPPED, FILE_SHARE_NONE, GENERIC_READ, GENERIC_WRITE,
+    GetExtendedTcpTable, GetOverlappedResult, MIB_TCPROW_OWNER_PID, NO_ERROR, OPEN_EXISTING,
+    OVERLAPPED, PCWSTR, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
+    TCP_TABLE_OWNER_PID_CONNECTIONS, WriteFile,
+};
 use crate::{handle_of, wide};
 
 /// How long Windows has to note whose a new connection is.
@@ -53,7 +45,7 @@ fn over_port_of_user(port: u16, is_gone: &AtomicBool) -> io::Result<Ends> {
             other => break other,
         }
     };
-    if !other.is_some_and(same_user) {
+    if !other.is_some_and(has_same_rights) {
         return Err(ErrorKind::PermissionDenied.into());
     }
     Ok((Box::new(stream.try_clone()?), Box::new(stream)))
@@ -62,7 +54,6 @@ fn over_port_of_user(port: u16, is_gone: &AtomicBool) -> io::Result<Ends> {
 /// The number of the process at the other end of `stream`, which is on this computer;
 /// `None` while Windows knows none.
 fn other_end(stream: &TcpStream) -> io::Result<Option<u32>> {
-    let (own, other) = (stream.local_addr()?.port(), stream.peer_addr()?.port());
     let mut size = 0_u32;
     // Whole u32, of which the first is the number of the rows behind it.
     let mut table: Vec<u32> = Vec::new();
@@ -88,18 +79,27 @@ fn other_end(stream: &TcpStream) -> io::Result<Option<u32>> {
         size += 1024;
         table = vec![0; (size as usize).div_ceil(4)];
     }
+    Ok(owner_in(&table, stream.peer_addr()?, stream.local_addr()?))
+}
+
+/// The number of the process whose connection goes from `from` to `to`, by `table`, that of
+/// Windows. Another one can have one between the same two ports at another address of this
+/// computer.
+fn owner_in(table: &[u32], from: SocketAddr, to: SocketAddr) -> Option<u32> {
+    /// How many u32 a row has.
     const FIELDS: usize = size_of::<MIB_TCPROW_OWNER_PID>() / 4;
     let count = table.first().map_or(0, |count| *count as usize);
     let rows = table.get(1..).unwrap_or_default().as_chunks::<FIELDS>().0;
-    // A port stands there in the order of the network.
+    // An address and a port stand there in the order of the network.
     let port_of = |field: u32| u16::from_be_bytes([field.to_ne_bytes()[0], field.to_ne_bytes()[1]]);
-    let row = rows.iter().take(count).find(|row| {
-        let [_, _, local, _, remote, _] = row;
-        port_of(*local) == other && port_of(*remote) == own
+    let end =
+        |address: u32, port: u32| -> SocketAddr { (address.to_ne_bytes(), port_of(port)).into() };
+    let mut owners = rows.iter().take(count).filter_map(|row| {
+        let [_, local, local_port, remote, remote_port, process] = *row;
+        let is_meant = end(local, local_port) == from && end(remote, remote_port) == to;
+        is_meant.then_some(process)
     });
-    Ok(row
-        .map(|row| row[FIELDS - 1])
-        .filter(|process| *process != 0))
+    owners.next().filter(|process| *process != 0)
 }
 
 /// Opens a connection to the pipe `name`, once somebody has made it.
@@ -145,10 +145,7 @@ impl Side {
     }
 
     /// Lets `begin` begin a call and waits for its end; returns how many bytes went over.
-    fn whole(
-        &self,
-        begin: impl FnOnce(*mut OVERLAPPED) -> windows::core::Result<()>,
-    ) -> io::Result<usize> {
+    fn whole(&self, begin: impl FnOnce(*mut OVERLAPPED) -> io::Result<()>) -> io::Result<usize> {
         let mut state = OVERLAPPED {
             hEvent: handle_of(&self.done),
             ..OVERLAPPED::default()
@@ -156,7 +153,7 @@ impl Side {
         let place = &raw mut state;
         let mut count = 0;
         let begun = match begin(place) {
-            Err(error) if error.code() == ERROR_IO_PENDING.to_hresult() => Ok(()),
+            Err(error) if ERROR_IO_PENDING.is(&error) => Ok(()),
             begun => begun,
         };
         // SAFETY: the pipe is open, and the state lives until the call is at its end,
@@ -172,9 +169,8 @@ impl Side {
 impl Read for Side {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         // SAFETY: the buffer and the state live until the call is at its end.
-        let read = self.whole(|state| unsafe {
-            ReadFile(handle_of(&self.pipe), Some(bytes), None, Some(state))
-        });
+        let read = self
+            .whole(|state| unsafe { ReadFile(handle_of(&self.pipe), bytes, None, Some(state)) });
         match read {
             // The other side is closed, which is the end.
             Err(error) if error.raw_os_error() == Some(ERROR_BROKEN_PIPE.0.cast_signed()) => Ok(0),
@@ -186,9 +182,7 @@ impl Read for Side {
 impl Write for Side {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         // SAFETY: the bytes and the state live until the call is at its end.
-        self.whole(|state| unsafe {
-            WriteFile(handle_of(&self.pipe), Some(bytes), None, Some(state))
-        })
+        self.whole(|state| unsafe { WriteFile(handle_of(&self.pipe), bytes, None, Some(state)) })
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -198,18 +192,17 @@ impl Write for Side {
 
 #[cfg(test)]
 mod tests {
-    use super::{connector, other_end};
+    use super::{connector, has_same_rights, other_end, owner_in};
+    use crate::win32::{
+        ConnectNamedPipe, CreateNamedPipeW, PCWSTR, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, PIPE_WAIT,
+        ReadFile, WriteFile,
+    };
     use bracefly_core::debug::line::Address;
     use std::io::{Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
     use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
     use std::sync::atomic::AtomicBool;
     use std::time::Duration;
-    use windows::Win32::Storage::FileSystem::{PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
-    use windows::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, PIPE_TYPE_BYTE, PIPE_WAIT,
-    };
-    use windows::core::PCWSTR;
 
     use crate::{handle_of, wide};
 
@@ -232,9 +225,9 @@ mod tests {
                 let handle = handle_of(&pipe);
                 let _ = ConnectNamedPipe(handle, None);
                 let mut heard = [0_u8; 3];
-                ReadFile(handle, Some(&mut heard), None, None).expect("a word");
-                WriteFile(handle, Some(&heard), None, None).expect("an answer");
-                WriteFile(handle, Some(&[b'x'; 5000]), None, None).expect("more");
+                ReadFile(handle, &mut heard, None, None).expect("a word");
+                WriteFile(handle, &heard, None, None).expect("an answer");
+                WriteFile(handle, &[b'x'; 5000], None, None).expect("more");
             }
         });
         let connect = connector();
@@ -294,6 +287,30 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_is_known_by_its_addresses_as_well() {
+        let field = |address: [u8; 4]| u32::from_ne_bytes(address);
+        // A port has the first two bytes, the larger one first.
+        let row = |from: u8, to: u8, process: u32| {
+            let port = |port: [u8; 2]| field([port[0], port[1], 0, 0]);
+            let address = |last: u8| field([127, 0, 0, last]);
+            let (one, other) = (port([0x12, 0x34]), port([0xC0, 0x01]));
+            [5, address(from), one, address(to), other, process]
+        };
+        let rows = [row(2, 2, 7), row(1, 2, 8), row(1, 1, 9), row(3, 3, 0)];
+        let owner = |count: u32, from: u8, to: u8| {
+            let table = [&[count][..], rows.as_flattened()].concat();
+            let ends = (([127, 0, 0, from], 0x1234), ([127, 0, 0, to], 0xC001));
+            owner_in(&table, ends.0.into(), ends.1.into())
+        };
+        assert_eq!(owner(4, 1, 1), Some(9));
+        assert_eq!((owner(4, 2, 2), owner(4, 1, 2)), (Some(7), Some(8)));
+        // There is none, Windows does not know whose it is, or the row is an old one.
+        let none = (owner(4, 2, 1), owner(4, 3, 3), owner(2, 1, 1));
+        assert_eq!(none, (None, None, None));
+        assert_eq!(owner_in(&[], ([0; 4], 0).into(), ([0; 4], 0).into()), None);
+    }
+
+    #[test]
     fn windows_says_whose_the_other_end_of_a_connection_is() {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let address = listener.local_addr().expect("an address");
@@ -301,5 +318,6 @@ mod tests {
         let (_held, _) = listener.accept().expect("a line");
         let other = other_end(&stream).expect("a table");
         assert_eq!(other, Some(std::process::id()));
+        assert!(has_same_rights(std::process::id()));
     }
 }

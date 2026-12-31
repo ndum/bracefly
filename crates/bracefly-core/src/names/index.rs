@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use super::Defined;
 use super::scan::scan;
@@ -22,9 +22,12 @@ use crate::walk;
 
 /// The largest file that is read, in bytes: what is larger was made by a tool.
 const LARGEST: u64 = 512 << 10;
-/// The most files and names.
+/// The most files and names. The names of a file that has long ones count as more.
 const FILES: usize = 20_000;
 const NAMES: usize = 100_000;
+const USUAL: usize = 100;
+/// How long all of them are read: files can be made so that each takes long.
+const PATIENCE: Duration = Duration::from_secs(60);
 /// The most threads that read files beside each other, so that the others go on.
 const THREADS: usize = 4;
 
@@ -87,14 +90,15 @@ impl Index {
             .collect();
         paths.sort_unstable_by(|(one, _), (other, _)| one.cmp(other));
         let (next, count) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let begun = Instant::now();
         let read = || {
             let mut found = Vec::new();
             while let Some((path, own)) = paths.get(next.fetch_add(1, Ordering::Relaxed)) {
-                if count.load(Ordering::Relaxed) > NAMES {
+                if count.load(Ordering::Relaxed) > NAMES || begun.elapsed() > PATIENCE {
                     break;
                 }
                 if let Some(file) = File::of(path, *own, before) {
-                    count.fetch_add(file.names.len(), Ordering::Relaxed);
+                    count.fetch_add(file.weight(), Ordering::Relaxed);
                     found.push(file);
                 }
             }
@@ -126,6 +130,16 @@ impl Index {
 }
 
 impl File {
+    /// How many names it counts for, by the memory that its own take.
+    fn weight(&self) -> usize {
+        let size = |own: &Defined| {
+            let texts = [&own.name, &own.owner, &own.takes, &own.gives];
+            texts.iter().map(|text| text.len()).sum::<usize>()
+        };
+        let bytes: usize = self.names.iter().map(size).sum();
+        self.names.len().max(bytes / USUAL)
+    }
+
     fn of(path: &Path, language: Language, before: Option<&Index>) -> Option<Self> {
         let metadata = std::fs::symlink_metadata(path).ok()?;
         // One that lies on a server alone would be fetched from there.

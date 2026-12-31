@@ -23,7 +23,8 @@ pub(crate) struct Decoder {
     /// The encoding that the bytes so far are in, once enough of them came to
     /// tell whether they start with a mark.
     encoding: Option<Encoding>,
-    /// The encoding of a file that is neither marked nor UTF-8.
+    /// The encoding of a file that is neither marked nor UTF-8. With UTF-8 there is none,
+    /// and what does not fit is lost.
     single_byte: Encoding,
     /// The text so far.
     text: Builder,
@@ -106,7 +107,8 @@ impl Decoder {
                     self.text.push(text);
                     return Ok(());
                 }
-                Err(_) if encoding == Encoding::Utf8WithBom => {
+                // Nor is there another encoding for a file that only the editor writes.
+                Err(_) if encoding == Encoding::Utf8WithBom || !self.has_single_bytes() => {
                     (String::from_utf8_lossy(bytes), true)
                 }
                 Err(_) => {
@@ -118,6 +120,14 @@ impl Decoder {
         self.lossy |= lossy;
         self.text.push(&text);
         Ok(())
+    }
+
+    /// Whether a file that is no UTF-8 is read as one with a byte for each character.
+    const fn has_single_bytes(&self) -> bool {
+        matches!(
+            self.single_byte,
+            Encoding::Windows1252 | Encoding::Iso8859_1
+        )
     }
 
     /// Goes on with a byte for each character, after one that is no UTF-8, and
@@ -210,6 +220,24 @@ mod tests {
             assert!(waiting.len() <= 3, "{waiting:X?} wait");
         }
         decoder.finish(&waiting)
+    }
+
+    /// What the editor wrote itself is UTF-8 and nothing else. Where somebody damaged it,
+    /// what can be read of it comes back.
+    #[test]
+    fn a_damaged_text_that_can_be_utf8_alone_comes_back_with_signs_for_what_is_lost() {
+        for (bytes, text) in [
+            (&b"one \xC3"[..], "one \u{FFFD}"),
+            (b"one \xFF two", "one \u{FFFD} two"),
+            (b"\0one \xC3\xA4 \xE4 two", "\0one \u{E4} \u{FFFD} two"),
+        ] {
+            for length in 1..=bytes.len() {
+                let read = in_pieces(bytes, Encoding::Utf8, || length);
+                let (own, encoding, lossy) = read.expect("a text");
+                assert_eq!(own.to_string(), text, "{length}");
+                assert_eq!((encoding, lossy), (Encoding::Utf8, true));
+            }
+        }
     }
 
     /// Random bytes: text of several kinds, bytes that are none, and marks.

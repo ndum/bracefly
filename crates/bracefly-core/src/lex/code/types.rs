@@ -11,7 +11,8 @@ use super::{
     TRAILING_BLOCKS, TYPED,
 };
 use crate::lex::scan::{
-    Bracket, group_end, is_constant, is_name_byte, is_name_start, run_end, skip_blanks,
+    Bracket, before_blanks, group_end, is_constant, is_name_byte, is_name_start, run_end,
+    skip_blanks,
 };
 use crate::lex::words::{Words, words};
 use crate::theme::TokenKind;
@@ -321,7 +322,9 @@ impl Line<'_, '_> {
         }
         let mut start = range.start;
         if start > 0 && bytes[start - 1] == b'.' {
-            let from = start.saturating_sub(LONGEST_PATH);
+            let from = self
+                .text
+                .floor_char_boundary(start.saturating_sub(LONGEST_PATH));
             let is_of_path = |byte: &&u8| is_name_byte(**byte) || **byte == b'.';
             let path = bytes[from..start].iter().rev();
             start -= path.take_while(is_of_path).count();
@@ -333,7 +336,7 @@ impl Line<'_, '_> {
         // The stars of a pointer belong to the type.
         let earlier = &self.text[..start];
         let bare = earlier.trim_end_matches('*');
-        let words = bare.trim_end();
+        let words = before_blanks(bare);
         let word = last_word(words);
         // `rows Tide` and `) Tide`: nothing else stands beside a name.
         let is_behind_name = words.len() < bare.len()
@@ -445,7 +448,7 @@ impl Line<'_, '_> {
                 && self.begins_command(range.start, before);
         }
         // A block and the head of a statement are no values. In a signature stand types.
-        let earlier = self.text[..range.start].trim_end();
+        let earlier = before_blanks(&self.text[..range.start]);
         let is_begun = earlier.ends_with('}') || (self.head && earlier.ends_with(')'));
         // `putStrLn $ show tide`; what a `.` between blanks joins is called as a whole.
         let is_applied = || {
@@ -464,7 +467,7 @@ impl Line<'_, '_> {
     /// Whether a command of PowerShell begins at `at`: at the start of a statement, or
     /// behind what takes its result.
     fn begins_command(&self, at: usize, before: Before) -> bool {
-        let earlier = self.text[..at].trim_end();
+        let earlier = before_blanks(&self.text[..at]);
         let word = last_word(earlier);
         let is_behind = ["in", "return"]
             .iter()

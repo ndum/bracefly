@@ -129,7 +129,7 @@ pub(crate) struct Beyond {
 impl TextView {
     /// The line at the top of the window, counted from zero.
     #[cfg(test)]
-    pub(crate) fn first_line(&self) -> usize {
+    pub(crate) const fn first_line(&self) -> usize {
         self.scroll.first_line()
     }
 
@@ -140,7 +140,7 @@ impl TextView {
 
     /// Has `line` at the top of the window.
     #[cfg(test)]
-    pub(crate) fn scroll_to_line(&mut self, line: usize) {
+    pub(crate) const fn scroll_to_line(&mut self, line: usize) {
         self.scroll = Scroll::at(line, 0);
     }
 
@@ -159,7 +159,7 @@ impl TextView {
     }
 
     /// Has `row` at the top of the window, with `part` of it out of sight.
-    fn stand(&mut self, row: &Row, part: f32) {
+    const fn stand(&mut self, row: &Row, part: f32) {
         self.scroll.line = row.line;
         self.scroll.row = row.bytes.start - row.line_start;
         self.scroll.part = part;
@@ -1443,7 +1443,7 @@ mod tests {
             let wait = view.drag_wait(start).expect("a wait");
             assert!(wait >= PACE && wait < PACE * 2, "{wait:?}");
             let mut now = start + wait;
-            assert!(!view.drag_on(now - PACE / 10, &window));
+            assert!(!view.drag_on(now.checked_sub(PACE / 10).unwrap(), &window));
             assert!(view.drag_on(now, &window));
             assert_eq!(first(&view), 2.0);
             assert_eq!(view.column_of(view.cursor), 9);
@@ -1616,7 +1616,7 @@ mod tests {
         ];
         let mut looked_at = 0;
         for _ in 0..200 {
-            let lines: Vec<String> = (0..random.below(30) + 1)
+            let lines: Vec<String> = (0..=random.below(30))
                 .map(|_| {
                     let count = random.below(24);
                     (0..count).map(|_| random.pick(&parts)).collect()

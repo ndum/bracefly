@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bracefly_core::programs::Environment;
-use bracefly_core::terminal::{Launch, Program, Running, Size};
+use bracefly_core::terminal::{Between, Launch, Program, Running, Size};
 
 use crate::pty::{self, Code, GRACE, KILL, SMALL_STACK};
 
@@ -81,7 +81,7 @@ fn with_pipes(launch: &Launch<'_>) -> io::Result<Running> {
         output: Box::new(output),
         errors: Some(Box::new(errors)),
         program: Arc::new(program),
-        has_console: false,
+        between: Between::Nothing,
     })
 }
 

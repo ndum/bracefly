@@ -106,6 +106,7 @@ pub(super) fn offered() -> Vec<Language> {
 
 /// Keeps `definition` for as long as the editor runs, as a language that does
 /// not count yet; none when there were too many of them.
+#[expect(clippy::large_types_passed_by_value, reason = "it is kept")]
 pub(crate) fn add(definition: Definition) -> Option<Language> {
     change(|added| {
         let number = u16::try_from(added.definitions.len()).ok()?;
@@ -571,9 +572,9 @@ impl Draft {
         let any_case = self.grammar.has & ANY_CASE != 0;
         let as_written = |mut words: Vec<String>| {
             if any_case {
-                words
-                    .iter_mut()
-                    .for_each(|word| word.make_ascii_lowercase());
+                for word in &mut words {
+                    word.make_ascii_lowercase();
+                }
             }
             words
         };

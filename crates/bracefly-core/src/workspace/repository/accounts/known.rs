@@ -48,7 +48,7 @@ impl Server {
         );
         let mut told = language.pick(&english, &german).into_owned();
         if let Some(version) = &self.facts.version {
-            told.push_str(&format!(" · {} {version}", self.service.name()));
+            told.extend([" · ", self.service.name(), " ", version]);
         }
         if let Some(day) = last_day {
             let (english, german) = (
@@ -72,7 +72,7 @@ impl Server {
         let mut line = format!("{} {} {name}", self.service.name(), self.site.shown());
         for (field, value) in [("version", version), ("last_day", last_day), ("ssh", shell)] {
             if let Some(value) = value {
-                line.push_str(&format!("\t{field}={value}"));
+                line.extend(["\t", field, "=", value]);
             }
         }
         line

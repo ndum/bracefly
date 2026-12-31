@@ -330,7 +330,7 @@ fn the_request_of_the_branch_stands_first() {
     driven.send(&Event::RepositoryChanged);
     settle(&mut driven);
     assert_eq!(list(&mut driven)[0], "= Open 2");
-    let words = [r#"[]"#, r#"{"message":"No"}"#];
+    let words = [r"[]", r#"{"message":"No"}"#];
     played.says_to((GRAPHQL, "pullRequests("), 200, &all(&[]));
     driven.workspace.requests_have_rested();
     settle(&mut driven);
@@ -921,7 +921,7 @@ fn the_commits_are_fetched_only_with_the_word_of_the_user() {
     // The page says why its files are not there, and nobody is asked again for that.
     let own = page(&mut driven);
     assert!(own.contains(&"= Files".to_owned()), "{own:?}");
-    let why = "The configuration of this repository can make Git run programs.";
+    let why = "The configuration of this repository can make Git run programs or contact";
     assert!(own.iter().any(|text| text.starts_with(why)), "{own:?}");
     settle(&mut driven);
     driven.workspace.requests_have_rested();

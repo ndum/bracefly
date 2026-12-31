@@ -102,6 +102,8 @@ pub(crate) enum News {
     },
     /// It goes on, though nobody here asked for that.
     Continued,
+    /// It does not go on, though somebody asked for that, and why. Its calls come next.
+    Refused(String),
     /// The calls that it stands in, the innermost one first.
     Calls(Vec<Frame>),
     /// The groups of the variables of the call with this number.
@@ -152,6 +154,8 @@ enum Asked {
     Calls,
     Scopes(i64),
     Variables(i64),
+    /// How the program is to go on.
+    Step,
     Leave,
     /// Something whose answer says nothing.
     Other,
@@ -316,7 +320,7 @@ impl Client {
         };
         self.turn += 1;
         let thread = Json::object([("threadId", self.thread.into())]);
-        self.ask(command, thread, Asked::Other);
+        self.ask(command, thread, Asked::Step);
     }
 
     /// Asks for the groups of the variables of the call `frame`.
@@ -412,6 +416,10 @@ impl Client {
                     reference: variable.get("variablesReference").as_integer().unwrap_or(0),
                 });
                 return vec![News::Variables(reference, variables.collect())];
+            }
+            Asked::Step if !is_done && !is_old => {
+                self.ask_calls();
+                return vec![News::Refused(reason(message))];
             }
             Asked::Leave => return vec![News::Left],
             _ => {}
@@ -589,16 +597,42 @@ fn frame(call: &Json) -> Frame {
 
 /// Why the debugger did not do what it was asked for, in its own words.
 fn reason(message: &Json) -> String {
+    /// The most characters that show, and the most names in braces that stand for something.
+    const LONGEST: usize = 4_000;
+    const NAMES: usize = 50;
     let error = message.get("body").get("error");
-    let mut why = text(error, "format");
-    for (name, value) in error.get("variables").fields() {
-        let value = value.as_text().unwrap_or_default();
-        why = why.replace(&format!("{{{name}}}"), value);
+    let variables = error.get("variables");
+    let format = text(error, "format");
+    let (mut why, mut rest) = (String::new(), format.as_str());
+    // What stands for one of them can have braces as well, which mean themselves, and be as
+    // long as anything.
+    let cut = |value: &str| value.chars().take(LONGEST).collect::<String>();
+    for _ in 0..NAMES {
+        let Some((before, behind)) = rest.split_once('{') else {
+            break;
+        };
+        let named = behind.split_once('}');
+        let value = named.and_then(|(name, _)| variables.get(name).as_text());
+        why.push_str(before);
+        match value.zip(named) {
+            Some((value, (_, behind))) => {
+                why.push_str(&cut(value));
+                rest = behind;
+            }
+            None => {
+                why.push('{');
+                rest = behind;
+            }
+        }
     }
+    why.push_str(rest);
     if why.is_empty() {
         why = text(message, "message");
     }
-    why
+    match why.char_indices().nth(LONGEST) {
+        Some((end, _)) => format!("{}\u{2026}", &why[..end]),
+        None => why,
+    }
 }
 
 #[cfg(test)]

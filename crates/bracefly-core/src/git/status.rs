@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use super::inside::Inside;
 use super::{Failure, Git, Repository, State};
 
 /// The most files that are listed. A folder with files of a build that nobody ignores can
@@ -11,12 +12,16 @@ use super::{Failure, Git, Repository, State};
 const MOST: usize = 20_000;
 
 /// What lies inside of another repository is that one's own business: its settings could
-/// name programs as well.
+/// name programs as well. On Windows the editor looks for new files itself ([`super::inside`]).
 const ARGUMENTS: [&str; 6] = [
     "status",
     "--porcelain=v2",
     "--branch",
-    "--untracked-files=all",
+    if cfg!(windows) {
+        "--untracked-files=no"
+    } else {
+        "--untracked-files=all"
+    },
     "--ignore-submodules=dirty",
     "-z",
 ];
@@ -220,14 +225,25 @@ impl Status {
         }
     }
 
-    /// The state of `repository`.
+    /// The state of `repository`, where `inside` has the new files as far as `git` is not
+    /// asked for them.
     ///
     /// # Errors
     ///
     /// Why `git` does not tell it.
-    pub(crate) fn of(git: &Git, repository: &Repository) -> Result<Self, Failure> {
-        let output = git.read(&repository.root, &ARGUMENTS)?;
+    pub(super) fn of(git: &Git, repository: &Repository, inside: &Inside) -> Result<Self, Failure> {
+        let (mut output, is_whole) = git.read_start(&repository.root, &ARGUMENTS, None)?;
+        if !is_whole {
+            // The last path is cut as well.
+            let end = output.iter().rposition(|byte| *byte == 0);
+            output.truncate(end.map_or(0, |end| end + 1));
+        }
+        // They come as `git` tells them.
+        for path in &inside.new {
+            output.extend([b"? ", path.as_bytes(), b"\0"].concat());
+        }
         let mut status = Self::read(&String::from_utf8_lossy(&output));
+        status.is_cut |= !is_whole || inside.is_cut;
         status.state = repository.state();
         Ok(status)
     }
@@ -437,5 +453,18 @@ mod tests {
             .collect();
         let status = Status::read(&many);
         assert_eq!((status.changes.len(), status.is_cut), (MOST, true));
+    }
+
+    #[test]
+    fn a_damaged_list_ends_soon() {
+        let sample = format!(
+            "# branch.oid {HASH}\0# branch.head main\0# branch.upstream origin/main\0# branch.ab +1 -2\0\
+             1 .M N... 100644 100644 100644 {HASH} {HASH} a b\0\
+             2 R. N... 100644 100644 100644 {HASH} {HASH} R100 b\0c\0\
+             u UU N... 100644 100644 100644 100644 {HASH} {HASH} {HASH} e\0? d\0! f\0"
+        );
+        crate::testing::outlives(&[&sample], 0x57A7, |text| {
+            let _ = Status::read(&String::from_utf8_lossy(text));
+        });
     }
 }

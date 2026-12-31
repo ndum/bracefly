@@ -1,10 +1,8 @@
 //! A window that never shows, for tests.
 
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW,
+use crate::win32::{
+    CreateWindowExW, DestroyWindow, HWND, PCWSTR, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, w,
 };
-use windows::core::{PCWSTR, w};
 
 /// A window of a class of the system's, which closes when it is dropped.
 pub(crate) struct HiddenWindow(pub(crate) HWND);

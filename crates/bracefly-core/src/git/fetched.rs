@@ -70,10 +70,12 @@ pub(crate) fn fetch(
 ) -> Result<Fetched, Failure> {
     let repository = &known.repository;
     let root = &repository.root;
-    let own = known.own_now(git, agreed)?;
-    if !own.programs.is_empty() && !agreed.contains(&agreement(root, &own.programs)) {
-        return Err(Failure::Distrusted(root.clone(), own.programs.clone()));
+    let now = known.own_now(git, agreed, false)?;
+    let programs = &now.own.programs;
+    if !programs.is_empty() && !agreed.contains(&agreement(root, programs)) {
+        return Err(Failure::Distrusted(root.clone(), programs.clone()));
     }
+    let git = &now.acting(git);
     let Place { remote, from, .. } = place;
     let into = format!("refs/heads/{}", place.into);
     let act = |arguments: &[&str]| {
@@ -166,7 +168,7 @@ mod tests {
         trial.commit("Third");
         trial.act(&["push", "origin", "request:refs/pull/7/head"]);
         // Somebody has all tags come with whatever is fetched.
-        trial.act(&["-C", "../server.git", "tag", "v1", "refs/pull/7/head"]);
+        trial.act(&["--git-dir=../server.git", "tag", "v1", "refs/pull/7/head"]);
         trial.act(&["config", "remote.origin.tagOpt", "--tags"]);
         trial.act(&["switch", "main"]);
         trial.write("c.txt", "1\n");
@@ -175,7 +177,7 @@ mod tests {
         trial.act(&["reset", "--hard", "HEAD~1"]);
         trial.act(&["branch", "-D", "request"]);
         let there = |name: &str| {
-            let id = trial.act(&["-C", "../server.git", "rev-parse", name]);
+            let id = trial.act(&["--git-dir=../server.git", "rev-parse", name]);
             id.trim().to_owned()
         };
         let place = Place {
@@ -282,7 +284,7 @@ mod tests {
             return;
         };
         for name in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] {
-            trial.act(&["-C", "../server.git", "config", name, "true"]);
+            trial.act(&["--git-dir=../server.git", "config", name, "true"]);
         }
         for (name, value) in [
             ("core.repositoryFormatVersion", "1"),
@@ -294,7 +296,11 @@ mod tests {
         }
         trial.act(&["reflog", "expire", "--expire=all", "--all"]);
         trial.act(&["gc", "--prune=all", "--quiet"]);
-        let lacking = trial.act(&["-C", "../server.git", "rev-parse", "refs/pull/7/head:b.txt"]);
+        let lacking = trial.act(&[
+            "--git-dir=../server.git",
+            "rev-parse",
+            "refs/pull/7/head:b.txt",
+        ]);
         let read = |what: &str| trial.git.read(&trial.root(), &["cat-file", "blob", what]);
         assert!(read(lacking.trim()).is_err());
         let known = trial.known();

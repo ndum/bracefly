@@ -10,41 +10,34 @@
 //!
 //! A device draws quads from two small shaders that fxc compiled at build time.
 
-use crate::size;
 use std::cell::{Cell, RefCell};
+use std::ffi::CStr;
+use std::io::{Error, Result};
 use std::os::windows::io::AsRawHandle;
 use std::rc::{Rc, Weak};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use bracefly_core::render::{GlyphBitmap, GlyphTextures, Instance, Pixels};
-use windows::Win32::Foundation::{E_FAIL, HANDLE, HMODULE};
-use windows::Win32::Graphics::Direct3D::{
+
+use crate::size;
+use crate::win32::{
     D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0,
-    D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
+    D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_FLAG,
+    D3D11_BIND_SHADER_RESOURCE, D3D11_BIND_VERTEX_BUFFER, D3D11_BLEND_DESC,
+    D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_SRC_ALPHA,
+    D3D11_BOX, D3D11_BUFFER_DESC, D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_CPU_ACCESS_READ,
+    D3D11_CPU_ACCESS_WRITE, D3D11_CREATE_DEVICE_FLAG, D3D11_CULL_NONE, D3D11_FILL_SOLID,
+    D3D11_INPUT_ELEMENT_DESC, D3D11_INPUT_PER_INSTANCE_DATA, D3D11_MAP_READ,
+    D3D11_MAP_WRITE_DISCARD, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, D3D11_RASTERIZER_DESC,
+    D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_DYNAMIC,
+    D3D11_USAGE_STAGING, D3D11_VIEWPORT, D3D11CreateDevice, DXGI_ADAPTER_DESC1,
+    DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_FORMAT, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM,
+    DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_SAMPLE_DESC, E_FAIL, HANDLE, HMODULE, ID3D11BlendState,
+    ID3D11Buffer, ID3D11Device, ID3D11DeviceContext, ID3D11InputLayout, ID3D11PixelShader,
+    ID3D11RasterizerState, ID3D11RenderTargetView, ID3D11ShaderResourceView, ID3D11Texture2D,
+    ID3D11VertexShader, IDXGIAdapter1, IDXGIDevice, Interface, WaitForSingleObject, found,
 };
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_FLAG, D3D11_BIND_SHADER_RESOURCE,
-    D3D11_BIND_VERTEX_BUFFER, D3D11_BLEND_DESC, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_ONE,
-    D3D11_BLEND_OP_ADD, D3D11_BLEND_SRC_ALPHA, D3D11_BOX, D3D11_BUFFER_DESC,
-    D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_CPU_ACCESS_READ, D3D11_CPU_ACCESS_WRITE,
-    D3D11_CREATE_DEVICE_FLAG, D3D11_CULL_NONE, D3D11_FILL_SOLID, D3D11_INPUT_ELEMENT_DESC,
-    D3D11_INPUT_PER_INSTANCE_DATA, D3D11_MAP_READ, D3D11_MAP_WRITE_DISCARD,
-    D3D11_MAPPED_SUBRESOURCE, D3D11_RASTERIZER_DESC, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
-    D3D11_USAGE_DEFAULT, D3D11_USAGE_DYNAMIC, D3D11_USAGE_STAGING, D3D11_VIEWPORT,
-    D3D11CreateDevice, ID3D11BlendState, ID3D11Buffer, ID3D11Device, ID3D11DeviceContext,
-    ID3D11InputLayout, ID3D11PixelShader, ID3D11RasterizerState, ID3D11RenderTargetView,
-    ID3D11ShaderResourceView, ID3D11Texture2D, ID3D11VertexShader,
-};
-use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32G32B32A32_FLOAT,
-    DXGI_SAMPLE_DESC,
-};
-use windows::Win32::Graphics::Dxgi::{
-    DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIAdapter1, IDXGIDevice,
-};
-use windows::Win32::System::Threading::WaitForSingleObject;
-use windows::core::{Error, Interface, Result, s};
 
 const VERTEX_SHADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/quad_vs.cso"));
 const PIXEL_SHADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/quad_ps.cso"));
@@ -99,14 +92,10 @@ impl GlyphTextures for AtlasTextures<'_> {
         let texture = self
             .device
             .texture((side, side), format, D3D11_BIND_SHADER_RESOURCE)?;
-        let mut view = None;
+        let device = &self.device.device;
         // SAFETY: the texture belongs to the device.
-        unsafe {
-            self.device
-                .device
-                .CreateShaderResourceView(&texture, None, Some(&raw mut view))?;
-        }
-        *self.of(pixels) = Some((texture, required(view)?));
+        let view = unsafe { device.CreateShaderResourceView(&texture, None)? };
+        *self.of(pixels) = Some((texture, view));
         Ok(())
     }
 
@@ -177,6 +166,10 @@ pub(crate) struct Device {
     is_given_up: Cell<bool>,
 }
 
+// SAFETY: an object of Direct3D belongs to no thread, and all of a device goes to another one
+// at once.
+unsafe impl Send for Device {}
+
 impl Device {
     /// The software device of Windows, WARP.
     pub(crate) fn software() -> Result<Self> {
@@ -191,7 +184,7 @@ impl Device {
     /// The device, unless the processor draws what a graphics card should.
     fn of_a_card(self) -> Result<Self> {
         if self.is_software {
-            return Err(Error::new(E_FAIL, "there is no graphics card"));
+            return Err(Error::other("there is no graphics card"));
         }
         Ok(self)
     }
@@ -202,21 +195,26 @@ impl Device {
             D3D_FEATURE_LEVEL_10_1,
             D3D_FEATURE_LEVEL_10_0,
         ];
-        let (mut device, mut context) = (None, None);
-        // SAFETY: the places for the device and its context live for the call.
-        unsafe {
-            D3D11CreateDevice(
-                None,
-                driver,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_FLAG(0),
-                Some(&levels),
-                D3D11_SDK_VERSION,
-                Some(&raw mut device),
-                None,
-                Some(&raw mut context),
-            )?;
-        }
+        let mut device = None;
+        let context = found(|context| {
+            device = found(|device| {
+                // SAFETY: the places for the device and its context live for the call.
+                unsafe {
+                    D3D11CreateDevice(
+                        None,
+                        driver,
+                        HMODULE::default(),
+                        D3D11_CREATE_DEVICE_FLAG(0),
+                        &levels,
+                        D3D11_SDK_VERSION,
+                        device,
+                        None,
+                        context,
+                    )
+                }
+            })?;
+            Ok(())
+        })?;
         let device: ID3D11Device = required(device)?;
         // SAFETY: every call receives interfaces and descriptions that live for
         // the call.
@@ -225,18 +223,11 @@ impl Device {
             let description = adapter.cast::<IDXGIAdapter1>()?.GetDesc1()?;
             crate::facts::draws_with(&description, is_software(&description));
 
-            let mut vertex_shader = None;
-            device.CreateVertexShader(VERTEX_SHADER, None, Some(&raw mut vertex_shader))?;
-            let mut pixel_shader = None;
-            device.CreatePixelShader(PIXEL_SHADER, None, Some(&raw mut pixel_shader))?;
             let elements = [
-                instance_element(s!("RECT"), 0),
-                instance_element(s!("COLOR"), 16),
-                instance_element(s!("ATLAS"), 32),
+                instance_element(c"RECT", 0),
+                instance_element(c"COLOR", 16),
+                instance_element(c"ATLAS", 32),
             ];
-            let mut input_layout = None;
-            device.CreateInputLayout(&elements, VERTEX_SHADER, Some(&raw mut input_layout))?;
-
             let mut blend_description = D3D11_BLEND_DESC::default();
             let target = &mut blend_description.RenderTarget[0];
             target.BlendEnable = true.into();
@@ -249,28 +240,19 @@ impl Device {
             #[expect(clippy::cast_possible_truncation, reason = "a flag for each color")]
             let all = D3D11_COLOR_WRITE_ENABLE_ALL.0.cast_unsigned() as u8;
             target.RenderTargetWriteMask = all;
-            let mut blend = None;
-            device.CreateBlendState(&raw const blend_description, Some(&raw mut blend))?;
-
             let rasterizer_description = D3D11_RASTERIZER_DESC {
                 FillMode: D3D11_FILL_SOLID,
                 CullMode: D3D11_CULL_NONE,
                 DepthClipEnable: true.into(),
                 ..Default::default()
             };
-            let mut rasterizer = None;
-            device.CreateRasterizerState(
-                &raw const rasterizer_description,
-                Some(&raw mut rasterizer),
-            )?;
-
             Ok(Self {
                 context: required(context)?,
-                vertex_shader: required(vertex_shader)?,
-                pixel_shader: required(pixel_shader)?,
-                input_layout: required(input_layout)?,
-                blend: required(blend)?,
-                rasterizer: required(rasterizer)?,
+                vertex_shader: device.CreateVertexShader(VERTEX_SHADER)?,
+                pixel_shader: device.CreatePixelShader(PIXEL_SHADER)?,
+                input_layout: device.CreateInputLayout(&elements, VERTEX_SHADER)?,
+                blend: device.CreateBlendState(&raw const blend_description)?,
+                rasterizer: device.CreateRasterizerState(&raw const rasterizer_description)?,
                 viewport: dynamic_buffer(&device, 16, D3D11_BIND_CONSTANT_BUFFER)?,
                 instances: RefCell::new(None),
                 is_software: is_software(&description),
@@ -313,24 +295,14 @@ impl Device {
             BindFlags: usage.0.cast_unsigned(),
             ..Default::default()
         };
-        let mut texture = None;
         // SAFETY: the description lives for the call.
-        unsafe {
-            self.device
-                .CreateTexture2D(&raw const description, None, Some(&raw mut texture))?;
-        }
-        required(texture)
+        unsafe { self.device.CreateTexture2D(&raw const description, None) }
     }
 
     /// What draws into `texture`.
     pub(crate) fn target(&self, texture: &ID3D11Texture2D) -> Result<ID3D11RenderTargetView> {
-        let mut target = None;
         // SAFETY: the texture belongs to the device.
-        unsafe {
-            self.device
-                .CreateRenderTargetView(texture, None, Some(&raw mut target))?;
-        }
-        required(target)
+        unsafe { self.device.CreateRenderTargetView(texture, None) }
     }
 
     /// Draws `picture`.
@@ -351,16 +323,16 @@ impl Device {
             if !instances.is_empty() {
                 write_buffer(context, &buffer, instances)?;
             }
-            context.OMSetRenderTargets(Some(&[Some(picture.target.clone())]), None);
-            context.ClearRenderTargetView(picture.target, &picture.background);
-            context.RSSetViewports(Some(&[D3D11_VIEWPORT {
+            context.OMSetRenderTargets(&[Some(picture.target.clone())]);
+            context.ClearRenderTargetView(picture.target, &raw const picture.background);
+            context.RSSetViewports(&[D3D11_VIEWPORT {
                 TopLeftX: 0.0,
                 TopLeftY: 0.0,
                 Width: width,
                 Height: height,
                 MinDepth: 0.0,
                 MaxDepth: 1.0,
-            }]));
+            }]);
             context.RSSetState(&self.rasterizer);
             context.OMSetBlendState(&self.blend, None, u32::MAX);
             context.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
@@ -371,18 +343,18 @@ impl Device {
             context.IASetVertexBuffers(
                 0,
                 1,
-                Some(&raw const vertex_buffer),
-                Some(&raw const stride),
-                Some(&raw const offset),
+                &raw const vertex_buffer,
+                &raw const stride,
+                &raw const offset,
             );
-            context.VSSetShader(&self.vertex_shader, None);
-            context.VSSetConstantBuffers(0, Some(&[Some(self.viewport.clone())]));
-            context.PSSetShader(&self.pixel_shader, None);
+            context.VSSetShader(&self.vertex_shader);
+            context.VSSetConstantBuffers(0, &[Some(self.viewport.clone())]);
+            context.PSSetShader(&self.pixel_shader);
             let views = picture
                 .textures
                 .each_ref()
                 .map(|texture| texture.as_ref().map(|(_, view)| view.clone()));
-            context.PSSetShaderResources(0, Some(&views));
+            context.PSSetShaderResources(0, &views);
             context.DrawInstanced(4, u32::try_from(instances.len()).unwrap_or(u32::MAX), 0, 0);
         }
         Ok(())
@@ -399,14 +371,9 @@ impl Device {
             description.BindFlags = 0;
             description.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0.cast_unsigned();
             description.MiscFlags = 0;
-            let mut staging = None;
-            self.device
-                .CreateTexture2D(&raw const description, None, Some(&raw mut staging))?;
-            let staging: ID3D11Texture2D = required(staging)?;
+            let staging = self.device.CreateTexture2D(&raw const description, None)?;
             self.context.CopyResource(&staging, texture);
-            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-            self.context
-                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&raw mut mapped))?;
+            let mapped = self.context.Map(&staging, 0, D3D11_MAP_READ, 0)?;
             let (width, height) = (description.Width as usize, description.Height as usize);
             let mut rgba = Vec::with_capacity(width * height * 4);
             for row in 0..height {
@@ -456,9 +423,9 @@ fn is_software(description: &DXGI_ADAPTER_DESC1) -> bool {
     says_so || (description.VendorId, description.DeviceId) == BASIC
 }
 
-fn instance_element(name: windows::core::PCSTR, offset: u32) -> D3D11_INPUT_ELEMENT_DESC {
+const fn instance_element(name: &'static CStr, offset: u32) -> D3D11_INPUT_ELEMENT_DESC {
     D3D11_INPUT_ELEMENT_DESC {
-        SemanticName: name,
+        SemanticName: name.as_ptr(),
         SemanticIndex: 0,
         Format: DXGI_FORMAT_R32G32B32A32_FLOAT,
         InputSlot: 0,
@@ -482,18 +449,14 @@ fn dynamic_buffer(
     usage: D3D11_BIND_FLAG,
 ) -> Result<ID3D11Buffer> {
     let description = D3D11_BUFFER_DESC {
-        ByteWidth: u32::try_from(size).map_err(|_| Error::from(E_FAIL))?,
+        ByteWidth: u32::try_from(size).map_err(|_| E_FAIL)?,
         Usage: D3D11_USAGE_DYNAMIC,
         BindFlags: usage.0.cast_unsigned(),
         CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0.cast_unsigned(),
         ..Default::default()
     };
-    let mut buffer = None;
     // SAFETY: the description lives for the call.
-    unsafe {
-        device.CreateBuffer(&raw const description, None, Some(&raw mut buffer))?;
-    }
-    required(buffer)
+    unsafe { device.CreateBuffer(&raw const description, None) }
 }
 
 /// Copies `data` into a dynamic buffer, discarding its old content.
@@ -507,10 +470,9 @@ unsafe fn write_buffer<T: Copy>(
     buffer: &ID3D11Buffer,
     data: &[T],
 ) -> Result<()> {
-    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
     // SAFETY: the caller guarantees the size; the copy stays within it.
     unsafe {
-        context.Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&raw mut mapped))?;
+        let mapped = context.Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0)?;
         std::ptr::copy_nonoverlapping(data.as_ptr(), mapped.pData.cast::<T>(), data.len());
         context.Unmap(buffer, 0);
     }
@@ -552,7 +514,7 @@ impl Default for Devices {
             hardware: Hardware::Unasked,
             losses: 0,
             make: if only == "software" {
-                || Err(Error::new(E_FAIL, "BRACEFLY_DEVICE asks for software"))
+                || Err(Error::other("BRACEFLY_DEVICE asks for software"))
             } else {
                 Device::hardware
             },
@@ -633,7 +595,7 @@ impl Devices {
     fn step(&mut self, tell: fn()) -> bool {
         if matches!(self.hardware, Hardware::Unasked) {
             let make = self.make;
-            self.hardware = Hardware::Asked(std::thread::spawn(move || {
+            let make = move || {
                 let start = Instant::now();
                 let device = make();
                 if is_traced() {
@@ -642,7 +604,9 @@ impl Devices {
                 }
                 tell();
                 device
-            }));
+            };
+            let thread = std::thread::Builder::new().spawn(make);
+            self.hardware = thread.map_or(Hardware::Missing, Hardware::Asked);
         }
         matches!(self.hardware, Hardware::Ready(_))
     }
@@ -735,12 +699,11 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::time::{Duration, Instant};
 
+    use crate::win32::{
+        D3D11_BIND_RENDER_TARGET, DXGI_ADAPTER_DESC1, DXGI_FORMAT_B8G8R8A8_UNORM, E_FAIL,
+    };
     use bracefly_core::render::{GlyphBitmap, GlyphTextures, Instance, Pixels};
-    use windows::Win32::Foundation::E_FAIL;
-    use windows::Win32::Graphics::Direct3D11::D3D11_BIND_RENDER_TARGET;
-    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-    use windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1;
-    use windows::core::{Error, Result};
+    use std::io::{Error, Result};
 
     use super::{
         AtlasTextures, DEVICES, Device, Devices, Hardware, Picture, REST, Textures, is_software,

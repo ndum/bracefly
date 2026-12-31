@@ -106,13 +106,13 @@ impl<'a> Haystack<'a> {
 
     /// The length in bytes.
     #[must_use]
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.len
     }
 
     /// Whether the text is empty.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.len == 0
     }
 
@@ -134,7 +134,7 @@ impl<'a> Haystack<'a> {
     }
 
     /// How many chunks there are.
-    pub(super) fn chunk_count(&self) -> usize {
+    pub(super) const fn chunk_count(&self) -> usize {
         self.chunks.len()
     }
 
@@ -272,7 +272,7 @@ pub(super) fn decode(bytes: &[u8], index: usize) -> (char, usize) {
 
 /// Where the character that ends at `end` of valid UTF-8 starts.
 #[inline]
-pub(super) fn char_start_before(bytes: &[u8], end: usize) -> usize {
+pub(super) const fn char_start_before(bytes: &[u8], end: usize) -> usize {
     let mut start = end - 1;
     while bytes[start] & 0xC0 == 0x80 {
         start -= 1;

@@ -11,6 +11,7 @@
 mod size;
 mod svg;
 
+use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
@@ -246,7 +247,7 @@ pub(crate) fn escaped(address: &str) -> String {
         if byte.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&'()*+,;=%".contains(&byte) {
             told.push(char::from(byte));
         } else {
-            told.push_str(&format!("%{byte:02X}"));
+            let _ = write!(told, "%{byte:02X}");
         }
     }
     told

@@ -110,7 +110,7 @@ pub(super) fn waits_since(doc: &mut Document) -> Option<Unsaved> {
 
 impl Workspace {
     /// Marks tab `index` as due to be saved now, after a loss of focus.
-    pub(super) fn save_soon(&mut self, index: usize) {
+    pub(super) fn save_soon(&self, index: usize) {
         let is_automatic = self.settings().save_pause().is_some();
         if let Some(tab) = self.tabs.get(index).filter(|_| is_automatic) {
             let mut doc = tab.doc_mut();
@@ -124,10 +124,7 @@ impl Workspace {
     /// pause, unless [`waits_since`] says that it is not to be saved. Returns
     /// whether a text changed with that, and how long until the next one is
     /// due.
-    pub(super) fn schedule_saves(
-        &mut self,
-        platform: &mut dyn Platform,
-    ) -> (bool, Option<Duration>) {
+    pub(super) fn schedule_saves(&self, platform: &mut dyn Platform) -> (bool, Option<Duration>) {
         let now = Instant::now();
         let pause = self.settings().save_pause();
         let (mut changed, mut next) = (false, None::<Duration>);
@@ -152,7 +149,7 @@ impl Workspace {
 
     /// Writes the text of tab `index` in the background, as
     /// [`Self::write_soon`] does.
-    pub(super) fn start_save(&mut self, index: usize, platform: &mut dyn Platform) -> bool {
+    pub(super) fn start_save(&self, index: usize, platform: &mut dyn Platform) -> bool {
         let tab = self.tabs.get(index);
         tab.is_some_and(|tab| self.write_soon(&tab.doc, platform))
     }
@@ -432,6 +429,7 @@ impl Workspace {
         let Some(path) = platform.choose_file_to_save(&suggested, &every_file) else {
             return false;
         };
+        self.follow_chosen(&path);
         let path = editor::spelled(&path);
         self.finish_at(&path);
         let shown = self.editor.borrow_mut().find_document(&path);

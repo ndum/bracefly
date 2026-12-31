@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::file::{WriteOut, file_key, make_temporary, replace_through_temporary};
+use crate::file::{Way, WriteOut, file_key, make_temporary, replace_through_temporary};
 use crate::ignore;
 use crate::rope::Rope;
 
@@ -203,9 +203,14 @@ impl WriteOut for Contents<'_> {
 
 /// Writes a file of the history. One that is there is there whole.
 fn write(path: &Path, contents: &dyn WriteOut) -> io::Result<()> {
-    let put = |temporary: &Path, path: &Path| fs::rename(temporary, path);
-    // It is a second copy, so nobody waits for the disk.
-    replace_through_temporary(path, contents, make_temporary, |_| Ok(()), put)
+    let way = Way {
+        make: make_temporary,
+        // It is a second copy, so nobody waits for the disk.
+        flush: |_: &fs::File| Ok(()),
+        ready: |_: &Path| (),
+        put: |temporary: &Path, path: &Path| fs::rename(temporary, path),
+    };
+    replace_through_temporary(path, contents, &way)
 }
 
 /// Why the file at `path` has no history; `None` when it can have one. Where a

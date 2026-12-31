@@ -141,9 +141,9 @@ fn described(site: &Site, whose: Whose<'_>) -> Vec<u8> {
     let mut text = format!("protocol={scheme}\nhost={}\n", site.host());
     match whose {
         Whose::Any => {}
-        Whose::User(name) => text.push_str(&format!("username={name}\n")),
+        Whose::User(name) => text.extend(["username=", name, "\n"]),
         Whose::This(SignIn { name, secret }) => {
-            text.push_str(&format!("username={name}\npassword={secret}\n"));
+            text.extend(["username=", name, "\npassword=", secret, "\n"]);
         }
     }
     text.push('\n');

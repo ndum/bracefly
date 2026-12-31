@@ -16,7 +16,7 @@ use std::time::SystemTime;
 
 use crate::comparing::BLOCK;
 use crate::encoding::Encoding;
-use crate::file::{self, ReplaceFile, TextFile, WriteError, WriteOut, is_protected};
+use crate::file::{self, Guarded, ReplaceFile, TextFile, WriteError, WriteOut, is_protected};
 use crate::history::State;
 
 /// What a file holds of a text: the state that the text had when it was
@@ -254,7 +254,8 @@ impl Writer {
         if last.number >= number {
             return Ok(None);
         }
-        if known.is_some_and(|known| last.is_overtaken(path, known)) {
+        let fits = || !known.is_some_and(|known| last.is_overtaken(path, known));
+        if !fits() {
             return Err(WriteError::Overtaken);
         }
         file.holds().map_err(WriteError::Lacking)?;
@@ -262,7 +263,13 @@ impl Writer {
             file,
             digest: Cell::default(),
         };
-        file::write_out(path, &contents, &*self.replace)?;
+        // Until the text is on the disk another program can write the file, too.
+        let guarded = Guarded::new(&contents, &fits);
+        let written = file::write_out(path, &guarded, &*self.replace);
+        if guarded.was_refused() {
+            return Err(WriteError::Overtaken);
+        }
+        written?;
         // The file is written, whatever comes of the stamp.
         *last = Last { number, left: None };
         let stamp = FileStamp::of(path).map_err(|error| WriteError::System(error.into()))?;
@@ -341,6 +348,32 @@ mod tests {
         place.write("a.txt", "theirs again");
         assert!(writer.write(&mine, &path, 3, None).is_ok());
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "mine");
+    }
+
+    /// Another program writes the file, or removes it, while the text is on its way to the
+    /// disk.
+    #[test]
+    fn a_write_waits_for_the_user_also_where_another_program_came_at_last() {
+        struct Late(PathBuf, bool);
+        impl ReplaceFile for Late {
+            fn replace_file(&self, path: &Path, contents: &dyn WriteOut) -> std::io::Result<()> {
+                if self.1 {
+                    std::fs::remove_file(&self.0)?;
+                } else {
+                    std::fs::write(&self.0, "theirs")?;
+                }
+                RenameReplace.replace_file(path, contents)
+            }
+        }
+        for removes in [false, true] {
+            let (_place, path, _) = one_file("at-last");
+            let writer = Writer::new(Arc::new(Late(path.clone(), removes)));
+            let known = Some(known(&path));
+            let written = writer.write(&file("mine"), &path, 1, known);
+            assert_eq!(written, Err(WriteError::Overtaken));
+            let there = std::fs::read_to_string(&path).ok();
+            assert_eq!(there.as_deref(), (!removes).then_some("theirs"));
+        }
     }
 
     #[test]

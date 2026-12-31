@@ -79,6 +79,10 @@ fn read(output: &str, remotes: &[Remote]) -> Vec<Branch> {
                 (Some(remote.to_owned()), name)
             }
         };
+        // `git` makes none of these, and in a command it would be something else.
+        if name.starts_with('-') {
+            return None;
+        }
         let upstream = field()?;
         let track = field()?;
         let count = |word: &str| {
@@ -158,6 +162,8 @@ mod tests {
             " \0refs/remotes/unknown/b\0\0\0\x0060\0e",
             "nonsense",
             " \0refs/tags/v1\0\0\0\x0060\0e",
+            " \0refs/heads/--orphan=x\0\0\0\x0060\0e",
+            " \0refs/remotes/origin/--discard-changes\0\0\0\x0060\0e",
         ];
         let remotes = ["team", "origin", "team/fork"].map(remote);
         let branches = read(&lines.join("\n"), &remotes);
@@ -195,5 +201,20 @@ mod tests {
         ] {
             assert!(!is_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_damaged_list_ends_soon() {
+        let sample = "*\0refs/heads/main\0\0origin/main\0ahead 2, behind 11\x00100\0One: two\n \0refs/remotes/\
+                      origin/HEAD\0refs/remotes/origin/main\0\0\x0080\0c\n";
+        let remotes = ["origin", ""].map(|name| Remote {
+            name: name.to_owned(),
+            address: String::new(),
+        });
+        crate::testing::outlives(&[sample], 0xB7A, |text| {
+            for branch in read(&String::from_utf8_lossy(text), &remotes) {
+                let _ = (branch.whole_name(), is_name(&branch.whole_name()));
+            }
+        });
     }
 }

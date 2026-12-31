@@ -130,7 +130,7 @@ impl Workspace {
         changed |= self.follow_completion(event, platform);
         // And above a call stands what the function takes.
         changed |= self.follow_parameters(event, platform);
-        self.follow_terminals();
+        changed |= self.follow_terminals();
         // What was asked of the search, and the matches of a large text, which
         // are found again once the typing pauses.
         changed |= self.follow_search(viewport, platform);
@@ -143,6 +143,7 @@ impl Workspace {
         self.follow_history(event, platform);
         self.after_event(event);
         self.follow_rows(viewport);
+        self.settle_tree(viewport);
         self.follow_page(viewport);
         // The previews go by what the texts say now.
         changed |= self.follow_previews(viewport, Some(platform));
@@ -181,7 +182,7 @@ impl Workspace {
         let now = Instant::now();
         let bars = self.bars.wait(now);
         let drag = self.drag_wait(now);
-        let drag = drag.into_iter().chain(self.terminal_drag_wait(now)).min();
+        let drag = drag.into_iter().chain(self.terminal_wait(now)).min();
         let reading = self.reading_wait();
         let replacing = self.replacing_wait();
         let run = self.run_wait(now);
@@ -251,6 +252,15 @@ impl Workspace {
                 self.running.starts.files_changed();
                 self.pictures_changed();
                 self.files_changed(viewport)
+            }
+            Event::Watched => {
+                let changed = self.look_again(viewport);
+                if changed {
+                    self.running.starts.files_changed();
+                    self.pictures_changed();
+                    self.versions.note_change();
+                }
+                changed
             }
             // The files gathered for quick open and for a list.
             Event::Listed(listing) => self.listed(listing, viewport),
@@ -399,104 +409,160 @@ impl Workspace {
         // What is typed behind something that still waits for the text does not
         // overtake it.
         let waits = self.is_behind_typed(event);
+        self.event_in_a_box(event, waits, viewport, platform)
+            .or_else(|| self.event_in_an_island(event, viewport, platform))
+            .or_else(|| self.event_beside_the_text(event, waits, viewport, platform))
+            .or_else(|| self.event_for_the_window(event, waits, viewport, platform))
+            .unwrap_or_else(|| self.event_in_the_text(event, viewport, platform))
+    }
+
+    /// Whether the tree has the keys, and whether something below the text has them: a
+    /// terminal, a list of the debugger or the view of the changes.
+    fn has_keys_elsewhere(&self) -> (bool, bool) {
+        let in_tree = self.keys == Keys::Tree && self.tree.is_some();
+        let is_below =
+            self.has_terminal_keys() || self.has_list_keys() || self.keys == Keys::Changes;
+        (in_tree, is_below)
+    }
+
+    /// Handles `event` for a box, a list or a field over the window, and for the rail and the
+    /// bar at its edges; `None` when it is not for them. With `waits`, it is behind something
+    /// typed that waits for the text.
+    fn event_in_a_box(
+        &mut self,
+        event: &Event,
+        waits: bool,
+        viewport: &Viewport,
+        platform: &mut dyn Platform,
+    ) -> Option<bool> {
         // A field knows the key bindings of macOS as well.
         if !waits && let Some(changed) = self.binding_in_field(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // An open dialog takes the keys and the mouse.
         if self.dialog.is_some()
             && let Some(changed) = self.dialog_event(event, viewport, platform)
         {
-            return changed;
+            return Some(changed);
         }
         // The open box at the top takes the keys, the typing and the mouse.
         if self.chooser.is_some()
             && let Some(changed) = self.chooser_event(event, viewport, platform)
         {
-            return changed;
+            return Some(changed);
         }
         // The list of words beside the cursor takes a few keys and the mouse
         // over it.
         if !waits && let Some(changed) = self.completion_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // The rail runs beside everything that takes the mouse from here on,
         // and the status bar below it.
         if let Some(changed) = self.rail_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         if let Some(changed) = self.status_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // The name field of the tree takes the typing and its keys.
         if self.field.is_some()
             && let Some(changed) = self.field_event(event, viewport, platform)
         {
-            return changed;
+            return Some(changed);
         }
         // The list of what a search field had before is above the bar and the
         // panel.
         if self.recall.is_some()
             && let Some(changed) = self.recall_event(event, viewport, platform)
         {
-            return changed;
+            return Some(changed);
         }
+        None
+    }
+
+    /// The same for the islands around the text.
+    fn event_in_an_island(
+        &mut self,
+        event: &Event,
+        viewport: &Viewport,
+        platform: &mut dyn Platform,
+    ) -> Option<bool> {
         // The view of the changes takes its commands, the mouse over it and, while it
         // has them, the keys.
         if let Some(changed) = self.changes_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // The program that runs takes its commands, the mouse over its panel and,
         // while the variables have them, the keys.
         if let Some(changed) = self.run_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // The terminals take their commands, the mouse over them and, while
         // they have them, the keys.
         if let Some(changed) = self.terminal_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // The panel of the folder search takes its commands, the mouse over it
         // and, while it has them, the keys.
         if let Some(changed) = self.panel_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
-        // From here on it is for one of the sides of the text.
+        None
+    }
+
+    /// The same for what lies on the side of the text where the event is: the bar of the
+    /// search, a preview, a page, and the bars and numbers beside the lines.
+    fn event_beside_the_text(
+        &mut self,
+        event: &Event,
+        waits: bool,
+        viewport: &Viewport,
+        platform: &mut dyn Platform,
+    ) -> Option<bool> {
         self.follow_press(event, viewport);
         // What opens a field, a list or a dialog for the text waits for the
         // text, and so does what is typed after it.
         if self.keep_opening(event) {
-            return false;
+            return Some(false);
         }
         // The search bar takes its commands, its presses and, while its field
         // has the keys, the typing.
         if !waits && let Some(changed) = self.search_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // A preview takes the mouse over it and, while it shows alone, what would be
         // for its text.
         if let Some(changed) = self.preview_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // A page takes the keys and the mouse as a text would, and so does what
         // shows in the place of a text that is not there.
         if let Some(changed) = self.page_event(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         if let Some(changed) = self.missing_event(event, viewport) {
-            return changed;
+            return Some(changed);
         }
         // The bars beside the lines show what was there before.
         if let Some(changed) = self.press_change(event, viewport, platform) {
-            return changed;
+            return Some(changed);
         }
         // The numbers of the lines take breakpoints.
         if let Some(changed) = self.press_number(event, viewport) {
-            return changed;
+            return Some(changed);
         }
-        let in_tree = self.keys == Keys::Tree && self.tree.is_some();
-        let is_below =
-            self.has_terminal_keys() || self.has_list_keys() || self.keys == Keys::Changes;
+        None
+    }
+
+    /// The same for what concerns the file or the window and not the text alone.
+    fn event_for_the_window(
+        &mut self,
+        event: &Event,
+        waits: bool,
+        viewport: &Viewport,
+        platform: &mut dyn Platform,
+    ) -> Option<bool> {
+        let (in_tree, is_below) = self.has_keys_elsewhere();
         // The bar about the file goes before the text does what Escape is
         // for in it.
         if let Event::Key {
@@ -505,7 +571,7 @@ impl Workspace {
             && !in_tree
             && self.close_notice()
         {
-            return true;
+            return Some(true);
         }
         // Undo and Redo of a replacing in files concern all of them.
         if let Event::Command(command @ (Command::Undo | Command::Redo)) = event
@@ -514,13 +580,25 @@ impl Workspace {
             && !waits
             && let Some(changed) = self.undo_in_files(*command == Command::Undo, viewport, platform)
         {
-            return changed;
+            return Some(changed);
         }
         if let Event::Command(command) = event
             && let Some(changed) = self.window_command(*command, viewport, platform)
         {
-            return changed;
+            return Some(changed);
         }
+        None
+    }
+
+    /// Handles what is left: it is for the text on one of the sides, for the tree or for the
+    /// tabs.
+    fn event_in_the_text(
+        &mut self,
+        event: &Event,
+        viewport: &Viewport,
+        platform: &mut dyn Platform,
+    ) -> bool {
+        let (in_tree, is_below) = self.has_keys_elsewhere();
         let island = self.active_island(viewport);
         match event {
             Event::Dropped(paths) => self.dropped(paths, platform),

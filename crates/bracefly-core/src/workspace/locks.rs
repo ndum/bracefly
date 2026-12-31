@@ -84,9 +84,9 @@ impl Workspace {
     /// Remove Protection on the bar: takes the system's mark from the file of
     /// tab `index`, and its changes are saved after the pause. A failure is
     /// told in a box.
-    pub(super) fn remove_protection(&mut self, index: usize, platform: &mut dyn Platform) {
+    pub(super) fn remove_protection(&self, index: usize, platform: &mut dyn Platform) {
         let mut doc = self.tabs[index].doc_mut();
-        let Some(path) = doc.view.path.clone() else {
+        let Some(path) = { doc.view.path.clone() }.filter(|path| !self.leads_away(path)) else {
             return;
         };
         if let Err(error) = Lock::remove(&path) {
@@ -107,7 +107,7 @@ impl Workspace {
     }
 
     /// Save as UTF-8 on the bar, which holds every character.
-    pub(super) fn save_as_utf8(&mut self, index: usize, platform: &mut dyn Platform) {
+    pub(super) fn save_as_utf8(&self, index: usize, platform: &mut dyn Platform) {
         {
             let mut doc = self.tabs[index].doc_mut();
             doc.view.set_encoding(Encoding::Utf8);
@@ -119,7 +119,7 @@ impl Workspace {
     /// Gives the active file the encoding `encoding` for the next save and all
     /// later ones. When it lacks a character of the text, the file keeps its
     /// own, and the bar names the character.
-    pub(super) fn set_encoding(&mut self, encoding: Encoding) {
+    pub(super) fn set_encoding(&self, encoding: Encoding) {
         let Some(tab) = self.active_text() else {
             return;
         };
@@ -141,7 +141,7 @@ impl Workspace {
 
     /// Gives every line of the active file the line ending `ending`, as one
     /// step of undo.
-    pub(super) fn set_line_ending(&mut self, ending: LineEnding) {
+    pub(super) fn set_line_ending(&self, ending: LineEnding) {
         let Some(tab) = self.active_text() else {
             return;
         };

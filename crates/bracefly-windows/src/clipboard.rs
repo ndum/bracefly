@@ -10,15 +10,11 @@
 
 use std::time::Duration;
 
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
-use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
-    SetClipboardData,
+use crate::win32::{
+    CF_UNICODETEXT, CloseClipboard, EmptyClipboard, GMEM_MOVEABLE, GetClipboardData, GlobalAlloc,
+    GlobalFree, GlobalLock, GlobalSize, GlobalUnlock, HANDLE, HGLOBAL, HWND,
+    IsClipboardFormatAvailable, OpenClipboard, SetClipboardData,
 };
-use windows::Win32::System::Memory::{
-    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
-};
-use windows::Win32::System::Ole::CF_UNICODETEXT;
 
 /// How often a call tries to open the clipboard, and how long it waits
 /// between two tries: a tenth of a second in all.
@@ -107,7 +103,7 @@ pub(crate) fn set_text(window: HWND, text: &str) -> bool {
                 return true;
             }
         }
-        let _ = GlobalFree(Some(memory));
+        let _ = GlobalFree(memory);
         false
     }
 }
@@ -117,11 +113,11 @@ mod tests {
     use std::process::Command;
     use std::sync::mpsc;
 
-    use windows::Win32::System::StationsAndDesktops::{
+    use crate::win32::{
         CreateDesktopW, CreateWindowStationW, DESKTOP_CONTROL_FLAGS, GetProcessWindowStation,
-        GetUserObjectInformationW, HDESK, SetProcessWindowStation, SetThreadDesktop, UOI_NAME,
+        GetUserObjectInformationW, HDESK, PCWSTR, SetProcessWindowStation, SetThreadDesktop,
+        UOI_NAME, w,
     };
-    use windows::core::{PCWSTR, w};
 
     use super::*;
     use crate::hidden::HiddenWindow;

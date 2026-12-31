@@ -900,7 +900,8 @@ mod tests {
         for entry in entries().filter(|entry| entry.command().is_some()) {
             let item = entry.item(Language::English).expect("an item");
             let action = item.action.to_str().expect("a selector");
-            assert!(view.contains(&format!("method({action})")), "{action}");
+            let row = format!("- {}(sender: ", action.trim_end_matches(':'));
+            assert!(view.contains(&row), "{action}");
         }
         // The fields in the panels of the system know these by their names.
         let own = commands().into_iter().map(action);

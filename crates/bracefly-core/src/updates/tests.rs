@@ -4,10 +4,10 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use super::{Fault, Pair, SYSTEM, Source, Version};
+use super::{Fault, Pair, SYSTEM, Source, Update, Version};
 use crate::facts::Build;
 use crate::system_error::SystemError;
-use crate::testing::in_base64;
+use crate::testing::{Place, in_base64};
 use crate::ui::Language;
 use crate::web::{Answer, Asker, Request};
 
@@ -298,4 +298,45 @@ fn a_server_that_does_not_help_is_told_of() {
             "Die Signatur des Updates ist ungültig"
         ]
     );
+}
+
+/// What starts is what was looked at: until then nobody puts another file in its place.
+#[test]
+fn an_update_is_held_from_the_look_at_it_to_its_start() {
+    let place = Place::new("updates-held");
+    place.write("setup.exe", "whole");
+    let file = place.join("setup.exe");
+    let is_whole = |data: &[u8]| data == b"whole";
+    let update = Update::of(&file, true, is_whole).expect("an update");
+    assert_eq!((&update.file, update.starts_again), (&file, true));
+    #[cfg(windows)]
+    {
+        assert!(std::fs::write(&file, "other").is_err());
+        assert!(std::fs::remove_file(&file).is_err());
+        assert!(std::fs::rename(&file, place.join("old.exe")).is_err());
+    }
+    assert_eq!(std::fs::read(&file).expect("it can be read"), b"whole");
+    drop(update);
+    place.write("setup.exe", "half");
+    assert!(Update::of(&file, true, is_whole).is_none());
+    assert!(Update::of(&place.join("none.exe"), true, |_| true).is_none());
+}
+
+/// Nobody but the project signs one, and yet a server says what is in it before that.
+#[test]
+fn a_damaged_description_is_no_release() {
+    let text = "version = \"9.0.0\"\n\n[windows-x64]\nfile = \"Bracefly-9.0.0-x64-Setup.exe\"\nsignature = \"AAAA\"\n\
+                \n[macos-arm64]\nfile = \"Bracefly-9.0.0-arm64.dmg\"\nsignature = \"AAAA\"\n";
+    let text = format!("{}\n{text}", in_base64(&[7; 64]));
+    crate::testing::outlives(&[&text], 0x0BDA, |text| {
+        for is_signed in [false, true] {
+            let verify = if is_signed {
+                |_: &Pair, _: &[u8], _: &Pair| true
+            } else {
+                |_: &Pair, _: &[u8], _: &Pair| false
+            };
+            let release = source().read(text, verify);
+            assert!(is_signed || release.is_none());
+        }
+    });
 }

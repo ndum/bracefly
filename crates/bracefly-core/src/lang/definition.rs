@@ -211,7 +211,7 @@ impl Definition {
     }
 
     /// What stands in its names besides letters, digits and `_`.
-    pub(crate) fn name_signs(&self) -> &'static [u8] {
+    pub(crate) const fn name_signs(&self) -> &'static [u8] {
         match self.lexer {
             Lexer::Shared(grammar) => grammar.in_names,
             Lexer::None | Lexer::Own(_) => self.in_names,

@@ -1,6 +1,6 @@
 //! Replacing in the files of a folder, on folders of its own.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -11,6 +11,7 @@ use crate::file::{LineEnding, RenameReplace, ReplaceFile, WriteOut};
 use crate::folder_search::job::Job;
 use crate::folder_search::tests::query;
 use crate::folder_search::{FileMatches, LIMIT, Query, Run, matches};
+use crate::near::Followed;
 use crate::regex::{Options, Regex};
 use crate::save::Writer;
 use crate::testing::{Place, Random};
@@ -83,8 +84,10 @@ impl Searched {
     ) -> Vec<Task> {
         let order = Order::new(Arc::clone(&self.run), text, true, false).expect("valid");
         let order = Arc::new(order);
+        let root = &self.run.query().root;
         let tasks = self.files.iter().map(|file| Task {
-            path: self.run.query().root.join(&file.path),
+            path: root.join(&file.path),
+            followed: Followed::default(),
             step: Step::Replace {
                 order: Arc::clone(&order),
                 listed: Arc::clone(file),
@@ -113,6 +116,7 @@ fn put(searched: &Searched, changes: &[Arc<TextChange>], way: Way) -> Vec<Task> 
         .zip(changes)
         .map(|(file, change)| Task {
             path: searched.run.query().root.join(&file.path),
+            followed: Followed::default(),
             step: Step::Put(Arc::clone(change), way),
         });
     tasks.collect()
@@ -186,6 +190,7 @@ fn groups_and_the_case_of_the_match_go_into_the_files() {
     let task = Task {
         path: place.join("b.txt"),
         step,
+        followed: Followed::default(),
     };
     write(1, vec![task], RenameReplace);
     assert_eq!(read(&place, "b.txt"), "Two two TWO\n");
@@ -317,6 +322,27 @@ fn a_file_written_while_its_new_content_is_made_stays_as_it_is() {
         "one, and more from another program\n"
     );
     second.write(untouched, &RenameReplace).expect("written");
+    assert_eq!(read(&place, "b.txt"), "two\n");
+}
+
+/// Until the new content is on the disk another program can write the file as well.
+#[test]
+fn a_file_written_at_the_last_moment_stays_as_it_is() {
+    struct Late(PathBuf);
+    impl ReplaceFile for Late {
+        fn replace_file(&self, path: &Path, contents: &dyn WriteOut) -> std::io::Result<()> {
+            if path == self.0 {
+                std::fs::write(path, "one of another program\n")?;
+            }
+            RenameReplace.replace_file(path, contents)
+        }
+    }
+    let place = place("at-last", &[("a.txt", "one\n"), ("b.txt", "one\n")]);
+    let found = searched(query(&place, "one"));
+    let outcomes = write(1, found.tasks("two", &[]), Late(place.join("a.txt")));
+    let failed: Vec<Option<&Failure>> = outcomes.iter().map(|own| own.as_ref().err()).collect();
+    assert_eq!(failed, [Some(&Failure::Changed), None]);
+    assert_eq!(read(&place, "a.txt"), "one of another program\n");
     assert_eq!(read(&place, "b.txt"), "two\n");
 }
 
@@ -574,4 +600,28 @@ fn random_texts_change_as_the_standard_library_changes_them() {
         change.places(Way::Back).apply(&changed, &mut back);
         assert_eq!(back, text, "round {round}");
     }
+}
+
+/// Between the search and the replacing somebody can put a link in the place of a folder.
+/// This one leads back to the test, where a file with the same text lies.
+#[test]
+#[cfg(windows)]
+fn nothing_is_replaced_behind_a_link_to_another_computer() {
+    let files = [("work/sub/a.txt", "one\n"), ("home/a.txt", "one\n")];
+    let place = place("far", &files);
+    let found = searched(query(&place.join("work"), "one"));
+    assert_eq!(found.files.len(), 1);
+    std::fs::remove_dir_all(place.join("work/sub")).expect("it goes");
+    if !place.link_away("work/sub", "home") {
+        return;
+    }
+    assert_eq!(read(&place, "work/sub/a.txt"), "one\n");
+    let looked = in_the_way(found.tasks("two", &[]));
+    assert_eq!(looked, [(0, Failure::Changed)]);
+    let outcomes = found.replace("two");
+    assert!(
+        matches!(&outcomes[..], [Err(Failure::Changed)]),
+        "{outcomes:?}"
+    );
+    assert_eq!(read(&place, "home/a.txt"), "one\n");
 }

@@ -20,7 +20,7 @@ use crate::unicode::{self, GraphemeBreak};
 
 /// How many looks and about how many bytes of words are kept before they are
 /// all found anew: more than a window shows at once, and fewer in the tests.
-const MOST_LOOKS: usize = if cfg!(test) { 50 } else { 10_000 };
+pub(super) const MOST_LOOKS: usize = if cfg!(test) { 50 } else { 10_000 };
 const MOST_WORDS: usize = if cfg!(test) { 300 } else { 1024 * 1024 };
 
 /// What a word takes in its map beside its characters, about.
@@ -30,7 +30,7 @@ const WORD_ENTRY: usize = 64;
 /// fewer than 30 marks in a row (UAX #15, section 13), and the time in which a
 /// system sets a longer cluster grows with the square of its length, to about a
 /// second for 20,000 marks.
-const MOST_OF_CLUSTER: usize = 32;
+const MOST_OF_CLUSTER: usize = unicode::LONGEST as usize;
 
 /// Half the height of the capital letters, in em, about the same in every font
 /// for text: a look that is made smaller keeps its middle there.
@@ -151,6 +151,11 @@ pub(super) struct Looks {
     /// The fonts as far as a frame has asked for them, with what was found in each.
     /// Two uses of the same font at the same size are one.
     fonts: Vec<(Setting, Found)>,
+    /// How many looks are kept: more than usual where a window shows more at once, which would
+    /// otherwise be found anew for every frame.
+    most: usize,
+    /// Whether every look was forgotten right before the last frame.
+    is_fresh: bool,
     /// About how many bytes the words take.
     word_bytes: usize,
     /// The word or the cluster that is looked for, kept for its memory.
@@ -164,12 +169,17 @@ impl Looks {
     pub(super) fn prepare(&mut self, viewport: &Viewport, fonts: &mut impl Fonts) -> bool {
         let usual = [FontUse::INTERFACE, FontUse::TEXT, FontUse::TERMINAL];
         let usual = usual.map(|font| Setting::of(font, None, viewport, fonts));
+        if std::mem::take(&mut self.is_fresh) {
+            // All that is known was in one frame.
+            self.most = self.looks.len() + MOST_LOOKS / 2;
+        }
         if self.usual != Some(usual)
-            || self.looks.len() > MOST_LOOKS
+            || self.looks.len() > self.most.max(MOST_LOOKS)
             || self.fonts.len() > MOST_FONTS
         {
             *self = Self {
                 usual: Some(usual),
+                is_fresh: true,
                 ..Self::default()
             };
             return true;
@@ -201,7 +211,7 @@ impl Looks {
 
     /// How many fonts it knows.
     #[cfg(test)]
-    pub(super) fn fonts(&self) -> usize {
+    pub(super) const fn fonts(&self) -> usize {
         self.fonts.len()
     }
 

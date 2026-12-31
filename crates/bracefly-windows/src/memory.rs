@@ -1,10 +1,10 @@
 //! How much memory Windows can still give the editor.
 
 use crate::size;
-use windows::Win32::System::Memory::{
-    MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
+use crate::win32::{
+    GlobalMemoryStatusEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, MEMORYSTATUSEX, PAGE_READWRITE,
+    VirtualAlloc, VirtualFree,
 };
-use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
 /// How exactly the limit of a job is found, in bytes.
 const STEP: u64 = 1 << 20;

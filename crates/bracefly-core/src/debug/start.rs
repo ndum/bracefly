@@ -135,28 +135,51 @@ impl Start {
     /// looked for the programs behind them. The Python of a project itself, not
     /// above `root`, shows with its path, because it is a program of the project.
     pub(crate) fn told(&self, root: &Path) -> Vec<String> {
-        let file = self.file.as_deref();
-        let value = |name: &str| {
-            let short = |path: &Path| {
-                let inside = path.strip_prefix(&self.folder).unwrap_or(path);
-                inside.to_string_lossy().into_owned()
-            };
-            let of_project = || programs::virtual_python(&self.folder, root);
-            let known = match name {
-                "file" => file.map(short),
-                "built" => file.map(|file| name_of(&file.with_extension(""))),
-                "python" if let Some(own) = of_project() => Some(short(&own)),
-                tool => programs::usual_name(tool).map(str::to_owned),
-            };
-            // What stands for nothing here is told as it is written.
-            Some(known.unwrap_or_else(|| format!("{{{name}}}")))
-        };
+        let value = |name: &str| Some(self.told_value(name, root));
         let line = |words: &Words| {
             let filled = |word: &String| command::filled(word, &value);
             let all = command::with_arguments(words, &self.arguments, filled);
             command::shown(&all.unwrap_or_default())
         };
         self.run.iter().map(line).collect()
+    }
+
+    /// What `name` in braces stands for there. Whoever wrote the start also wrote what some
+    /// of the names stand for, so none of those may hide it.
+    fn told_value(&self, name: &str, root: &Path) -> String {
+        let file = self.file.as_deref();
+        let whole = |path: &Path| path.to_string_lossy().into_owned();
+        let short = |path: &Path| whole(path.strip_prefix(&self.folder).unwrap_or(path));
+        let of_project = || programs::virtual_python(&self.folder, root);
+        let known = match name {
+            "name" => Some(self.name.clone()),
+            "folder" => Some(whole(&self.folder)),
+            "project" => Some(whole(self.project(root))),
+            "file" => file.map(short),
+            "built" => file.map(|file| name_of(&file.with_extension(""))),
+            "program" => self.program.as_deref().and_then(|program| {
+                // It does not stand in itself.
+                let value = |name: &str| {
+                    let is_other = name != "program";
+                    is_other.then(|| self.told_value(name, root))
+                };
+                command::filled(program, &value).ok()
+            }),
+            "python" if let Some(own) = of_project() => Some(short(&own)),
+            tool => programs::usual_name(tool).map(str::to_owned),
+        };
+        // What stands for nothing here is told as it is written.
+        known.unwrap_or_else(|| format!("{{{name}}}"))
+    }
+
+    /// The folder of the package of npm that it belongs to, and of all packages where they
+    /// lie in one of another, but none above `root`; without any its own folder.
+    pub(crate) fn project(&self, root: &Path) -> &Path {
+        let folder = self.folder.as_path();
+        let is_inside = |above: &&Path| above.starts_with(root);
+        let above = folder.ancestors().take_while(is_inside);
+        let has_package = |above: &&Path| near::is_file(&above.join("package.json"));
+        above.filter(has_package).last().unwrap_or(folder)
     }
 
     /// Whether both start the same program in the same way.

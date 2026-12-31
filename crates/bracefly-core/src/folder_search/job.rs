@@ -39,7 +39,7 @@ struct State {
 }
 
 impl State {
-    fn has_ended(&self) -> bool {
+    const fn has_ended(&self) -> bool {
         self.waiting.is_empty() && self.begun.is_empty()
     }
 }

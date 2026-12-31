@@ -3,8 +3,11 @@
 //! and comments. The state says in which formula the next line begins.
 
 use super::Tokens;
-use super::scan::run_end;
+use super::scan::{first, run_end};
 use crate::theme::TokenKind;
+
+/// The most bytes that the options of a command have, and its name in braces.
+const LONGEST: usize = 1_000;
 
 /// The formulas that go on in the next line, by what ends them.
 const ENDS: [&str; 5] = ["", "$$", "\\]", "$", "\\)"];
@@ -88,16 +91,20 @@ fn named(text: &str, base: usize, range: std::ops::Range<usize>, tokens: &mut To
         _ if NAMING.contains(&command) => TokenKind::Property,
         _ => return range.end,
     };
+    let bytes = text.as_bytes();
+    let window = |at: usize| at..bytes.len().min(at + LONGEST);
     // `\usepackage[utf8]{inputenc}`
     let mut at = range.end;
     if text[at..].starts_with('[')
-        && let Some(close) = text[at..].find(']')
+        && let Some(close) = first(bytes, window(at), b']')
     {
-        at += close + 1;
+        at = close + 1;
     }
-    let Some(close) = text[at..].find('}').filter(|_| text[at..].starts_with('{')) else {
+    let is_open = text[at..].starts_with('{');
+    let close = is_open.then(|| first(bytes, window(at), b'}'));
+    let Some(close) = close.flatten() else {
         return range.end;
     };
-    tokens.span(base + at + 1..base + at + close, kind);
-    at + close
+    tokens.span(base + at + 1..base + close, kind);
+    close
 }

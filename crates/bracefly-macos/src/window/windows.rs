@@ -3,19 +3,15 @@
 
 use super::{BUSY, DELEGATE, EditorView, LAUNCHED, NEW_WINDOW, OUTSIDE, VIEWS};
 use crate::Error;
+use crate::apple::{
+    DispatchQueue, MainThreadMarker, NSApplication, NSArray, NSBackingStoreType, NSNotification,
+    NSPasteboardTypeFileURL, NSPoint, NSRect, NSRequestUserAttentionType, NSSize, NSString,
+    NSWindow, NSWindowStyleMask, Own, Retained,
+};
 use crate::ipc::Request;
 use crate::owed::Owed;
 use bracefly_core::access::Act;
 use bracefly_core::ui::{App, Event, Placement};
-use dispatch2::{DispatchQueue, DispatchTime};
-use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{
-    NSApplication, NSBackingStoreType, NSPasteboardTypeFileURL, NSRequestUserAttentionType,
-    NSWindow, NSWindowStyleMask,
-};
-use objc2_foundation::{NSArray, NSNotification, NSPoint, NSRect, NSSize, NSString};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -37,7 +33,10 @@ pub(super) fn view_of(window: &NSWindow) -> Option<Retained<EditorView>> {
         views
             .borrow()
             .iter()
-            .find(|view| view.window().is_some_and(|own| std::ptr::eq(&*own, window)))
+            .find(|view| {
+                view.window()
+                    .is_some_and(|own| std::ptr::eq(&raw const *own, window))
+            })
             .cloned()
     })
 }
@@ -257,14 +256,12 @@ pub(crate) fn wake_after(window: u64, delay: Duration) {
     };
     let number = view.ivars().wake.get() + 1;
     view.ivars().wake.set(number);
-    if let Ok(when) = DispatchTime::try_from(delay) {
-        let _ = DispatchQueue::main().after(when, move || {
-            let view = view_with(window).filter(|view| view.ivars().wake.get() == number);
-            if let Some(view) = view {
-                view.dispatch(&Event::Tick);
-            }
-        });
-    }
+    DispatchQueue::main().exec_after(delay, move || {
+        let view = view_with(window).filter(|view| view.ivars().wake.get() == number);
+        if let Some(view) = view {
+            view.dispatch(&Event::Tick);
+        }
+    });
 }
 
 /// Creates a window with an editor view that draws `app`, at `placement` or
@@ -283,16 +280,9 @@ pub(super) fn new_window(
         | NSWindowStyleMask::Closable
         | NSWindowStyleMask::Miniaturizable
         | NSWindowStyleMask::Resizable;
-    // SAFETY: a window with a valid frame and style.
-    let window = unsafe {
-        NSWindow::initWithContentRect_styleMask_backing_defer(
-            NSWindow::alloc(mtm),
-            frame,
-            style,
-            NSBackingStoreType::Buffered,
-            false,
-        )
-    };
+    let backing = NSBackingStoreType::Buffered;
+    let window =
+        NSWindow::initWithContentRect_styleMask_backing_defer(frame, style, backing, false, mtm);
     // SAFETY: its view holds the window, so it must not release itself when it
     // closes.
     unsafe { window.setReleasedWhenClosed(false) };
@@ -300,8 +290,7 @@ pub(super) fn new_window(
     window.setRestorable(false);
     window.setTitle(&NSString::from_str(&app.title()));
     let view = EditorView::new(mtm, frame);
-    // SAFETY: a constant of AppKit.
-    view.registerForDraggedTypes(&NSArray::from_slice(&[unsafe { NSPasteboardTypeFileURL }]));
+    view.registerForDraggedTypes(&NSArray::from_slice(&[NSPasteboardTypeFileURL]));
     window.setContentView(Some(&view));
     window.makeFirstResponder(Some(&view));
     match placement {
@@ -330,7 +319,7 @@ pub(super) fn new_window(
     }
     DELEGATE.with(|delegate| {
         if let Some(delegate) = delegate.get() {
-            window.setDelegate(Some(ProtocolObject::from_ref(&**delegate)));
+            window.setDelegate(Some(delegate.as_ref()));
         }
     });
     view.start(app, capture)?;

@@ -244,7 +244,11 @@ impl Workspace {
         );
         if (letters.is_some() || is_back) && self.types_in_text() {
             self.follow_letters(letters, platform);
-        } else if matches!(event, Event::Focus(false) | Event::MenuOpen(Some(_))) {
+        } else if matches!(
+            event,
+            Event::Focus(false) | Event::MenuOpen(Some(_)) | Event::Select(_)
+        ) {
+            // A screen reader puts the cursor elsewhere in the same text.
             self.completing.end();
         } else {
             self.leave_stale_word();

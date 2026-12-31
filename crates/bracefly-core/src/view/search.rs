@@ -12,6 +12,7 @@ use super::{Spot, TextView};
 use crate::encoding::Encoding;
 use crate::file::LineEnding;
 use crate::frame::{Color, Layer, Quad, Rect, Viewport};
+use crate::history::State;
 use crate::indentation::Indentation;
 use crate::lang::Language;
 
@@ -46,8 +47,15 @@ pub(crate) struct Marks<'a> {
 impl TextView {
     /// The number of changes the text had, which tells its versions apart;
     /// unlike the state of the history it never comes back after an undo.
-    pub(crate) fn text_version(&self) -> u64 {
+    pub(crate) const fn text_version(&self) -> u64 {
         self.changes.count()
+    }
+
+    /// The state that Undo and Redo can bring back, with the number of the text: that of
+    /// a file which was read anew, because it was no text or was not there, is another one,
+    /// though its states count from the same number.
+    pub(crate) fn state_of_text(&self) -> (u64, State) {
+        (self.changes.text(), self.history_state())
     }
 
     /// How the text looks now, to every window that shows it.

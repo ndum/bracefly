@@ -7,7 +7,7 @@ use crate::file::{ReplaceFile, WriteOut};
 use crate::pictures::Decoder;
 use crate::programs::Environment;
 use crate::system_error::SystemError;
-use crate::terminal::{Launch, Program, Running, Shell, Size};
+use crate::terminal::{Between, Launch, Program, Running, Shell, Size};
 use crate::ui::{
     App, BarMenu, Command, Event, Facts, Language, MenuEntry, Placement, Platform, SaveChoice,
     SaveQuestion, Starter, Task,
@@ -15,13 +15,81 @@ use crate::ui::{
 use crate::updates::Verifier;
 use crate::watch::Watch;
 use crate::web::Asker;
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::io::{self, PipeReader, PipeWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::Disk;
+/// Tasks in the background that end one by one when a test says so, and all of them when a
+/// window waits for the end of a work, as it would come from a thread.
+#[derive(Default)]
+pub(crate) struct Later {
+    /// Those of each event of the window. Among these one can wait for another that began
+    /// before it, as whoever gives the results of a search for those who search.
+    tasks: RefCell<Vec<VecDeque<Task>>>,
+    /// What came of those that ended.
+    events: RefCell<Vec<Event>>,
+}
+
+thread_local! {
+    /// Those of the test that runs on this thread.
+    static LATER: RefCell<Rc<Later>> = RefCell::default();
+}
+
+impl Later {
+    /// New ones for the test on this thread.
+    pub(crate) fn begin() -> Rc<Self> {
+        LATER.with_borrow_mut(|later| {
+            *later = Rc::default();
+            Rc::clone(later)
+        })
+    }
+
+    /// What begins from now on comes of another event.
+    pub(crate) fn next_event(&self) {
+        self.tasks.borrow_mut().push(VecDeque::new());
+    }
+
+    /// Lets the first task end of the event that `pick` names among so many, if one waits.
+    pub(crate) fn let_end(&self, pick: impl FnOnce(usize) -> usize) {
+        let task = {
+            let mut tasks = self.tasks.borrow_mut();
+            tasks.retain(|own| !own.is_empty());
+            if tasks.is_empty() {
+                return;
+            }
+            let own = pick(tasks.len());
+            tasks[own].pop_front()
+        };
+        if let Some(task) = task {
+            self.events.borrow_mut().extend(task());
+        }
+    }
+
+    /// Takes what came of those that ended.
+    pub(crate) fn events(&self) -> Vec<Event> {
+        self.events.take()
+    }
+
+    /// Whether none waits and nothing came of one.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.tasks.borrow().iter().all(VecDeque::is_empty) && self.events.borrow().is_empty()
+    }
+}
+
+/// A window of this thread waits for the end of a work: what waits here ends.
+pub(crate) fn let_all_end() {
+    let later = LATER.with_borrow(Rc::clone);
+    while later.tasks.borrow().iter().any(|own| !own.is_empty()) {
+        later.let_end(|_| 0);
+    }
+}
+
 /// A platform for tests: files are replaced through the portable fallback,
 /// the dialogs give fixed answers, and errors are collected.
 #[derive(Default)]
@@ -50,6 +118,8 @@ pub(crate) struct TestPlatform {
     pub(crate) background: Vec<Event>,
     /// The tasks that a test runs itself, later.
     pub(crate) held: Option<Vec<Task>>,
+    /// What takes them instead for a test in which windows wait for them.
+    pub(crate) later: Option<Rc<Later>>,
     /// The delay last asked for with `wake_after`.
     pub(crate) wake: Option<Duration>,
     /// The context menus shown, each with its entries and point.
@@ -201,7 +271,7 @@ impl TestProgram {
             output: Box::new(from_program),
             errors: None,
             program: Arc::new(HeldProgram(Arc::clone(&state))),
-            has_console: false,
+            between: Between::Nothing,
         };
         let program = launch.program.as_os_str();
         let words = std::iter::once(program).chain(launch.arguments.iter().map(|word| &**word));
@@ -410,6 +480,14 @@ impl Platform for TestPlatform {
     }
 
     fn run_in_background(&mut self, task: Task) {
+        if let Some(later) = &self.later {
+            let mut tasks = later.tasks.borrow_mut();
+            match tasks.last_mut() {
+                Some(own) => own.push_back(task),
+                None => tasks.push(VecDeque::from([task])),
+            }
+            return;
+        }
         match &mut self.held {
             Some(held) => held.push(task),
             None => self.background.extend(task()),

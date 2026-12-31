@@ -325,6 +325,7 @@ fn groovy_tells_a_division_from_a_regular_expression() {
             "x = a.«l size»() / «n 2» / b[«n 1»] / c",
             "x =~ «s /a»«k \\/»«s b/»",
             "«l f»(«s /a/», «s /b/»)",
+            "x =~ «s / a/»",
             "x = a «c // b»",
         ],
     );
@@ -398,6 +399,8 @@ fn ruby_tells_symbols_keys_and_operators_apart() {
             "x = a / b / c",
             "x = «s /a»«k \\/»«s b/i»",
             "«l puts» «s /a/»",
+            "puts / a/ b",
+            "x = «s / a/»",
             "x % «n 3»",
             "«s %w[a b]» + «s %(it's)»",
             "«s \"a »«k #{»b[«s \"c\"»]«k }\\n»«s \"» «s 'd»«k \\'»«s e\\n'»",

@@ -1,33 +1,30 @@
 //! The renderer of a window.
 //!
 //! It draws a [`Frame`] of the core: a background colour and quads, one instance
-//! each. The instances, the bookkeeping of the glyph atlas and the bands come
-//! from the core's render module, which the Metal renderer shares, and the
-//! drawing is done by the [`Device`] that all windows share. The swap chain uses
-//! the flip model with FLIP_SEQUENTIAL and a waitable object with a frame
-//! latency of one, and a frame is drawn only when the window asks for one.
+//! each. The instances, the bookkeeping of the glyph atlas and the bands come from
+//! the core's render module, which the Metal renderer shares, and the drawing is
+//! done by the [`Device`] that all windows share. The swap chain uses the flip
+//! model with `FLIP_SEQUENTIAL` and a waitable object with a frame latency of one,
+//! and a frame is drawn only when the window asks for one.
 
+use std::io::{Error, Result};
 use std::rc::Rc;
 
 use bracefly_core::frame::{Color, FontMetrics, Frame, TextFont, Viewport};
 use bracefly_core::render::{FrameBands, GlyphAtlas, Instance};
 use bracefly_core::ui::Style;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, RECT};
-use windows::Win32::Graphics::Direct3D11::{ID3D11RenderTargetView, ID3D11Texture2D};
-use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC,
-};
-use windows::Win32::Graphics::Dxgi::{
-    DXGI_ERROR_DEVICE_REMOVED, DXGI_MWA_NO_ALT_ENTER, DXGI_PRESENT, DXGI_PRESENT_PARAMETERS,
-    DXGI_RGBA, DXGI_SCALING_NONE, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG,
-    DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-    DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter, IDXGIDevice, IDXGIFactory2, IDXGISwapChain2,
-};
-use windows::Win32::System::Threading::WaitForSingleObjectEx;
-use windows::core::{Error, Interface, Result};
 
 use crate::device::{AtlasTextures, Capture, Device, Picture, Textures};
 use crate::text::WindowFonts;
+use crate::win32::{
+    CloseHandle, DXGI_ALPHA_MODE_IGNORE, DXGI_ERROR_DEVICE_REMOVED, DXGI_FORMAT_B8G8R8A8_UNORM,
+    DXGI_FORMAT_UNKNOWN, DXGI_MWA_NO_ALT_ENTER, DXGI_PRESENT, DXGI_PRESENT_PARAMETERS, DXGI_RGBA,
+    DXGI_SAMPLE_DESC, DXGI_SCALING_NONE, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG,
+    DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT, HANDLE, HWND, ID3D11RenderTargetView, ID3D11Texture2D,
+    IDXGIAdapter, IDXGIDevice, IDXGIFactory2, IDXGISwapChain2, Interface, RECT,
+    WaitForSingleObjectEx,
+};
 
 /// The swap chain of a window, which belongs to one device.
 struct Surface {
@@ -92,7 +89,7 @@ impl Surface {
         // SAFETY: the target, the only reference to the buffers of the swap
         // chain, is released before they are resized.
         unsafe {
-            device.context.OMSetRenderTargets(None, None);
+            device.context.OMSetRenderTargets(&[]);
             device.context.Flush();
             self.swap_chain.ResizeBuffers(
                 0,
@@ -342,8 +339,7 @@ impl Renderer {
         unsafe {
             surface
                 .swap_chain
-                .Present1(1, DXGI_PRESENT(0), &raw const parameters)
-                .ok()?;
+                .Present1(1, DXGI_PRESENT(0), &raw const parameters)?;
         }
         if self.is_traced {
             bracefly_core::report!(
@@ -367,7 +363,7 @@ impl Drop for Renderer {
     }
 }
 
-fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
+const fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
     DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT
 }
 
@@ -388,11 +384,10 @@ fn dirty_rects(rows: &[(u32, u32)], size: (u32, u32)) -> Vec<RECT> {
 mod tests {
     use std::rc::Rc;
 
+    use crate::win32::{ID3D11Device, Interface};
     use bracefly_core::frame::{Color, Fill, Frame, Glyph, Layer, Quad, Rect, Viewport};
     use bracefly_core::render::covered;
     use bracefly_core::ui::Style;
-    use windows::Win32::Graphics::Direct3D11::ID3D11Device;
-    use windows::core::Interface;
 
     use super::Renderer;
     use crate::device::{Capture, Device};
@@ -471,19 +466,14 @@ mod tests {
         let mut views = [None, None];
         // SAFETY: there is room for both views.
         unsafe {
-            device
-                .context
-                .PSGetShaderResources(0, Some(views.as_mut_slice()));
+            device.context.PSGetShaderResources(0, &mut views);
         }
         views.iter().any(Option::is_some)
     }
 
     /// How many references to `device` there are, with this one.
     fn references(device: &ID3D11Device) -> u32 {
-        let other = std::mem::ManuallyDrop::new(device.clone());
-        // SAFETY: this gives back the reference that `other` took and will not
-        // give back itself.
-        unsafe { (other.vtable().base__.Release)(other.as_raw()) }
+        device.holders()
     }
 
     /// Whether `one` and `other` show the same: a device may round the mixture

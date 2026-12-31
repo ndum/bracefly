@@ -87,7 +87,10 @@ impl Workspace {
         };
         self.branches.reading = None;
         match read {
-            Ok(all) => self.branches.all = all,
+            Ok(all) => {
+                let before = std::mem::replace(&mut self.branches.all, all);
+                self.renumber_branches(&before);
+            }
             Err(failure) => platform.show_error(&told(&failure, self.language)),
         }
         if self.lists_branches() {
@@ -95,6 +98,19 @@ impl Workspace {
             changed = true;
         }
         changed
+    }
+
+    /// The list of the open box has the branches by their numbers among those that were
+    /// known `before`, and they have others now. The one that the user chose stays the
+    /// chosen one as long as it is there.
+    fn renumber_branches(&mut self, before: &[Branch]) {
+        let all = &self.branches.all;
+        if let Some(chooser) = &mut self.chooser {
+            chooser.renumber_branches(|index| {
+                let name = before.get(index)?.whole_name();
+                all.iter().position(|own| own.whole_name() == name)
+            });
+        }
     }
 
     /// The branches that fit what is `typed` for `purpose`, by their numbers: those of
@@ -178,7 +194,7 @@ impl Workspace {
     /// The name of the branch at `index`, with that of its server.
     pub(in crate::workspace) fn name_of_branch(&self, index: usize) -> String {
         let branch = self.branches.all.get(index);
-        branch.map(Branch::whole_name).unwrap_or_default()
+        branch.map_or_default(Branch::whole_name)
     }
 
     /// Whether a branch can begin with the name that is `typed`.
@@ -364,7 +380,7 @@ impl Workspace {
 
     /// Creates a repository in the folder of the window.
     pub(in crate::workspace) fn create_repository(&mut self, platform: &mut dyn Platform) -> bool {
-        let folder = self.tree.as_ref().map(|tree| tree.root.clone());
+        let folder = self.folder().map(Path::to_path_buf);
         let Some(folder) = folder.filter(|_| self.can_create_repository()) else {
             return false;
         };
@@ -499,7 +515,7 @@ impl Workspace {
         match (outcome, clone) {
             (Ok(()), None) | (Err(Failure::Stopped), _) => {}
             (Ok(()), Some((_, folder))) => {
-                self.open_folder_window(folder, platform);
+                self.open_folder_window(&folder, platform);
             }
             (Err(Failure::Missing(source)), _) => self.offer_git(source, viewport, platform),
             (Err(failure), clone) => {
@@ -526,7 +542,7 @@ impl Workspace {
                 if self.wants_terminal(&told, platform) {
                     let name = folder.file_name().unwrap_or_default().to_string_lossy();
                     let words = ["git", "clone", "--", &*address, &*name].map(str::to_owned);
-                    let parent = folder.parent().map(Path::to_path_buf).unwrap_or_default();
+                    let parent = folder.parent().map_or_default(Path::to_path_buf);
                     self.type_in_terminal(&words, parent, viewport, platform);
                 }
             }
@@ -545,7 +561,7 @@ impl Workspace {
             told: told(&Failure::Missing(Source::default()), self.language),
             source,
         };
-        let folder = self.usual_folder().unwrap_or_else(std::env::temp_dir);
+        let folder = self.near_folder().unwrap_or_else(std::env::temp_dir);
         self.offer_absent(absent, folder, viewport, platform);
     }
 

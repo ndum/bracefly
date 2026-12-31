@@ -68,7 +68,7 @@ impl Node {
     }
 
     /// The counts of the text below this node.
-    pub(super) fn summary(&self) -> TextSummary {
+    pub(super) const fn summary(&self) -> TextSummary {
         match self {
             Self::Leaf { summary, .. } | Self::Internal { summary, .. } => *summary,
         }
@@ -82,7 +82,7 @@ impl Node {
         }
     }
 
-    fn is_underfull(&self) -> bool {
+    const fn is_underfull(&self) -> bool {
         match self {
             Self::Leaf { text, .. } => text.len() < MIN_LEAF,
             Self::Internal { children, .. } => children.len() < MIN_CHILDREN,
@@ -207,7 +207,8 @@ pub(super) fn insert(node: &mut Arc<Node>, index: usize, text: &str) -> Vec<Arc<
         Node::Internal { children, summary } => {
             let (i, offset) = child_at(children, index);
             let split = insert(&mut children[i], index - offset, text);
-            children.splice(i + 1..i + 1, split);
+            let behind = i + 1;
+            children.splice(behind..behind, split);
             if children.len() <= MAX_CHILDREN {
                 *summary = sum(children);
                 return Vec::new();

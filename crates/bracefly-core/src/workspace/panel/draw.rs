@@ -17,7 +17,7 @@ use crate::workspace::fields::{
     CLOSE, FieldPlaces, OPTIONS, SHOWN_LINES, describe_toggle, draw_toggle, push,
 };
 use crate::workspace::lower::Lower;
-use crate::workspace::overlay::{beside_icon, row_height, text_in_row};
+use crate::workspace::overlay::{beside_icon, row_at, row_height, text_in_row};
 use crate::workspace::replace_row::{ReplacePlaces, Shown, widest_field};
 use crate::workspace::replacings::{Action, either, files_in, matches_in};
 use crate::workspace::{Workspace, label};
@@ -237,16 +237,7 @@ impl Places {
 
     /// The row of the list at `y`, counted from the first row shown.
     pub(super) fn row_at(&self, y: f32, viewport: &Viewport) -> Option<usize> {
-        if y < self.list_top {
-            return None;
-        }
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a row of the list, not negative"
-        )]
-        let row = ((y - self.list_top) / row_height(viewport)).floor() as usize;
-        (row < self.rows).then_some(row)
+        row_at(y - self.list_top, self.rows, viewport)
     }
 }
 

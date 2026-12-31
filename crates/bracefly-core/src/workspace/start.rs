@@ -69,8 +69,7 @@ impl Workspace {
                 let after = left + (label::width(&font, &name) + 2.0) * font.cell_width;
                 let folder = path
                     .parent()
-                    .map(|parent| parent.display().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|parent| parent.display().to_string());
                 put(&folder, after, row, viewport.palette().dim, frame);
                 if viewport.describes && has_room(row, viewport) {
                     let own = Part::new(Role::Button, name.as_str(), area(row));
@@ -133,10 +132,13 @@ impl Workspace {
         let Some(path) = self.editor.borrow().recent_paths.get(index).cloned() else {
             return false;
         };
+        if !self.may_follow(&path, platform) {
+            return false;
+        }
         if path.is_dir() {
-            self.open_folder_window(path, platform)
+            self.open_folder_window(&path, platform)
         } else {
-            self.open_path(path, platform)
+            self.open_path(&path, platform)
         }
     }
 }

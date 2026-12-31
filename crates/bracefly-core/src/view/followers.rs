@@ -54,7 +54,7 @@ impl Acted {
 
     /// Moves them along with a change that replaced `range` by `inserted`
     /// bytes, all of them behind it.
-    pub(super) fn follow(&mut self, range: &Range<usize>, inserted: usize) {
+    pub(super) const fn follow(&mut self, range: &Range<usize>, inserted: usize) {
         self.moved = difference(self.moved, range, inserted);
     }
 

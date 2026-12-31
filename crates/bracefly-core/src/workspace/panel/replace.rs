@@ -17,7 +17,7 @@ use super::results::At;
 use super::{Asked, Panel};
 use crate::editorconfig::Conventions;
 use crate::encoding;
-use crate::file::file_key;
+use crate::file::{file_key, name_key};
 use crate::folder_search::replace::{Failure, Order, Step, TextChange, Way};
 use crate::folder_search::{LIMIT, Line};
 use crate::frame::Viewport;
@@ -304,7 +304,7 @@ impl Workspace {
     /// window shows it.
     fn open_text(&self, root: &Path, path: &str) -> Option<crate::Rope> {
         let open = self.editor.borrow().documents_below(root);
-        let document = open.get(&path.to_lowercase())?.borrow();
+        let document = open.get(&name_key(path))?.borrow();
         document.is_text().then(|| document.view.text.clone())
     }
 
@@ -380,8 +380,10 @@ impl Workspace {
         platform: &mut dyn Platform,
     ) {
         // Undo in a tab can concern the folder of another window.
-        let is_listed =
-            |asked: &Rc<Asked>| file_key(&asked.run.query().root).as_ref() == Some(&report.folder);
+        let is_listed = |asked: &Rc<Asked>| {
+            let root = &asked.run.query().root;
+            !self.leads_away(root) && file_key(root).as_ref() == Some(&report.folder)
+        };
         if let Some(asked) = self.panel.results.asked.clone().filter(is_listed) {
             self.follow_changes(&asked, report);
         }
@@ -430,6 +432,9 @@ impl Workspace {
             Some(open) => open.to_string(),
             None => {
                 let path = below(root, path);
+                if self.leads_away(&path) {
+                    return None;
+                }
                 let bytes = std::fs::read(&path).ok()?;
                 let single_byte = || Conventions::default().of(&path).single_byte();
                 encoding::decode(&bytes, single_byte)?.text.into_owned()

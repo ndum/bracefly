@@ -240,6 +240,7 @@ impl Workspace {
             if naming == Naming::NewFile {
                 let properties = self.conventions().without_file();
                 self.add_new(Document::new(TextView::without_file(properties), None));
+                self.keys = Keys::Text;
                 return true;
             }
             platform.show_info(&self.language.pick(
@@ -275,9 +276,7 @@ impl Workspace {
         viewport: &Viewport,
         platform: &mut dyn Platform,
     ) -> bool {
-        let shown = Self::tree_rows(viewport);
-        if self.keys != Keys::Tree && !self.reveal_active(shown) {
-            self.tell_outside(platform);
+        if !self.choose_entry(viewport, platform) {
             return false;
         }
         let Some(tree) = &mut self.tree else {
@@ -321,6 +320,17 @@ impl Workspace {
             return row.is_some_and(|row| row.depth > 0);
         }
         self.active_in_tree().is_some()
+    }
+
+    /// Chooses the file of the active tab in the tree, unless the tree has the keys and with
+    /// them an entry of its own. When the folder does not have that file, it says so and
+    /// returns `false`.
+    fn choose_entry(&mut self, viewport: &Viewport, platform: &mut dyn Platform) -> bool {
+        let is_there = self.keys == Keys::Tree || self.reveal_active(Self::tree_rows(viewport));
+        if !is_there {
+            self.tell_outside(platform);
+        }
+        is_there
     }
 
     /// Says why they do nothing with the file of the active tab.
@@ -455,7 +465,9 @@ impl Workspace {
         let name = field.text();
         // Another program can have taken the name since it was typed.
         field.check();
-        if !keep || name.is_empty() || field.invalid {
+        // A link can have come into the way since the field opened.
+        let is_away = || { field.target.parent() }.is_some_and(|folder| self.leads_away(folder));
+        if !keep || name.is_empty() || field.invalid || is_away() {
             if let Some(tree) = &mut self.tree {
                 tree.rebuild();
             }
@@ -475,7 +487,7 @@ impl Workspace {
                 }
                 match created {
                     Ok(_) => {
-                        self.open_path(path, platform);
+                        self.open_path(&path, platform);
                     }
                     Err(error) => platform.show_error(&not_created(error, self.language)),
                 }
@@ -516,10 +528,12 @@ impl Workspace {
             return;
         };
         let moved = self.documents_at(from);
-        let key = file_key(from);
+        // Whoever renames a link asks for nothing behind it.
+        let key = (!self.leads_away(from)).then(|| file_key(from)).flatten();
         let is_automatic = self.settings().save_pause().is_some();
         // A tab whose file is gone still has its name.
-        let other = self.editor.borrow().document_at(&to, |_| true);
+        let is_near = !self.leads_away(&to);
+        let other = { self.editor.borrow() }.document_at(&to, |_| is_near);
         let has_other = other.is_some_and(|other| {
             let mut own = moved.iter();
             !own.any(|(document, _)| Rc::ptr_eq(document, &other))
@@ -552,7 +566,10 @@ impl Workspace {
             }
             let mut editor = self.editor.borrow_mut();
             editor.replacings.moved(from, &to);
-            editor.keep_moved(from, &to);
+            // Whatever is kept of a file behind a link stays where that is.
+            if is_near {
+                editor.keep_moved(from, &to);
+            }
             editor.breakpoints.moved(from, &to);
             follow_move(&mut editor.recent_paths, from, &to);
             let folders = editor.searches.iter_mut();
@@ -610,9 +627,7 @@ impl Workspace {
         viewport: &Viewport,
         platform: &mut dyn Platform,
     ) -> bool {
-        let shown = Self::tree_rows(viewport);
-        if self.keys != Keys::Tree && !self.reveal_active(shown) {
-            self.tell_outside(platform);
+        if !self.choose_entry(viewport, platform) {
             return false;
         }
         let Some(tree) = &self.tree else {
@@ -629,7 +644,8 @@ impl Workspace {
         };
         let has_changed = self.trash_entry(&path, platform);
         if let Some(tree) = self.tree.as_mut().filter(|_| has_changed) {
-            tree.choose(index.min(tree.rows.len().saturating_sub(1)), shown);
+            let last = tree.rows.len().saturating_sub(1);
+            tree.choose(index.min(last), Self::tree_rows(viewport));
         }
         has_changed
     }
@@ -638,6 +654,9 @@ impl Workspace {
     /// whether the window changed.
     pub(super) fn trash_entry(&mut self, path: &Path, platform: &mut dyn Platform) -> bool {
         let path = path.to_path_buf();
+        if { path.parent() }.is_some_and(|folder| !self.may_follow(folder, platform)) {
+            return true;
+        }
         self.finish_at(&path);
         let texts = texts(self.language);
         let moved = self.documents_at(&path);
@@ -664,7 +683,10 @@ impl Workspace {
             // The trash has what another program wrote, and the tab the only
             // copy of its text.
             if document.borrow().outside.is_some() {
-                outside::look(&mut document.borrow_mut());
+                let own = document.borrow().view.path.clone();
+                if !own.is_some_and(|own| self.leads_away(&own)) {
+                    outside::look(&mut document.borrow_mut());
+                }
                 continue;
             }
             let tabs = self.tabs.iter();
@@ -698,7 +720,8 @@ impl Workspace {
     /// with its place below it. A link at `path` is meant itself: what it
     /// leads to stays where it is.
     fn documents_at(&self, path: &Path) -> Vec<(Shared, PathBuf)> {
-        let folder = path.parent().and_then(real);
+        let folder = { path.parent() }.filter(|folder| !self.leads_away(folder));
+        let folder = folder.and_then(real);
         let entry = folder.zip(path.file_name());
         let entry = entry.map(|(folder, name)| folder.join(name));
         let editor = self.editor.borrow();
@@ -707,7 +730,9 @@ impl Workspace {
             .filter_map(|document| {
                 let own = document.borrow().view.path.clone()?;
                 let rest = below(&own, path);
-                let rest = rest.or_else(|| below(&real(&own)?, entry.as_deref()?));
+                let is_near = || !self.leads_away(&own);
+                let rest =
+                    rest.or_else(|| below(&is_near().then(|| real(&own))??, entry.as_deref()?));
                 Some((document, rest?))
             })
             .collect()

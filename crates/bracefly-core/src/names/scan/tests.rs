@@ -1,9 +1,119 @@
 use std::path::Path;
 
-use super::{Kind, scan_in};
+use super::{Kind, LONGEST, scan_in};
 use crate::lang::Language;
 use crate::lex::Limits;
 use crate::rope::Rope;
+
+/// A line can have a thousand names of one long type, and a type a thousand fields.
+#[test]
+fn what_is_kept_of_a_name_has_an_end() {
+    let long = "a".repeat(3_000);
+    let half = &long[..1_200];
+    for (language, text) in [
+        (
+            Language::Java,
+            format!("X<{long}> {}b;\n", "a, ".repeat(300)).repeat(20),
+        ),
+        (
+            Language::Go,
+            format!("var {}b {long}\n", "a, ".repeat(300)).repeat(20),
+        ),
+        (
+            Language::TypeScript,
+            format!("class {long} {{\n{}}}\n", "  a: b;\n".repeat(500)),
+        ),
+        (
+            Language::Rust,
+            format!("fn {half}(a: {half}) -> {half} {{\n}}\n").repeat(20),
+        ),
+    ] {
+        let found = scan_in(
+            &Rope::from(text.as_str()),
+            (language, language),
+            Limits::default(),
+            None,
+        );
+        assert!(found.names.len() > 15, "{language:?} {}", found.names.len());
+        for own in &found.names {
+            for text in [&own.name, &own.owner, &own.takes, &own.gives] {
+                assert!(
+                    text.len() <= LONGEST + "\u{2026})".len(),
+                    "{language:?} {} {}",
+                    own.name,
+                    text.len()
+                );
+            }
+        }
+    }
+}
+
+/// Measures how long files take whose lines have one thing again and again, and two of them.
+/// It runs as the measure of the lexers does.
+#[test]
+#[ignore = "it measures"]
+fn how_long_the_names_of_long_lines_take() {
+    use crate::lex::long_line_tests::{ALL, long, piece};
+    let languages = crate::lang::BUILT_IN.into_iter();
+    let languages = languages.filter(|language| crate::names::has_names(*language));
+    std::thread::scope(|scope| {
+        for language in languages {
+            scope.spawn(move || {
+                let time = |first: usize, second: usize, lines: usize| {
+                    let line = long(piece(first), 9_900) + &long(piece(second), 9_900) + "\n";
+                    let text = Rope::from(line.repeat(lines).as_str());
+                    let begun = std::time::Instant::now();
+                    scan_in(&text, (language, language), Limits::default(), Some(lines));
+                    begun.elapsed().as_secs_f64() * 1_000.0
+                };
+                let mut found = Vec::new();
+                for first in 0..ALL {
+                    for second in 0..ALL {
+                        let taken = time(first, second, 1);
+                        if taken > 2.0 {
+                            let whole = time(first, second, 25);
+                            found.push((whole, taken, piece(first), piece(second)));
+                        }
+                    }
+                }
+                found.sort_by(|(one, ..), (other, ..)| other.total_cmp(one));
+                for (whole, taken, first, second) in found.iter().take(12) {
+                    println!("{whole:8.1} ms for 25 lines, {taken:6.2} for one: {language:?} {first:?} {second:?}");
+                }
+            });
+        }
+    });
+}
+
+/// What a value begins with alone can have another type than the whole.
+#[test]
+fn a_long_value_counts_without_its_texts_or_not_at_all() {
+    let of = |inner: &str| {
+        let text = format!("const v = made({inner}).other(\"x\");\n");
+        defined(Language::TypeScript, &text).remove(0)
+    };
+    assert_eq!(of("\"a\""), "var v -> =made(\"a\").other(\"x\")");
+    let long = "a (b) ".repeat(200);
+    let texts = format!("`{long}`, '\\'{long}'");
+    assert_eq!(of(&texts), "var v -> =made(``, '').other(\"\")");
+    assert_eq!(of(&"a.".repeat(400)), "var v");
+}
+
+/// Pictures and the like often stand in a text as a single long string.
+#[test]
+fn a_name_with_a_long_text_counts() {
+    let long = "a b(c)".repeat(2_000);
+    let text = format!("export const LOGO = \"{long}\";\nconst other = 1;\n");
+    let found = defined(Language::TypeScript, &text);
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0], "const LOGO -> =\"\"");
+    // A line of very many pieces was made by a tool, and nobody reads it.
+    let text = format!(
+        "const LOGO = [{}];\nconst other = 1;\n",
+        "a, ".repeat(2_000)
+    );
+    assert_eq!(defined(Language::TypeScript, &text).len(), 1);
+}
 
 /// What `text` defines, a line for each name.
 fn defined(language: Language, text: &str) -> Vec<String> {

@@ -1,6 +1,5 @@
 //! The services of Windows for the core, made for each call of an app.
 
-use crate::size;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,21 +17,21 @@ use bracefly_core::ui::{
 use bracefly_core::updates::Verifier;
 use bracefly_core::watch::Watch;
 use bracefly_core::web::Asker;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::Globalization::{GetUserDefaultLocaleName, GetUserDefaultUILanguage};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowPlacement, IsIconic, PostMessageW, SHOW_WINDOW_CMD, SW_RESTORE, SW_SHOWMAXIMIZED,
-    SW_SHOWMINIMIZED, SetForegroundWindow, SetTimer, ShowWindow, WINDOWPLACEMENT, WM_CLOSE,
-    WPF_RESTORETOMAXIMIZED,
-};
 
 use crate::keyboard;
+use crate::size;
+use crate::win32::{
+    GetUserDefaultLocaleName, GetUserDefaultUILanguage, GetWindowPlacement, HWND, IsIconic, LPARAM,
+    PostMessageW, SHOW_WINDOW_CMD, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED,
+    SetForegroundWindow, SetTimer, ShowWindow, WINDOWPLACEMENT, WM_CLOSE, WPARAM,
+    WPF_RESTORETOMAXIMIZED,
+};
 use crate::window::{
     MENU_BAR_REQUEST, MENU_REQUEST, Menu, Menus, QUIT_REQUEST, WAKE_TIMER, create_window, post_box,
     post_event, quiet, window_of,
 };
 
-/// The replace of Windows for threads: a temporary file and ReplaceFileW.
+/// The replace of Windows for threads: a temporary file and `ReplaceFileW`.
 struct WindowsReplace;
 
 impl ReplaceFile for WindowsReplace {
@@ -149,11 +148,11 @@ impl Platform for WindowsPlatform {
     fn run_in_background(&mut self, task: Task) {
         // A window handle is a number that any thread may post to.
         let window = self.window.0 as isize;
-        std::thread::spawn(move || {
+        bracefly_core::on_thread(Box::new(move || {
             if let Some(event) = task() {
                 post_event(HWND(window as *mut std::ffi::c_void), event);
             }
-        });
+        }));
     }
 
     fn sender(&self) -> Arc<dyn Fn(Event) + Send + Sync> {
@@ -167,10 +166,7 @@ impl Platform for WindowsPlatform {
     }
 
     fn starter(&self) -> Starter {
-        Arc::new(|launch: &Launch<'_>| {
-            let started = crate::process::start(launch).map_err(std::io::Error::from);
-            started.map_err(SystemError::from)
-        })
+        Arc::new(|launch: &Launch<'_>| crate::process::start(launch).map_err(SystemError::from))
     }
 
     fn asker(&self) -> Asker {
@@ -268,7 +264,7 @@ impl Platform for WindowsPlatform {
         let rect = place.rcNormalPosition;
         let is = |state: SHOW_WINDOW_CMD| u32::try_from(state.0) == Ok(place.showCmd);
         // A minimized window comes back as it was before.
-        let was_maximized = place.flags.contains(WPF_RESTORETOMAXIMIZED);
+        let was_maximized = place.flags & WPF_RESTORETOMAXIMIZED == WPF_RESTORETOMAXIMIZED;
         Some(Placement {
             x: rect.left,
             y: rect.top,

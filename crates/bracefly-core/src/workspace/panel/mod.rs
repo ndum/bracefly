@@ -24,6 +24,7 @@ mod results;
 #[cfg(test)]
 mod tests;
 
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -163,7 +164,7 @@ impl Panel {
     }
 
     /// The field that has the keys.
-    pub(super) fn field_mut(&mut self) -> &mut Input {
+    pub(super) const fn field_mut(&mut self) -> &mut Input {
         match self.focus {
             Focus::Query => &mut self.query,
             Focus::Replacement => &mut self.replacement,
@@ -172,7 +173,7 @@ impl Panel {
     }
 
     /// Gives the keys to the next field or, with `back`, to the one before.
-    fn next_field(&mut self, back: bool) {
+    const fn next_field(&mut self, back: bool) {
         self.focus = match (self.focus, back) {
             (Focus::Query, false) | (Focus::Patterns, true) if self.replacing => Focus::Replacement,
             (Focus::Query, _) | (Focus::Replacement, false) => Focus::Patterns,
@@ -182,7 +183,7 @@ impl Panel {
 
     /// Whether the search that the fields ask for has found nothing and is
     /// over, or cannot run. After a replacing that is no failure.
-    fn failed(&self) -> bool {
+    const fn failed(&self) -> bool {
         self.error.is_some()
             || self.note.is_none()
                 && self.running.is_none()
@@ -461,6 +462,7 @@ impl Workspace {
     /// Starts the search that the fields ask for, in the place of a running
     /// one. Returns true: the panel shows it.
     fn start_search(&mut self, platform: &mut dyn Platform) -> bool {
+        let root = self.folder().map(Path::to_path_buf);
         let panel = &mut self.panel;
         panel.due = None;
         panel.error = None;
@@ -469,7 +471,7 @@ impl Workspace {
         panel.running = None;
         panel.number += 1;
         let text = panel.query.text();
-        let (false, Some(tree)) = (text.is_empty(), &self.tree) else {
+        let (false, Some(root)) = (text.is_empty(), root) else {
             panel.results = Results::default();
             return true;
         };
@@ -483,11 +485,12 @@ impl Workspace {
         };
         let patterns = panel.patterns.text();
         let run = Run::new(Query {
-            root: tree.root.clone(),
+            unsaved: self.editor.borrow().unsaved_below(&root),
+            root,
+            followed: self.followed.clone(),
             regex,
             patterns: Patterns::parse(&patterns),
             include_ignored: self.gathered.include_ignored,
-            unsaved: self.editor.borrow().unsaved_below(&tree.root),
         });
         for _ in 0..folder_search::workers() {
             let run = Arc::clone(&run);
@@ -657,7 +660,7 @@ impl Workspace {
         results.open(shown);
         // The search that found it was of use.
         self.remember_folder_search(&asked.text, &asked.patterns, asked.options, None);
-        if self.open_path(path, platform) {
+        if self.open_path(&path, platform) {
             // The row of Replace of the search in the file goes on with what
             // the one of the panel shows.
             let panel = &self.panel;
@@ -764,7 +767,7 @@ impl Workspace {
             && !path.ends_with('/')
         {
             let path = below(&asked.run.query().root, path);
-            self.open_path(path, platform);
+            self.open_path(&path, platform);
         }
     }
 

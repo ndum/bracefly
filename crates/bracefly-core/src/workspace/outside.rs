@@ -83,16 +83,11 @@ impl Workspace {
     fn wanted_watches(&self) -> Vec<Watch> {
         let tree = self.tree.as_ref();
         let mut watches = self.editor.borrow().settings.watches().to_vec();
-        watches.extend(tree.map(|tree| Watch {
-            folder: tree.root.clone(),
-            scope: Scope::Tree,
-        }));
+        let by = |folder: &Path, scope| Watch::new(folder.to_path_buf(), scope).by(&self.followed);
+        watches.extend(tree.map(|tree| by(&tree.root, Scope::Tree)));
         watches.extend(self.repository_watches());
         let mut add = |folder: &Path| {
-            let watch = Watch {
-                folder: folder.to_path_buf(),
-                scope: Scope::Entries,
-            };
+            let watch = by(folder, Scope::Entries);
             if !watches.contains(&watch) {
                 watches.push(watch);
             }
@@ -130,13 +125,18 @@ impl Workspace {
     /// and the tree shows what came and went, unless a name is being typed
     /// in it. Returns whether the window changed.
     pub(super) fn files_changed(&mut self, viewport: &Viewport) -> bool {
+        self.look_again(viewport) || self.field.is_none() && self.tree.is_some()
+    }
+
+    /// The same, and returns whether something is not as the window knew it.
+    pub(super) fn look_again(&mut self, viewport: &Viewport) -> bool {
         let mut changed = false;
         let mut conventions = self.conventions();
         let mut seen = HashSet::new();
         for index in 0..self.tabs.len() {
             // Nobody asks behind a link that somebody put into the way.
             let path = self.tabs[index].doc().view.path.clone();
-            let far = path.and_then(|path| self.far_link(&path, &mut seen));
+            let far = path.and_then(|path| self.followed.far_link(&path, &mut seen));
             if far.is_some() {
                 changed |= note_gone(&mut self.tabs[index].doc_mut());
                 continue;
@@ -147,8 +147,7 @@ impl Workspace {
         if self.field.is_none()
             && let Some(tree) = &mut self.tree
         {
-            tree.rebuild();
-            changed = true;
+            changed |= tree.rebuild();
         }
         changed
     }
@@ -184,12 +183,12 @@ impl Workspace {
         doc.view.look() != before
     }
 
-    /// Checks the file of tab `index` against the stamp the editor took;
-    /// returns whether the window changed.
-    pub(super) fn check_tab(&mut self, index: usize) -> bool {
+    /// Checks the file of tab `index`, to which no link leads that nobody agreed to, against
+    /// the stamp the editor took; returns whether the window changed.
+    fn check_tab(&self, index: usize) -> bool {
         self.tabs
             .get(index)
-            .is_some_and(|tab| check(&mut tab.doc_mut()))
+            .is_some_and(|tab| check_by(&mut tab.doc_mut(), look_there))
     }
 
     /// Reload on the bar: the file's text replaces the tab's, as one step
@@ -203,7 +202,7 @@ impl Workspace {
     /// Takes the files that other programs changed and that are held against
     /// their texts by now, and tells why Reload brought nothing. Returns
     /// whether the window changed.
-    pub(super) fn follow_renewals(&mut self, platform: &mut dyn Platform) -> bool {
+    pub(super) fn follow_renewals(&self, platform: &mut dyn Platform) -> bool {
         let now = Instant::now();
         let mut changed = false;
         let mut untold = Vec::new();
@@ -267,7 +266,7 @@ impl Workspace {
 
     /// Keep Mine on the bar, and Save for a file that another program changed
     /// or removed: the text of tab `index` is written.
-    pub(super) fn write_back(&mut self, index: usize, platform: &mut dyn Platform) {
+    pub(super) fn write_back(&self, index: usize, platform: &mut dyn Platform) {
         let path = self.tabs[index].doc().view.path.clone();
         if path.is_some_and(|path| !self.may_follow(&path, platform)) {
             return;
@@ -305,6 +304,11 @@ impl Workspace {
 /// waits for its end, when the stamp of the write is known, and while the file
 /// is being read, for the text. After that it waits a while, too.
 pub(super) fn check(doc: &mut Document) -> bool {
+    check_by(doc, look)
+}
+
+/// The same, where `look` looks at the file.
+fn check_by(doc: &mut Document, look: impl FnOnce(&mut Document) -> bool) -> bool {
     let is_read = doc.is_being_read() || doc.renewal.is_some();
     if doc.saving.is_some() || is_read || doc.rests.is_some() {
         doc.recheck = true;
@@ -323,7 +327,8 @@ pub(super) fn check_again(doc: &mut Document) -> bool {
 /// or not.
 fn begin_renewal(doc: &mut Document, is_wanted: bool) {
     let view = &doc.view;
-    let Some(path) = &view.path else {
+    let path = view.path.as_ref();
+    let Some(path) = path.filter(|path| doc.followed.reaches(path)) else {
         return;
     };
     let single_byte = view.properties().single_byte();
@@ -389,8 +394,18 @@ pub(super) fn note_gone(doc: &mut Document) -> bool {
     is_new
 }
 
-/// Checks the file as [`check`] does, also while a write of it runs.
+/// Checks the file as [`check`] does, also while a write of it runs. A link can have come into
+/// the way there since, and what lies behind it counts as gone until the user agrees.
 pub(super) fn look(doc: &mut Document) -> bool {
+    let path = doc.view.path.as_deref();
+    if path.is_some_and(|path| !doc.followed.reaches(path)) {
+        doc.renewal = None;
+        return note_gone(doc);
+    }
+    look_there(doc)
+}
+
+fn look_there(doc: &mut Document) -> bool {
     let Some(path) = doc.view.path.clone() else {
         return false;
     };

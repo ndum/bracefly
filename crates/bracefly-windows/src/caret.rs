@@ -10,16 +10,12 @@ use std::cell::Cell;
 
 use bracefly_core::composition::Composition;
 use bracefly_core::frame::{Caret as Shown, Rect};
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::Input::Ime::{
-    CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, IMECHARPOSITION,
+
+use crate::win32::{
+    CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, ClientToScreen,
+    CreateCaret, DestroyCaret, GetClientRect, GetKeyboardLayout, HWND, IMECHARPOSITION,
     IMR_QUERYCHARPOSITION, ImmGetContext, ImmReleaseContext, ImmSetCandidateWindow,
-    ImmSetCompositionWindow,
-};
-use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateCaret, DestroyCaret, GetClientRect, InSendMessage, SetCaretPos,
+    ImmSetCompositionWindow, InSendMessage, LPARAM, POINT, RECT, SetCaretPos, WPARAM,
 };
 
 /// A cursor in whole pixels, from the top left corner of the client area.
@@ -235,17 +231,14 @@ mod tests {
     use super::{Caret, is_chinese};
     use crate::hidden::HiddenWindow;
     use crate::size;
+    use crate::win32::{
+        CANDIDATEFORM, CFS_DEFAULT, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, ClientToScreen,
+        GUITHREADINFO, GetClientRect, GetCurrentThreadId, GetGUIThreadInfo, HWND, IMECHARPOSITION,
+        IMR_CANDIDATEWINDOW, IMR_QUERYCHARPOSITION, ImmGetCandidateWindow, ImmGetCompositionWindow,
+        ImmGetContext, ImmReleaseContext, LPARAM, POINT, RECT, WPARAM,
+    };
     use bracefly_core::composition::Composition;
     use bracefly_core::frame::{Caret as Shown, Rect};
-    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-    use windows::Win32::Graphics::Gdi::ClientToScreen;
-    use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::Input::Ime::{
-        CANDIDATEFORM, CFS_DEFAULT, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, IMECHARPOSITION,
-        IMR_CANDIDATEWINDOW, IMR_QUERYCHARPOSITION, ImmGetCandidateWindow, ImmGetCompositionWindow,
-        ImmGetContext, ImmReleaseContext,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetClientRect, GetGUIThreadInfo};
 
     const CURSOR: Rect = Rect {
         x: 120.0,

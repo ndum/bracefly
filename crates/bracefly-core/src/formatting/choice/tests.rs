@@ -1,7 +1,7 @@
 use std::cell::LazyCell;
 use std::path::PathBuf;
 
-use super::{Choice, Foreign, Known, Order, Subject, choose};
+use super::{By, Choice, Foreign, Known, Order, Subject, choose};
 use crate::formatting::tools::{self, Tool};
 use crate::indentation::Level;
 use crate::programs::Environment;
@@ -138,7 +138,7 @@ fn the_tool_of_the_project_comes_before_that_of_the_computer() {
         Some(Foreign {
             folder: computer.path("work"),
             path: own,
-            is_tool: true
+            by: By::Tool,
         })
     );
     // Also where the computer has the one that is asked first.
@@ -203,8 +203,8 @@ fn a_configuration_that_can_be_a_program_is_asked_about() {
         .expect("a program");
     assert_eq!(foreign.path, computer.path("work/package.json"));
     assert_eq!(
-        (foreign.folder, foreign.is_tool),
-        (computer.path("work"), false)
+        (foreign.folder, foreign.by),
+        (computer.path("work"), By::Programs)
     );
     // The version of Rust is no program, and a folder with one is.
     computer.place.write(
@@ -267,7 +267,7 @@ fn a_configuration_does_not_hide_that_it_can_be_a_program() {
         computer.place.write(&format!("work/{name}"), text);
         let foreign = computer.order(file, language).foreign;
         assert!(
-            foreign.is_some_and(|foreign| !foreign.is_tool),
+            foreign.is_some_and(|foreign| foreign.by == By::Programs),
             "{name}: {text:.40}"
         );
     }
@@ -414,4 +414,154 @@ fn a_tool_can_be_for_one_system_alone() {
     assert_eq!(computer.order("a.ini", "ini").name, "Mine");
     computer.own = vec![mine("windows")];
     assert_eq!(computer.choice("a.ini", "ini"), Choice::Nothing);
+}
+
+/// The settings of many tools can take others over, by a path that can lead anywhere.
+/// Windows signs in at another computer as soon as somebody asks for a file there.
+#[test]
+#[cfg(windows)]
+fn a_configuration_that_names_another_computer_is_asked_about() {
+    let tools = [
+        "tools/ruff.exe",
+        "tools/biome.cmd",
+        "tools/dart.exe",
+        "tools/clang-format.exe",
+    ];
+    let long = "# ".repeat(1 << 20);
+    for (index, (name, text, file, language)) in [
+        (
+            "ruff.toml",
+            "extend = \"//evil/share/ruff.toml\"",
+            "a.py",
+            "python",
+        ),
+        (
+            "pyproject.toml",
+            "[tool.ruff]\nextend = '\\\\evil\\a\\b'",
+            "a.py",
+            "python",
+        ),
+        ("ruff.toml", &long, "a.py", "python"),
+        (
+            "biome.jsonc",
+            "{ \"extends\": \"\\u002f/evil/a/b\" }",
+            "a.ts",
+            "typescript",
+        ),
+        (
+            "analysis_options.yaml",
+            "include: file://evil/a/b.yaml",
+            "a.dart",
+            "dart",
+        ),
+        (
+            "_clang-format",
+            "BasedOnStyle: InheritParentConfig=//evil/a",
+            "a.c",
+            "c",
+        ),
+        // What another file says in turn nobody has looked at, and some ways to write it hide
+        // what it says.
+        ("ruff.toml", "\"extend\" = 'base.toml'", "a.py", "python"),
+        (
+            "ruff.toml",
+            "cache-dir = \"\"\"/\\\n/evil/a/b\"\"\"",
+            "a.py",
+            "python",
+        ),
+        (
+            "ruff.toml",
+            "cache-dir = '${A:-/}/evil/a'",
+            "a.py",
+            "python",
+        ),
+        (
+            "biome.jsonc",
+            "{ \"extends\" : [\"./b.json\"] }",
+            "a.ts",
+            "typescript",
+        ),
+        (
+            "analysis_options.yaml",
+            "include:\n  - package:lints/a.yaml\n  - ../a.yaml",
+            "a.dart",
+            "dart",
+        ),
+        (
+            ".dart_tool/package_config.json",
+            "{\"packages\":[{\"name\":\"a\",\"rootUri\":\"file://evil/a/b\"}]}",
+            "a.dart",
+            "dart",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let computer = Computer::new(&format!("choice-away-{index}")).with(&tools);
+        if name != "biome.jsonc" {
+            assert_eq!(computer.order(file, language).foreign, None, "{name}");
+        }
+        computer.place.write(&format!("work/{name}"), text);
+        let foreign = computer
+            .order(file, language)
+            .foreign
+            .expect("it is asked about");
+        assert_eq!(
+            (foreign.by, foreign.path),
+            (By::Paths, computer.path(&format!("work/{name}")))
+        );
+    }
+    let computer = Computer::new("choice-near").with(&tools);
+    computer.place.write(
+        "work/ruff.toml",
+        "line-length = 90\n[lint]\nextend-select = [\"E\"]\n",
+    );
+    computer.place.write(
+        "work/.dart_tool/package_config.json",
+        "{\"packages\":[{\"name\":\"a\",\"rootUri\":\"file:///C:/pub/a\"}]}",
+    );
+    computer
+        .place
+        .write("work/biome.jsonc", "// https://biomejs.dev\n{}");
+    computer.place.write(
+        "work/analysis_options.yaml",
+        "include: package:lints/a.yaml",
+    );
+    computer
+        .place
+        .write("work/.clang-format", "BasedOnStyle: LLVM");
+    for (file, language) in [
+        ("a.py", "python"),
+        ("a.ts", "typescript"),
+        ("a.dart", "dart"),
+        ("a.c", "c"),
+    ] {
+        assert_eq!(computer.order(file, language).foreign, None, "{file}");
+    }
+    // The file itself can be a link to one, and so can a folder on the way.
+    let place = &computer.place;
+    place.write("home/analysis_options.yaml", "");
+    std::fs::remove_file(place.join("work/analysis_options.yaml")).expect("it goes");
+    if place.link_away("work/analysis_options.yaml", "home/analysis_options.yaml") {
+        let foreign = computer.order("a.dart", "dart").foreign;
+        assert!(foreign.is_some_and(|foreign| foreign.by == By::Paths));
+    }
+}
+
+/// A name with a folder in it does not lead through a link to another computer. This one
+/// leads back to the test.
+#[test]
+#[cfg(windows)]
+fn no_configuration_is_looked_for_behind_a_link_to_another_computer() {
+    let computer = Computer::new("choice-behind").with(&["tools/rubocop.cmd"]);
+    let place = &computer.place;
+    place.write("home/rubocop/config.yml", "");
+    if !place.link_away("work/.config", "home") {
+        return;
+    }
+    let order = computer.order("a.rb", "ruby");
+    // It says of no project that this uses the tool, but the tool would go there.
+    assert_eq!(order.folder, computer.path("work"));
+    let foreign = order.foreign.expect("it is asked about");
+    assert_eq!(foreign.by, By::Programs);
 }

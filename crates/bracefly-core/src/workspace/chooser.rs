@@ -232,6 +232,16 @@ pub(super) struct Chooser {
 }
 
 impl Chooser {
+    /// The branches of the list have other numbers: `now` tells that of each, and nothing
+    /// for one that is gone.
+    pub(super) fn renumber_branches(&mut self, now: impl Fn(usize) -> Option<usize>) {
+        for row in &mut self.rows {
+            if let Row::Branch(index) = row {
+                *index = now(*index).unwrap_or(usize::MAX);
+            }
+        }
+    }
+
     /// What the box is called, which its empty field says.
     fn name(&self) -> String {
         let name = match self.kind {
@@ -795,7 +805,7 @@ impl Workspace {
         match row {
             Row::Heading(_) => return false,
             Row::File(found) => {
-                self.open_path(found.path.clone(), platform);
+                self.open_path(&found.path, platform);
             }
             Row::Command(index) => {
                 self.run_by_name(PALETTE[*index].command, viewport, platform);

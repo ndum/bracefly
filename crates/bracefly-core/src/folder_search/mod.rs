@@ -38,8 +38,9 @@ pub use patterns::Patterns;
 use crate::Rope;
 use crate::editorconfig::Conventions;
 use crate::encoding;
-use crate::file::{START, is_online_only};
+use crate::file::{START, is_online_only, name_key};
 use crate::ignore::Rules;
+use crate::near::Followed;
 use crate::regex::{Cache, Regex};
 use crate::walk::{self, Ignoring, rank};
 use patterns::Scope;
@@ -64,6 +65,8 @@ const FIRST: Duration = Duration::from_millis(100);
 pub struct Query {
     /// The window's folder.
     pub root: PathBuf,
+    /// The links to other computers there that the user has agreed to.
+    pub(crate) followed: Followed,
     /// What to find.
     pub regex: Regex,
     /// Which files to search.
@@ -71,8 +74,24 @@ pub struct Query {
     /// Whether ignored files are searched too.
     pub include_ignored: bool,
     /// The unsaved texts of open tabs by their files' paths, relative to
-    /// the folder, with `/` between the folders and in lower case.
+    /// the folder, with `/` between the folders, as `file::name_key` spells
+    /// them.
     pub unsaved: HashMap<String, Rope>,
+}
+
+impl Query {
+    /// The one for `regex` in all files of the folder at `root` that are not ignored.
+    #[must_use]
+    pub fn new(root: PathBuf, regex: Regex) -> Self {
+        Self {
+            root,
+            followed: Followed::default(),
+            regex,
+            patterns: Patterns::default(),
+            include_ignored: false,
+            unsaved: HashMap::new(),
+        }
+    }
 }
 
 /// The matches in a file.
@@ -391,12 +410,12 @@ impl State {
     }
 
     /// Whether every result is in `ready`.
-    fn ended(&self) -> bool {
+    const fn ended(&self) -> bool {
         self.ready.more || (self.walk.is_empty() && self.pending.is_empty())
     }
 
     /// Whether `ready` holds something to show.
-    fn arrived(&self) -> bool {
+    const fn arrived(&self) -> bool {
         !self.ready.files.is_empty() || !self.ready.skipped.is_empty()
     }
 }
@@ -615,7 +634,7 @@ impl Run {
         };
         let path = format!("{}{name}", folder.relative);
         let unsaved = (!self.query.unsaved.is_empty())
-            .then(|| self.query.unsaved.get(&path.to_lowercase()))
+            .then(|| self.query.unsaved.get(&name_key(&path)))
             .flatten();
         let lines = match unsaved {
             Some(text) => self.search_text(text, most, worker, &self.stopped),
@@ -699,12 +718,14 @@ impl Run {
             Ok(Some(length)) if length as u64 > LARGEST => Err(Reason::TooLarge),
             Ok(Some(length)) => {
                 let single_byte = || worker.conventions.of(path).single_byte();
-                Ok(encoding::decode(&worker.buffer[..length], single_byte)
-                    .map(|file| {
-                        let regex = &self.query.regex;
-                        matches::lines(&file.text, regex, &mut worker.cache, most, stop)
-                    })
-                    .unwrap_or_default())
+                Ok(
+                    encoding::decode(&worker.buffer[..length], single_byte).map_or_default(
+                        |file| {
+                            let regex = &self.query.regex;
+                            matches::lines(&file.text, regex, &mut worker.cache, most, stop)
+                        },
+                    ),
+                )
             }
             Ok(None) => Ok(Vec::new()),
             Err(error) if walk::went(&error, path) => Ok(Vec::new()),
@@ -755,6 +776,10 @@ fn start_folders(query: &Query) -> Vec<Folder> {
                 let above = relative.trim_end_matches('/').to_lowercase();
                 covered |= starts.iter().any(|other| other.to_lowercase() == above);
                 path.push(name);
+                // A folder can be a link that somebody else made, whoever names it here.
+                if !query.followed.reaches(&path) {
+                    return None;
+                }
                 covered &= !walk::skips(rules.as_ref(), name, true) && !path.is_symlink();
                 relative.push_str(name);
                 scope = patterns.enter(scope, &relative.to_lowercase(), &name.to_lowercase())?;

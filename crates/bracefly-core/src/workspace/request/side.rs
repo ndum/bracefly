@@ -509,10 +509,11 @@ impl Brush<'_, '_> {
 fn told_of(failure: &Failure, workspace: &Workspace) -> String {
     if matches!(failure, Failure::Distrusted(..)) {
         return workspace.word(
-            "The configuration of this repository can make Git run programs. The commits of the \
-             request are only fetched once this is allowed.",
-            "Die Konfiguration dieses Repositorys kann Git veranlassen, Programme auszuführen. \
-             Die Commits des Requests werden erst nach Zustimmung abgerufen.",
+            "The configuration of this repository can make Git run programs or contact other \
+             servers. The commits of the request are only fetched once this is allowed.",
+            "Die Konfiguration dieses Repositorys kann Git veranlassen, Programme auszuführen \
+             oder andere Server zu kontaktieren. Die Commits des Requests werden erst nach \
+             Zustimmung abgerufen.",
         );
     }
     told(failure, workspace.language)

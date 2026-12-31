@@ -364,7 +364,7 @@ impl Brush<'_> {
         ] {
             self.button(sign, (area, target), (None, color), count == 0, layer);
         }
-        if page.can_take_back() {
+        if page.can_take_back() && layout.whole.width > 0.0 {
             let ground = (count > 0).then_some(self.palette.button);
             let whole = (&layout.whole, Target::Whole);
             self.button(&words.whole, whole, (ground, color), count == 0, layer);

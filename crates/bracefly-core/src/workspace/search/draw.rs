@@ -27,7 +27,7 @@ const PREVIOUS: char = '\u{2191}';
 const NEXT: char = '\u{2193}';
 
 /// The labels of the toggles: Match Case, Words, Regex and In Selection.
-fn toggle_labels() -> [&'static str; 4] {
+const fn toggle_labels() -> [&'static str; 4] {
     let [(_, case), (_, words), (_, regex)] = OPTIONS;
     [case, words, regex, SCOPE_LABEL]
 }

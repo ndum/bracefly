@@ -6,6 +6,7 @@
 //! that scrolls to both ends, and that of the two rows that scroll by themselves.
 
 use std::collections::HashSet;
+use std::fmt::Write as _;
 
 use super::Workspace;
 use super::describing::{joined, or_empty};
@@ -73,7 +74,10 @@ pub(super) fn described(workspace: &mut Workspace, window: &Viewport) -> Window 
                 row.rect.x + row.rect.width - caret.rect.width
             });
             let is_there = places.iter().any(|place| {
-                let is_at = |x: f32| (x - caret.rect.x).abs() < 1.5;
+                // A block can stand on the second half of a wide character.
+                let (x, width) = (caret.rect.x, caret.rect.width);
+                let before = if width > 3.0 { width } else { 0.0 };
+                let is_at = |own: f32| (own - 1.5..own + before + 1.5).contains(&x);
                 (is_at(place.x) || is_at(place.x.min(edge))) && (place.y - caret.rect.y).abs() < 1.5
             });
             assert!(is_there, "{caret:?} is not at {places:?}");
@@ -95,7 +99,8 @@ fn says(node: &Node, word: &str) -> bool {
                     start: first.bytes.start,
                     end: last.end,
                 };
-                text.read(span, None).contains(word)
+                // One of these alone shows nothing, not even room.
+                text.read(span, None).replace('\r', "").contains(word)
             })
         })
 }
@@ -202,16 +207,17 @@ fn outline(window: &Window) -> String {
             above = window.parent_of(parent);
         }
         let part = &node.part;
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "\n{}{:?} {:?} {:?} {:?}",
             "  ".repeat(depth),
             part.role,
             part.name,
             part.about,
             part.value
-        ));
+        );
         if let Some(own) = &part.text {
-            text.push_str(&format!(" with {} bytes", own.content.len_bytes()));
+            let _ = write!(text, " with {} bytes", own.content.len_bytes());
         }
     }
     text

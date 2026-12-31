@@ -2,18 +2,17 @@
 //! lies where a newer one can take its place, and the start of the script that puts it
 //! there.
 
+use crate::apple::{
+    CFData, CFDictionary, NSFileManager, NSString, SecKeyCreateWithData, SecKeyVerifySignature,
+    autoreleasepool, kSecAttrKeyClass, kSecAttrKeyClassPublic, kSecAttrKeyType,
+    kSecAttrKeyTypeECSECPrimeRandom, kSecKeyAlgorithmECDSASignatureMessageRFC4754SHA256,
+};
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::ptr::null_mut;
 
 use bracefly_core::updates::{Pair, Update};
-use objc2::rc::autoreleasepool;
-use objc2_core_foundation::{CFData, CFDictionary, CFString};
-use objc2_foundation::{NSFileManager, NSString};
-use objc2_security::{
-    SecKey, kSecAttrKeyClass, kSecAttrKeyClassPublic, kSecAttrKeyType,
-    kSecAttrKeyTypeECSECPrimeRandom, kSecKeyAlgorithmECDSASignatureMessageRFC4754SHA256,
-};
 
 /// Puts the app of a disk image in the place of this one, for the shell of the system.
 const SCRIPT: &str = include_str!("update.sh");
@@ -26,39 +25,36 @@ pub(crate) fn verify(key: &Pair, data: &[u8], signature: &Pair) -> bool {
     // A point that is written out in full begins with this number.
     let mut point = vec![4];
     point.extend_from_slice(key);
-    // SAFETY: constants of the framework, which is linked.
-    let (names, values) = unsafe {
-        let names: [&CFString; 2] = [kSecAttrKeyType, kSecAttrKeyClass];
-        let values: [&CFString; 2] = [kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClassPublic];
-        (names, values)
-    };
-    let kind = CFDictionary::from_slices(&names, &values);
-    let (data, signature) = (CFData::from_bytes(data), CFData::from_bytes(signature));
+    let kind = CFDictionary::from_slices(
+        [kSecAttrKeyType, kSecAttrKeyClass],
+        [kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClassPublic],
+    );
+    let [point, data, signature] = [&point, data, &signature[..]].map(CFData::from_slice);
+    let algorithm = kSecKeyAlgorithmECDSASignatureMessageRFC4754SHA256;
     // SAFETY: the dictionary has the names and the values that a key takes, and nobody
     // asks for the reason why something fails.
     unsafe {
-        let own = SecKey::with_data(
-            &CFData::from_bytes(&point),
-            kind.as_ref(),
-            std::ptr::null_mut(),
-        );
+        let own = SecKeyCreateWithData(&point, kind.of_any_values(), null_mut());
         own.is_some_and(|own| {
-            own.verify_signature(
-                kSecKeyAlgorithmECDSASignatureMessageRFC4754SHA256,
-                &data,
-                &signature,
-                std::ptr::null_mut(),
-            )
+            SecKeyVerifySignature(&own, algorithm, &data, &signature, null_mut()) != 0
         })
     }
 }
 
 /// Whether a newer app can take the place of this one: both it and its folder can be
 /// changed. An app that runs from its disk image, or from the place where macOS keeps one
-/// that was downloaded and never moved, cannot.
+/// that was downloaded and never moved, cannot. One that `sudo` started leaves it to the
+/// next one: what it fetches lies in the folder of the user, where every program of theirs
+/// can put something else.
 pub(crate) fn can_be_updated() -> bool {
+    unsafe extern "C" {
+        safe fn geteuid() -> u32;
+    }
+    if geteuid() == 0 {
+        return false;
+    }
     let app = crate::ipc::own_bundle();
-    autoreleasepool(|_| {
+    autoreleasepool(|| {
         app.is_some_and(|app| {
             let files = NSFileManager::defaultManager();
             let is_open = |path: &Path| {

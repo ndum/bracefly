@@ -20,7 +20,7 @@ use crate::theme::TokenKind;
 pub(super) const MATCH_LIMIT: usize = 20_000;
 
 /// The closing bracket of an opening one.
-pub(super) fn closing(open: char) -> Option<char> {
+pub(super) const fn closing(open: char) -> Option<char> {
     match open {
         '(' => Some(')'),
         '[' => Some(']'),
@@ -30,7 +30,7 @@ pub(super) fn closing(open: char) -> Option<char> {
 }
 
 /// The opening bracket of a closing one.
-pub(super) fn opening(close: char) -> Option<char> {
+pub(super) const fn opening(close: char) -> Option<char> {
     match close {
         ')' => Some('('),
         ']' => Some('['),
@@ -105,13 +105,16 @@ impl TextView {
         };
         if let Some(range) = self.selection() {
             // With a selection, the pair surrounds it, which stays selected.
-            let inner = self.text.slice_to_string(range.clone());
-            let text = format!("{character}{inner}{close}");
+            // Only its two signs come in, so that whatever stands in it goes with its
+            // letters; the end first, which moves nothing.
+            let (open, close) = (character.to_string(), close.to_string());
             let caret = Caret {
-                cursor: range.start + character.len_utf8() + inner.len(),
-                anchor: Some(range.start + character.len_utf8()),
+                cursor: range.end + open.len(),
+                anchor: Some(range.start + open.len()),
             };
-            self.replace_with_caret(range, &text, EditKind::Other, caret, viewport);
+            let Range { start, end } = range;
+            self.replace(end..end, &close, EditKind::Other, viewport);
+            self.replace_with_caret(start..start, &open, EditKind::Other, caret, viewport);
             return Some(true);
         }
         if !self.properties.settings.closes_brackets {

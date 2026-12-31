@@ -1,5 +1,6 @@
 //! What the sequences do, one by one, and what recorded programs show.
 
+use super::super::row::Paint;
 use super::*;
 
 const TONES: Tones = Tones {
@@ -15,7 +16,7 @@ const fn size(columns: u16, rows: u16) -> Size {
 
 /// A terminal of ten columns and four lines that got `text`.
 fn after(text: &str) -> Emulator {
-    let mut terminal = Emulator::new(size(10, 4), TONES, false);
+    let mut terminal = Emulator::new(size(10, 4), TONES, Between::Nothing);
     terminal.feed(text.as_bytes());
     terminal
 }
@@ -56,6 +57,17 @@ fn past(terminal: &Emulator) -> Vec<String> {
 fn cursor(terminal: &Emulator) -> (usize, usize) {
     let cursor = &terminal.screen.cursor;
     (cursor.row, cursor.column)
+}
+
+/// A program can keep the place of the cursor, and take another region before it wants the
+/// cursor back.
+#[test]
+fn a_cursor_that_comes_back_stands_in_the_region() {
+    let mut terminal = after("\x1B[?6h\x1B7\x1B[3;4r\x1B8");
+    assert_eq!(cursor(&terminal), (2, 0));
+    assert_eq!(terminal.feed(b"\x1B[6n"), b"\x1B[1;1R");
+    terminal.feed(b"\x1B[?6l\x1B7\x1B[4;4H\x1B8");
+    assert_eq!(cursor(&terminal), (0, 0));
 }
 
 /// The looks of the cells of the first line.
@@ -117,7 +129,7 @@ fn wide_characters_and_marks_have_their_room() {
 #[test]
 fn the_console_of_windows_gives_a_mark_a_cell() {
     let after = |text: &str| {
-        let mut terminal = Emulator::new(size(10, 4), TONES, true);
+        let mut terminal = Emulator::new(size(10, 4), TONES, Between::Console);
         terminal.feed(text.as_bytes());
         terminal
     };
@@ -150,6 +162,36 @@ fn the_console_of_windows_gives_a_mark_a_cell() {
     let terminal = after("012345678e\u{301}x");
     assert_eq!(cursor(&terminal), (1, 2));
     assert_eq!(copied(&terminal), "012345678e\u{301}x");
+}
+
+/// A line looks in the past as it did on the screen, also where the console gave a mark a
+/// cell of its own: each character keeps its place and its colour.
+#[test]
+fn a_line_with_marks_stays_as_it_is_when_it_leaves_the_screen() {
+    for between in [Between::Nothing, Between::Console] {
+        for text in [
+            "\u{26A0}\u{FE0F} \x1B[33mwarning\x1B[0m",
+            "e\u{301}\x1B[7m \x1B[0mx\u{308}\x1B[4my",
+            "\u{6F22}\u{301}\x1B[1mab\u{301}\u{302}c",
+        ] {
+            let mut terminal = Emulator::new(size(12, 2), TONES, between);
+            terminal.feed(text.as_bytes());
+            let own = terminal.screen.rows[0].clone();
+            terminal.feed(b"\r\n\r\n");
+            let kept = terminal.screen.line(0).expect("a line");
+            let cells = own.text_length();
+            assert_eq!(
+                kept.cells()[..cells],
+                own.cells()[..cells],
+                "{text:?}, {between:?}"
+            );
+            for column in 0..cells {
+                let (kept, own): (String, String) =
+                    (kept.text(column).collect(), own.text(column).collect());
+                assert_eq!(kept, own, "{text:?}, {between:?}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -460,8 +502,8 @@ fn a_character_is_repeated_for_a_line_at_the_most() {
 
 /// A terminal of ten columns and four lines that got `text` and then another
 /// size.
-fn resized(text: &str, columns: u16, rows: u16, has_console: bool) -> Emulator {
-    let mut terminal = Emulator::new(size(10, 4), TONES, has_console);
+fn resized(text: &str, columns: u16, rows: u16, between: Between) -> Emulator {
+    let mut terminal = Emulator::new(size(10, 4), TONES, between);
     terminal.feed(text.as_bytes());
     terminal.screen.resize(size(columns, rows));
     terminal
@@ -470,7 +512,7 @@ fn resized(text: &str, columns: u16, rows: u16, has_console: bool) -> Emulator {
 #[test]
 fn another_width_breaks_the_lines_anew() {
     let text = "0123456789abc\r\nde\r\n> f";
-    let terminal = resized(text, 6, 4, true);
+    let terminal = resized(text, 6, 4, Between::Console);
     assert_eq!(past(&terminal), ["012345"]);
     assert_eq!(shown(&terminal), ["6789ab", "c", "de", "> f"]);
     assert_eq!(cursor(&terminal), (3, 3));
@@ -485,9 +527,62 @@ fn another_width_breaks_the_lines_anew() {
         .text(place_of(first, 0), place_of(first + 1, 9));
     assert_eq!(whole, "0123456789abc");
     // Wider lines leave empty ones at the end.
-    let terminal = resized(text, 20, 4, true);
+    let terminal = resized(text, 20, 4, Between::Console);
     assert_eq!(shown(&terminal), ["0123456789abc", "de", "> f", ""]);
     assert_eq!(cursor(&terminal), (2, 3));
+}
+
+/// The old console of Windows writes a line that is too long as several ones, and at another
+/// width it leaves them where they are.
+#[test]
+fn the_old_console_breaks_long_lines_itself() {
+    let text = "0123456789\r\nabc\r\nde\r\n> f";
+    let copied = |terminal: &Emulator| {
+        let lines = terminal.screen.lines();
+        let (first, last) = (place_of(lines.start, 0), place_of(lines.end - 1, 9));
+        terminal.screen.text(first, last)
+    };
+    let of = |between, columns, rows| resized(text, columns, rows, between);
+    assert_eq!(
+        copied(&of(Between::Console, 10, 4)),
+        "0123456789\nabc\nde\n> f"
+    );
+    let old = of(Between::OldConsole, 10, 4);
+    assert_eq!(copied(&old), "0123456789abc\nde\n> f");
+    // The cells that a wider line gains are none of its text.
+    let wider = of(Between::OldConsole, 14, 4);
+    assert_eq!(shown(&wider), ["0123456789", "abc", "de", "> f"]);
+    assert_eq!(copied(&wider), "0123456789abc\nde\n> f");
+    assert_eq!(cursor(&wider), (3, 3));
+    let narrower = of(Between::OldConsole, 6, 3);
+    assert_eq!(past(&narrower), ["012345"]);
+    assert_eq!(shown(&narrower), ["abc", "de", "> f"]);
+    // Only a line that is full to its last cell goes on, and only by the next line feed.
+    let after = |text: &str| {
+        let mut terminal = Emulator::new(size(10, 4), TONES, Between::OldConsole);
+        terminal.feed(text.as_bytes());
+        copied(&terminal).trim_end().to_owned()
+    };
+    assert_eq!(after("012345678\r\nabc"), "012345678\nabc");
+    assert_eq!(after("0123456789\rab\r\nc"), "ab23456789\nc");
+    assert_eq!(after("0123456789\r\n\r\nc"), "0123456789\n\nc");
+}
+
+/// It drops the marks around a text that is pasted, so the text would run line by line, and
+/// what it does not know as an answer it takes for keys.
+#[test]
+fn the_old_console_gets_no_marks_and_no_answer_in_words() {
+    for (between, marks, answers) in [
+        (Between::Console, true, true),
+        (Between::OldConsole, false, false),
+    ] {
+        let mut terminal = Emulator::new(size(10, 4), TONES, between);
+        let answer = terminal.feed(b"\x1B[?2004h\x1B[>q");
+        assert_eq!(terminal.screen.modes().marks_pasted, marks, "{between:?}");
+        assert_eq!(!answer.is_empty(), answers, "{between:?}");
+        // Where the cursor is it does know.
+        assert_eq!(terminal.feed(b"\x1B[6n"), b"\x1B[1;1R");
+    }
 }
 
 /// A character with a mark of its own, at the start, in the middle and at the end of what
@@ -496,7 +591,7 @@ fn another_width_breaks_the_lines_anew() {
 fn marks_stay_with_their_characters_in_another_width() {
     let text = "a\u{301}bcde\u{302}f\u{303}ghi\u{304}j\u{305}k\u{306}\r\nend";
     let lines = |columns: u16| {
-        let terminal = resized(text, columns, 4, false);
+        let terminal = resized(text, columns, 4, Between::Nothing);
         [past(&terminal), shown(&terminal)].concat()
     };
     let expected = [
@@ -513,7 +608,7 @@ fn marks_stay_with_their_characters_in_another_width() {
 /// Each line looked through the marks of all.
 #[test]
 fn a_line_of_any_length_with_marks_is_broken_anew_in_no_time() {
-    let mut terminal = Emulator::new(size(200, 4), TONES, false);
+    let mut terminal = Emulator::new(size(200, 4), TONES, Between::Nothing);
     terminal.feed("a\u{301}".repeat(200_000).as_bytes());
     let began = std::time::Instant::now();
     terminal.screen.resize(size(100, 4));
@@ -533,24 +628,45 @@ fn the_cursor_stays_at_its_character() {
         ("> \x1B[1;9H", 5, (1, 3)),
         ("\u{65E5}\u{65E5}\u{65E5}x", 5, (1, 3)),
     ] {
-        let terminal = resized(text, columns, 4, true);
+        let terminal = resized(text, columns, 4, Between::Console);
         assert_eq!(cursor(&terminal), expected, "{text:?}");
     }
     // Where it stood behind the last cell it does again, or no longer.
-    assert!(resized("0123456789", 5, 4, true).screen.cursor.is_behind);
-    let mut wider = resized("0123456789", 12, 4, true);
+    assert!(
+        resized("0123456789", 5, 4, Between::Console)
+            .screen
+            .cursor
+            .is_behind
+    );
+    let mut wider = resized("0123456789", 12, 4, Between::Console);
     wider.feed(b"x");
     assert_eq!(shown(&wider)[0], "0123456789x");
     // With text below it the screen does not go beyond it.
-    let terminal = resized("aaaaaaaaaa\r\nb\r\nc\r\nd\x1B[H", 5, 2, true);
+    let terminal = resized("aaaaaaaaaa\r\nb\r\nc\r\nd\x1B[H", 5, 2, Between::Console);
     assert_eq!((cursor(&terminal), past(&terminal).len()), ((0, 0), 0));
     assert_eq!(shown(&terminal), ["aaaaa", "aaaaa"]);
+}
+
+/// Text can stand below the cursor, such as the words that a shell offers.
+#[test]
+fn the_cursor_stays_at_its_character_above_more_text() {
+    for (columns, row) in [(5, 2), (20, 1), (3, 4)] {
+        let terminal = resized(
+            "0123456789\r\nabc\r\ndef\x1B[A\x1B[2D",
+            columns,
+            8,
+            Between::Nothing,
+        );
+        let (at, column) = cursor(&terminal);
+        assert_eq!((at, column), (row, 1), "{columns}");
+        assert_eq!(shown(&terminal)[row], "abc", "{columns}");
+    }
 }
 
 #[test]
 fn another_height_moves_lines_into_the_past_and_back() {
     let text = "1\r\n2\r\n3\r\n4\r\n5";
-    let mut terminal = resized(text, 10, 2, false);
+    let mut terminal = resized(text, 10, 2, Between::Nothing);
     assert_eq!(
         (shown(&terminal), past(&terminal).len()),
         (vec!["4".into(), "5".into()], 3)
@@ -564,14 +680,14 @@ fn another_height_moves_lines_into_the_past_and_back() {
     terminal.screen.resize(size(10, 7));
     assert_eq!(shown(&terminal), ["1", "2", "3", "4", "5", "", ""]);
     // Windows wants the new lines empty.
-    let terminal = resized(text, 10, 6, true);
+    let terminal = resized(text, 10, 6, Between::Console);
     assert_eq!(shown(&terminal), ["2", "3", "4", "5", "", ""]);
     assert_eq!(past(&terminal), ["1"]);
     // Below a screen that was emptied nothing comes back either.
-    let terminal = resized(&format!("{text}\x1B[2J\x1B[H> "), 10, 6, false);
+    let terminal = resized(&format!("{text}\x1B[2J\x1B[H> "), 10, 6, Between::Nothing);
     assert_eq!(shown(&terminal), [">", "", "", "", "", ""]);
     // Lines that nobody wrote on take no room in the past.
-    let terminal = resized("a", 10, 2, false);
+    let terminal = resized("a", 10, 2, Between::Nothing);
     assert_eq!(
         (shown(&terminal), past(&terminal).len()),
         (vec!["a".into(), String::new()], 0)
@@ -624,8 +740,8 @@ fn nothing_that_a_program_writes_stops_the_terminal() {
         b"\x1B[?1049h",
         b"\x1B[?1049l",
     ];
-    for has_console in [false, true] {
-        let mut terminal = Emulator::new(size(3, 2), TONES, has_console);
+    for between in [Between::Nothing, Between::Console, Between::OldConsole] {
+        let mut terminal = Emulator::new(size(3, 2), TONES, between);
         let mut seed = 1_u32;
         for step in 0..30_000_u32 {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -654,4 +770,23 @@ fn is_whole(screen: &Screen) {
             assert_eq!(cell.kind == Kind::Wide, next == Some(Kind::Rest), "{at}");
         }
     }
+}
+
+/// Whatever runs in a terminal writes what it wants, and so does a file that is shown there.
+#[test]
+fn damaged_output_ends_soon() {
+    let sample = "one\x1B[1;31mtwo\x1B[0m\r\n\x1B[?1049h\x1B[2J\x1B[3;5Hx\x1B]0;title\x07\x1B]8;;https://a.ch\x1B\\\
+                  link\x1B]8;;\x1B\\\x1B[5L\x1B[2M\x1B[10@\x1B[3P\x1B[4X\x1B[2;8r\x1B[S\x1B[T\x1B[?6h\x1B[?1000h\x1B[c\
+                  \x1BP+q544e\x1B\\\u{1F469}\u{200D}\u{1F4BB}\x1B[38;2;1;2;3m\x1B[48:5:200m\t\x08\x1B7\x1B8\x1B[?1049l";
+    crate::testing::outlives(&[sample], 0x07E2, |text| {
+        let mut random = crate::testing::Random(text.len() as u64 + 1);
+        let mut terminal = Emulator::new(size(12, 5), TONES, Between::Nothing);
+        for part in text.chunks(1 + random.below(4000)) {
+            let _ = terminal.feed(part);
+            if random.below(6) == 0 {
+                let (columns, rows) = (1 + random.below(40) as u16, 1 + random.below(20) as u16);
+                terminal.screen.resize(size(columns, rows));
+            }
+        }
+    });
 }

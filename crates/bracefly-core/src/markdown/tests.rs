@@ -464,6 +464,14 @@ fn marks_lie_in_each_other_only_so_deep() {
     }
 }
 
+/// Each picture has the names of those in it as well.
+#[test]
+fn the_name_of_a_picture_has_an_end() {
+    let text = |times: usize| "![a".repeat(times) + &"](x)".repeat(times);
+    let letters = |times: usize| inline(&text(times)).matches('a').count();
+    assert_eq!([letters(10), letters(999), letters(3_000)], [10, 999, 999]);
+}
+
 #[test]
 fn code_in_a_text_keeps_its_signs() {
     for (text, expected) in [
@@ -925,4 +933,15 @@ fn how_long_it_takes() {
             text.len()
         );
     }
+}
+
+/// A page can come from anybody.
+#[test]
+fn a_damaged_text_is_read_soon() {
+    let sample = "# One *two*\n\n- [x] a `b` [c](d \"e\")\n  1. ~~f~~\n\n| a | b |\n|---|:-:|\n| 1 | <b>2</b> |\n\n\
+                  > quoted <https://a.ch>\n\n```rust\nfn a() {}\n```\n\n[r]: b.md\n<table><tr><td>\n\n**x**\n</td></table>\n";
+    crate::testing::outlives(&[sample], 0x3D, |text| {
+        let text = String::from_utf8_lossy(text).into_owned();
+        read(&text);
+    });
 }

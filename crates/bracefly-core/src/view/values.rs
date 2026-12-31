@@ -10,8 +10,9 @@ use super::TextView;
 use crate::lex::{Token, kind_at};
 use crate::theme::TokenKind;
 
-/// How many lines above are looked at, at the most.
+/// How many lines above are looked at, at the most, and how many bytes of them.
 const FAR: usize = 2000;
+const BYTES: usize = 512 << 10;
 /// How long a value is at the most, in characters.
 const LONGEST: usize = 60;
 /// What stands between two of them.
@@ -122,7 +123,8 @@ impl TextView {
     fn function_start(&self, here: usize) -> usize {
         let mut level = self.looked_at(here).indentation;
         let mut opens = false;
-        for number in (here.saturating_sub(FAR)..here).rev() {
+        let first = self.farthest_from(here);
+        for number in (first..here).rev() {
             let line = self.looked_at(number);
             let Some(own) = line.indentation else {
                 continue;
@@ -148,7 +150,17 @@ impl TextView {
             }
             opens = false;
         }
-        here.saturating_sub(FAR)
+        first
+    }
+
+    /// The first line that is looked at for line `here`.
+    fn farthest_from(&self, here: usize) -> usize {
+        let start = self.text.line_to_byte(here);
+        let far = self.text.floor_char_boundary(start.saturating_sub(BYTES));
+        let line = self.text.byte_to_line(far);
+        // That one can begin before it.
+        let whole = line + usize::from(far > 0);
+        here.saturating_sub(FAR).max(whole.min(here))
     }
 
     /// What stands behind the lines while the program is stopped at line `here`
@@ -247,7 +259,7 @@ fn shortened(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LONGEST, TextView, shortened};
+    use super::{BYTES, FAR, LONGEST, TextView, shortened};
     use crate::editorconfig::Properties;
     use crate::rope::Rope;
     use std::path::PathBuf;
@@ -324,6 +336,20 @@ for zeile in tabelle(\"hafen\", 3):
             ),
             lines(&[(1, "HAEFEN = HAEFEN"), (17, "zeile = ZEILE")])
         );
+    }
+
+    /// Two thousand lines can be forty megabytes, which nobody reads for a stop.
+    #[test]
+    fn only_so_much_is_looked_at_above() {
+        let line = format!("{}\n", "x".repeat(9_999));
+        let text = line.repeat(200) + &"y\n".repeat(100);
+        let view = TextView::new(Rope::from(text.as_str()));
+        let first = view.farthest_from(200);
+        let bytes = view.text.line_to_byte(200) - view.text.line_to_byte(first);
+        assert!(bytes <= BYTES && bytes + line.len() > BYTES, "{bytes}");
+        assert_eq!([view.farthest_from(0), view.farthest_from(1)], [0, 0]);
+        let short = TextView::new(Rope::from("a\n".repeat(5_000).as_str()));
+        assert_eq!(short.farthest_from(4_000), 4_000 - FAR);
     }
 
     #[test]

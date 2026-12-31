@@ -2,7 +2,7 @@
 //! on to the rows.
 
 use super::*;
-use crate::ui::MenuEntry;
+use crate::ui::{MenuEntry, PointerShape};
 use crate::workspace::driven::FILE;
 
 fn found(driven: &mut Driven) -> Vec<String> {
@@ -211,7 +211,6 @@ fn the_search_is_a_field_like_every_other_one() {
         let (x, y) = middle(driven.place_of(target));
         driven.workspace.pointer_shape(x, y, &whole_window())
     };
-    use crate::ui::PointerShape;
     assert_eq!(shape(&mut driven, Target::Find), PointerShape::Text);
     let section = Target::Section(Section::Look);
     assert_eq!(shape(&mut driven, section), PointerShape::Arrow);

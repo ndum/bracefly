@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.11.0 (preview)
+
+### Editing
+
+The up and down arrow keys now start from the edge of a selection. Lines that are moved stay
+selected, and Enter between JSX tags always indents. Text with mixed line endings no longer
+crashes the editor.
+
+### Saving and local history
+
+If another program changes a file while it is being saved, Bracefly now asks instead of
+overwriting the change. If saving to a network drive is interrupted, the previous contents are
+restored. A damaged backup of unsaved text no longer keeps Bracefly from starting.
+
+### Terminal
+
+The cursor stays in its line when the window is resized, and the output of a program that has
+ended can always be selected.
+
+### Running and debugging
+
+When several processes stop at breakpoints, Bracefly shows them one after the other. If the
+debugger ends unexpectedly or rejects a step, a message says why. On Windows, Stop Program also
+ends what the program has started in the background.
+
+### Git
+
+The selected branch stays selected while the list is updated. Stopping a fetch, pull or push
+no longer breaks a commit that is being written in a terminal at the same time.
+
+### Accessibility and input methods
+
+On Windows, Bracefly no longer crashes when a screen reader connects while a dialog is open.
+
+### Security
+
+Folders from unknown sources are safer to open. A repository can no longer make Git run a
+program or contact another computer before you agree, and Bracefly follows links to other
+computers only after asking, wherever they are. Several kinds of files that crashed or froze
+the editor now open normally. When Bracefly runs as administrator, updates wait for the next
+normal start.
+
+### Installation and updates
+
+Bracefly now supports Windows 10, version 22H2 (x64). Code appears in Consolas there, since
+Cascadia Code only comes with Windows 11. On versions of Windows 11 before 24H2, no black
+window flashes up at startup any more.
+
+Bracefly no longer uses packages from other projects. It now declares the functions of
+Windows and macOS that it needs itself.
+
 ## 0.9.0 (preview)
 
 The first version of Bracefly, for Windows 11 (x64) and macOS 27 (Apple Silicon).

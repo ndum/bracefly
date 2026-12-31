@@ -205,7 +205,7 @@ impl Editor {
     fn take_found(&mut self, document: &mut Document, found: Found) {
         let choices = document.view.choices();
         if document.copied.left_in().is_some() {
-            document.begin_from_copy(found.file);
+            document.begin_from_copy(&found.file);
         } else {
             document.begin(found.file, found.lock);
             document.stamp = found.stamp;

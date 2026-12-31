@@ -8,7 +8,8 @@ use super::{
     TYPED,
 };
 use crate::lex::scan::{
-    Bracket, group_end, is_constant, is_name_byte, is_name_start, run_end, skip_blanks,
+    Bracket, ahead, before_blanks, group_end, is_constant, is_name_byte, is_name_start, run_end,
+    skip_blanks,
 };
 use crate::lex::words::{Words, words};
 use crate::theme::TokenKind;
@@ -318,7 +319,7 @@ impl Line<'_, '_> {
             }
             // `get;`, `private set;` and `get => …` in a property of C#.
             Some(b';') => {
-                let words = self.text[..range.start].trim_end();
+                let words = before_blanks(&self.text[..range.start]);
                 let modifiers = ["internal", "private", "protected"];
                 before == Before::Start || modifiers.iter().any(|word| words.ends_with(word))
             }
@@ -403,7 +404,8 @@ impl Line<'_, '_> {
     fn is_method(&self, at: usize) -> bool {
         let bytes = self.bytes();
         let sign = self.indentation;
-        if self.base > 0 || !matches!(bytes.get(sign), Some(b'-' | b'+')) {
+        let is_sign = matches!(bytes.get(sign), Some(b'-' | b'+'));
+        if self.base > 0 || !is_sign || at > ahead(bytes, sign) {
             return false;
         }
         let open = skip_blanks(bytes, sign + 1);
@@ -496,7 +498,7 @@ impl Line<'_, '_> {
     /// Whether what stands before `at` is a type and no name: a keyword, a
     /// word that begins with a capital, or what closes its brackets.
     fn is_type_before(&self, at: usize) -> bool {
-        let before = self.text[..at].trim_end();
+        let before = before_blanks(&self.text[..at]);
         let is_letter = |character: char| character.is_alphanumeric() || character == '_';
         let word = &before[before.trim_end_matches(is_letter).len()..];
         before.ends_with(['>', ']'])
@@ -531,7 +533,8 @@ impl Line<'_, '_> {
         let from = self.text.floor_char_boundary(at.saturating_sub(LONGEST));
         let is_path =
             |character: char| character.is_alphanumeric() || matches!(character, '_' | ':');
-        let before = self.text[from..at].trim_end_matches(is_path).trim_end();
+        let before = self.text[from..at].trim_end_matches(is_path);
+        let before = before_blanks(before);
         before.ends_with(|character: char| {
             character.is_alphanumeric() || matches!(character, '_' | '*' | '&' | '>')
         })

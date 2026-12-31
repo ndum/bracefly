@@ -183,6 +183,7 @@ mod tests {
 
     use super::Marks;
     use crate::folder_search::{Line, Patterns, Query, Run};
+    use crate::near::Followed;
     use crate::regex::{Options, Regex};
     use crate::replacements::Replacements;
 
@@ -196,6 +197,7 @@ mod tests {
         let regex = Regex::with_options(pattern, Options::default());
         let run = Run::new(Query {
             root: PathBuf::new(),
+            followed: Followed::default(),
             regex: regex.expect("a pattern"),
             patterns: Patterns::default(),
             include_ignored: false,

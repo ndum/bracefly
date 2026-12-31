@@ -15,6 +15,10 @@ fn at(test: &str, name: &str) -> (Place, Driven) {
 }
 
 /// What is typed, with nothing of it selected.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it is compared with what can be missing"
+)]
 fn plain(text: &str) -> Option<(String, String)> {
     Some((text.to_owned(), String::new()))
 }
