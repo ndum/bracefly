@@ -295,6 +295,25 @@ impl Encoding {
     }
 }
 
+/// How the bytes of a file are taken that is neither marked nor in UTF-8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Fallback {
+    /// The encoding that it is in then, which has a byte for each character.
+    pub(crate) encoding: Encoding,
+    /// Whether it shows even with a zero byte, which no text has, because the user wants
+    /// to see it so. It has a character for each byte then.
+    pub(crate) takes_all: bool,
+}
+
+impl From<Encoding> for Fallback {
+    fn from(encoding: Encoding) -> Self {
+        Self {
+            encoding,
+            takes_all: false,
+        }
+    }
+}
+
 /// The text that `bytes`, the whole content of a file, hold; `None` when they
 /// are not text. Only for bytes that are neither marked nor UTF-8 is
 /// `single_byte` asked, which of the encodings with a byte for each character

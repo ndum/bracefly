@@ -489,6 +489,7 @@ fn a_text_comes_back_with_all_that_was_known_of_it() {
             language: Some(crate::lang::Language::Rust),
             wrap: Some(true),
             indentation: Some(Level::Tab(3)),
+            as_text: false,
         });
     }
     front.typed("\u{20AC}");
@@ -1010,6 +1011,7 @@ fn a_head_reads_back_the_same() {
                 language: Some(crate::lang::Language::Markdown),
                 wrap: Some(false),
                 indentation: Some(Level::Spaces(3)),
+                as_text: false,
             },
             side: Side::Right,
             preview: Mode::Both,

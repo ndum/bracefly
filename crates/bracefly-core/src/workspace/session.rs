@@ -154,6 +154,8 @@ const BESIDE: &str = "beside";
 const SIDE: &str = "side";
 /// That of what shows of a text in Markdown.
 const SHOWS: &str = "shows";
+/// That of a file that shows as text even when it is none.
+const AS_TEXT: &str = "as_text";
 /// The names of the indentation of a tab in the session: how many spaces a
 /// level has, or how wide its tab is.
 const SPACES: &str = "spaces";
@@ -260,6 +262,9 @@ pub(super) fn tab_table(tab: &TabRecord) -> Table {
         };
         entry.push((name.to_owned(), count(size)));
     }
+    if tab.choices.as_text {
+        entry.push((AS_TEXT.to_owned(), Value::Boolean(true)));
+    }
     if tab.side == Side::Right {
         entry.push((SIDE.to_owned(), Value::String("right".to_owned())));
     }
@@ -284,6 +289,7 @@ pub(super) fn tab_of(tab: &Table) -> TabRecord {
                 .and_then(crate::lang::Language::from_id),
             wrap: toml::get(tab, "wrap").and_then(Value::as_bool),
             indentation: level_of(tab),
+            as_text: toml::get(tab, AS_TEXT).and_then(Value::as_bool) == Some(true),
         },
         side: match toml::get(tab, SIDE).and_then(Value::as_str) {
             Some("right") => Side::Right,
@@ -526,6 +532,7 @@ mod tests {
                         language: Some(crate::lang::Language::Markdown),
                         wrap: Some(false),
                         indentation: Some(Level::Spaces(3)),
+                        as_text: false,
                     },
                     side: Side::Left,
                     preview: Mode::Preview,
@@ -540,6 +547,7 @@ mod tests {
                         language: None,
                         wrap: Some(true),
                         indentation: Some(Level::Tab(8)),
+                        as_text: false,
                     },
                     side: Side::Left,
                     preview: Mode::Both,

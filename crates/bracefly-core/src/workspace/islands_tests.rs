@@ -13,7 +13,7 @@ use crate::workspace::sides::Side;
 
 /// The scales of screens, and the height of the title bar that the editor
 /// draws there; without one the system draws it.
-const SCREENS: [(f32, f32); 5] = [
+pub(super) const SCREENS: [(f32, f32); 5] = [
     (1.0, 0.0),
     (1.0, 42.0),
     (1.25, 0.0),
@@ -54,9 +54,9 @@ fn islands((scale, title): (f32, f32)) -> Viewport {
 }
 
 /// A window with islands that gets its events where the user sees things.
-struct Seen {
-    driven: Driven,
-    window: Viewport,
+pub(super) struct Seen {
+    pub(super) driven: Driven,
+    pub(super) window: Viewport,
 }
 
 /// Every glyph of `frame`, the ones that lie over the others last.
@@ -67,26 +67,26 @@ fn glyphs(frame: &Frame) -> Vec<Glyph> {
 }
 
 impl Seen {
-    fn new(place: &Place, screen: (f32, f32)) -> Self {
+    pub(super) fn new(place: &Place, screen: (f32, f32)) -> Self {
         Self {
             driven: Driven::new(place),
             window: islands(screen),
         }
     }
 
-    fn frame(&mut self) -> Frame {
+    pub(super) fn frame(&mut self) -> Frame {
         self.driven.workspace.frame(&self.window)
     }
 
-    fn send(&mut self, event: &Event) -> bool {
+    pub(super) fn send(&mut self, event: &Event) -> bool {
         self.driven.send_in(event, &self.window)
     }
 
-    fn run(&mut self, command: Command) {
+    pub(super) fn run(&mut self, command: Command) {
         self.send(&Event::Command(command));
     }
 
-    fn typed(&mut self, text: &str) {
+    pub(super) fn typed(&mut self, text: &str) {
         for character in text.chars() {
             self.send(&Event::Text(character.to_string()));
         }

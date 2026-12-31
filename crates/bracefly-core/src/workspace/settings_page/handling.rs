@@ -450,12 +450,11 @@ impl Workspace {
         Some(edit_line(input, event, platform)? != Edited::Nothing)
     }
 
-    /// A press on `target` at a point of the page; `extend` selects in a field up
-    /// to it. The viewports are those of the window and of the page.
+    /// A press on `target` of the page. The viewports are those of the window and of
+    /// the page.
     pub(in crate::workspace) fn press_in_settings(
         &mut self,
         target: Option<Target>,
-        (at, extend): ((f32, f32), bool),
         views: (&Viewport, &Viewport),
         platform: &mut dyn Platform,
     ) -> bool {
@@ -466,7 +465,7 @@ impl Workspace {
             if target == Target::Find {
                 self.take_typed(platform);
             }
-            self.put_caret(target, at, extend, views.1);
+            self.enter_page_field(target);
             return true;
         }
         let ended = self.take_typed(platform) || waited;
@@ -503,26 +502,16 @@ impl Workspace {
         true
     }
 
-    /// Puts the caret of the field `target` where a press at the point `(x, y)` of
-    /// the page has it.
-    fn put_caret(&mut self, target: Target, (x, y): (f32, f32), extend: bool, view: &Viewport) {
-        let around = self.around(self.tabs.side());
-        let Some(page) = self.page_mut() else {
-            return;
-        };
-        let places = page.laid(view, &around).field(target);
+    /// Gives the field `target` of the page the keys.
+    fn enter_page_field(&mut self, target: Target) {
         let search = match target {
             Target::Find => Some(Focus::Find),
             Target::Row(Row::Shortcut, _) => Some(Focus::Row(Row::Shortcut)),
             _ => None,
         };
-        if let Some(focus) = search {
+        if let Some((page, focus)) = self.page_mut().zip(search) {
             page.focus = focus;
             page.by_keys = true;
-        }
-        if let Some((places, input)) = places.zip(page.field_mut()) {
-            let index = places.index_at(input, x, y, view);
-            input.move_to(index, extend);
         }
     }
 }

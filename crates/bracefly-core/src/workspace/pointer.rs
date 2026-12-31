@@ -14,6 +14,7 @@ use super::page;
 use super::preview::Mode;
 use super::rail::Button;
 use super::running;
+use super::selecting::HeldField;
 use super::sides::Side;
 use super::tabs::HeldTab;
 use super::terminals;
@@ -30,6 +31,8 @@ pub(super) enum Held {
     Edge(HeldEdge),
     /// A tab.
     Tab(HeldTab),
+    /// The text of a field, in which it selects.
+    Field(HeldField),
     /// The number of a line of the text, with the point of the press. A release
     /// there sets a breakpoint or takes it away.
     Number {
@@ -96,6 +99,9 @@ pub(super) struct Pointer {
     pub(super) at: Option<(f32, f32)>,
     /// What the main button holds.
     pub(super) held: Option<Held>,
+    /// Whether the last press was on a field, in which the next ones of a double or a
+    /// triple click count.
+    pub(super) is_in_field: bool,
     /// What it is over.
     spot: Option<Spot>,
 }
@@ -209,6 +215,7 @@ impl Workspace {
                 return PointerShape::Arrow;
             }
             Some(Held::Edge(held)) => return held.edge.shape(),
+            Some(Held::Field(_)) => return PointerShape::Text,
             None => {}
         }
         if self.dialog.is_some() {
@@ -288,6 +295,7 @@ impl Workspace {
                 Held::Thumb(thumb) => Some(self.drag_thumb(thumb, at, viewport)),
                 Held::Edge(edge) => Some(self.drag_edge(edge, at, viewport)),
                 Held::Tab(tab) => Some(self.drag_tab(tab, at, Instant::now(), viewport)),
+                Held::Field(field) => Some(self.drag_in_field(field, at, Instant::now(), viewport)),
                 Held::Number { line, at: from } => {
                     let island = self.active_island(viewport);
                     if self.numbered_at(&island, at) == Some(line) {

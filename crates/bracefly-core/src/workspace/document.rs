@@ -29,7 +29,7 @@ use super::unread::{Missing, Unread, Wanted};
 use crate::chronicle::{self, Former};
 use crate::commands;
 use crate::editorconfig::Properties;
-use crate::encoding::{Encoding, Lacking};
+use crate::encoding::{Encoding, Fallback, Lacking};
 use crate::file::{self, Lock, TextFile, WriteError, file_key};
 use crate::history::State;
 use crate::icons::Icon;
@@ -257,8 +257,7 @@ impl Document {
         let (reading, stamp) = if let Some(copy) = self.copied.left_in() {
             (self.reader.read(copy, Encoding::Utf8, false)?.0, None)
         } else if let Some(path) = &self.view.path {
-            let single_byte = self.view.properties().single_byte();
-            self.reader.read(path, single_byte, with_digest)?
+            self.reader.read(path, self.fallback(), with_digest)?
         } else {
             return Ok(());
         };
@@ -495,6 +494,27 @@ impl Document {
     /// Whether there is a text to work on: the file is text, and it is read.
     pub(super) fn is_text(&self) -> bool {
         self.unread.is_none() && self.lock != Some(Lock::NotText)
+    }
+
+    /// Whether that is the case only because the user wants to see the file as
+    /// text: it has a character for each byte, and nobody can change it.
+    pub(super) fn is_made_text(&self) -> bool {
+        self.is_text() && self.lock == Some(Lock::Lossy) && self.view.encoding.is_single_byte()
+    }
+
+    /// Whether the file turned out to be no text, and the user wants to see it
+    /// as one.
+    pub(super) fn is_to_be_text(&self) -> bool {
+        let is_file = self.view.path.is_some() && self.unread.is_none();
+        is_file && self.lock == Some(Lock::NotText) && self.view.choices().as_text
+    }
+
+    /// How its file is taken when it is neither marked nor in UTF-8.
+    pub(super) fn fallback(&self) -> Fallback {
+        Fallback {
+            encoding: self.view.properties().single_byte(),
+            takes_all: self.view.choices().as_text,
+        }
     }
 
     /// Why the text cannot be changed or written; while the file is gone,

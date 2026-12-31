@@ -758,13 +758,7 @@ impl Workspace {
                 self.pressed_in_box = true;
                 let row = places.row_at(*y, viewport);
                 taken = row.map(|row| chooser.choice.first + row);
-                let in_field = *y < places.list_top;
-                if in_field {
-                    let (field, _) = self.chooser_field(&chooser, &places, viewport);
-                    let index = field.index_at(&chooser.input, *x, *y, viewport);
-                    chooser.input.move_to(index, false);
-                }
-                in_field
+                *y < places.list_top
             }
             Event::Mouse { .. } => false,
             Event::Scroll { wheel, .. } => {
@@ -843,6 +837,13 @@ impl Workspace {
     pub(super) fn chooser_area(&self, viewport: &Viewport) -> Option<Rect> {
         let chooser = self.chooser.as_ref()?;
         Some(Places::new(chooser.rows.len(), viewport).area())
+    }
+
+    /// Where the text of its field lies in the window.
+    pub(super) fn place_in_chooser(&self, viewport: &Viewport) -> Option<TextPlaces> {
+        let chooser = self.chooser.as_ref()?;
+        let places = Places::new(chooser.rows.len(), viewport);
+        Some(self.chooser_field(chooser, &places, viewport).0)
     }
 
     /// Whether the height `y` in the open box is that of its field, where a

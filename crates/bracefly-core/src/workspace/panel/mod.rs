@@ -29,7 +29,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::fields::{self, Edited, OPTIONS, contains};
+use super::fields::{self, Edited, FieldPlaces, OPTIONS, TextPlaces, contains};
 use super::input::Input;
 use super::overlay::row_height;
 use super::quick_open::below;
@@ -161,6 +161,11 @@ impl Panel {
     /// Whether the panel says how much of the files is done.
     pub(super) const fn has_percent(&self) -> bool {
         matches!(self.progress, Some((_, Some(_))))
+    }
+
+    /// Which field has the keys.
+    pub(super) const fn kind_with_keys(&self) -> Kind {
+        panel_kind(self.focus)
     }
 
     /// The field that has the keys.
@@ -733,16 +738,28 @@ impl Workspace {
         }
     }
 
-    /// The box and the button of the panel's field for `kind`, in the
-    /// window; `None` while the panel or the row of the field is closed.
-    pub(super) fn panel_field(&self, kind: Kind, viewport: &Viewport) -> Option<(Rect, Rect)> {
+    /// The panel's field for `kind` and the corner of the panel, from which its
+    /// places count; `None` while the panel or the row of the field is closed.
+    fn field_of(&self, kind: Kind, viewport: &Viewport) -> Option<(FieldPlaces, (f32, f32))> {
         let places = self.panel_places(viewport)?;
         let field = match kind {
-            Kind::Query => &places.query,
-            Kind::Replacement => &places.replace.as_ref()?.field,
-            Kind::Patterns => &places.patterns,
+            Kind::Query => places.query,
+            Kind::Replacement => places.replace?.field,
+            Kind::Patterns => places.patterns,
         };
-        Some(field.in_window(self.beside_tree(viewport), places.top))
+        Some((field, (self.beside_tree(viewport), places.top)))
+    }
+
+    /// The box and the button of that field in the window.
+    pub(super) fn panel_field(&self, kind: Kind, viewport: &Viewport) -> Option<(Rect, Rect)> {
+        let (field, (left, top)) = self.field_of(kind, viewport)?;
+        Some(field.in_window(left, top))
+    }
+
+    /// Where its text lies in the window.
+    pub(super) fn place_in_panel(&self, kind: Kind, viewport: &Viewport) -> Option<TextPlaces> {
+        let (field, corner) = self.field_of(kind, viewport)?;
+        Some(field.text.moved(corner))
     }
 
     /// Puts the remembered `text` into the panel's field for `kind`, gives
@@ -773,9 +790,8 @@ impl Workspace {
 
     /// A press at `(x, y)` on the panel, from its top left corner: the cross
     /// closes it, a toggle switches its option, a button of the row of
-    /// Replace does what it says, a field takes the keys with the caret at
-    /// the press, a line of the list opens its match, and a heading the first
-    /// one of its file.
+    /// Replace does what it says, a field takes the keys, a line of the list
+    /// opens its match, and a heading the first one of its file.
     fn click_panel(
         &mut self,
         x: f32,
@@ -819,9 +835,6 @@ impl Workspace {
                 if contains(&field.recall, x, y) {
                     return self.recall_in_panel(panel_kind(focus));
                 }
-                let input = self.panel.field_mut();
-                let index = field.text.index_at(input, x, y, viewport);
-                input.move_to(index, false);
                 return true;
             }
         }

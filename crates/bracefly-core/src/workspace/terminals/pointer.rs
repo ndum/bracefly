@@ -182,11 +182,7 @@ impl Workspace {
         let Some(tab) = self.terminals.active_mut() else {
             return false;
         };
-        let unit = match clicks {
-            0 | 1 => Unit::Character,
-            2 => Unit::Word,
-            _ => Unit::Line,
-        };
+        let unit = Unit::of(clicks);
         let selection = {
             let emulator = tab.terminal.look();
             let screen = &emulator.screen;

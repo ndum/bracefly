@@ -236,7 +236,7 @@ impl Workspace {
         for document in self.editor.borrow().documents() {
             let document = document.borrow();
             let view = &document.view;
-            if !document.is_text() {
+            if !document.is_text() || document.is_made_text() {
                 continue;
             }
             let text = Other {

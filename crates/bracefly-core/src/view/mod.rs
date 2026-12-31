@@ -88,11 +88,23 @@ pub(crate) use versions::{Changes, place_with};
 
 /// How far a drag of the mouse extends the selection: by characters after a
 /// click, by words after a double click, by lines after a triple click.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Unit {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Unit {
+    #[default]
     Character,
     Word,
     Line,
+}
+
+impl Unit {
+    /// That of the last one of so many `clicks` at one place.
+    pub(crate) const fn of(clicks: u32) -> Self {
+        match clicks {
+            0 | 1 => Self::Character,
+            2 => Self::Word,
+            _ => Self::Line,
+        }
+    }
 }
 
 /// A drag of the mouse while its button is held: the unit and the range the
@@ -194,6 +206,8 @@ pub struct TextView {
     indentation: Indentation,
     /// One level of indentation, while the user has it otherwise.
     level: Option<Level>,
+    /// Whether the user wants to see the file as text even when it is none.
+    as_text: bool,
     /// Whether it is a field in the window and no file: it has neither numbers nor a
     /// margin.
     is_field: bool,
@@ -929,6 +943,26 @@ mod tests {
         assert!(mouse(&mut view, MouseAction::Drag, 1.0, 0.0, false));
         assert_eq!((view.selection(), view.cursor), (Some(0..13), 0));
         mouse(&mut view, MouseAction::Release, 1.0, 0.0, false);
+        // It is the word below the pointer over all of its last letter, too, in a drag as
+        // well, and behind a line the last one.
+        for (cell, range) in [
+            (3.9, 3..4),
+            (4.0, 4..13),
+            (12.4, 4..13),
+            (12.9, 4..13),
+            (13.1, 13..14),
+            (30.0, 17..18),
+        ] {
+            click(&mut view, 2, cell, 0.0, false);
+            assert_eq!(view.selection(), Some(range), "{cell}");
+        }
+        mouse(&mut view, MouseAction::Press { clicks: 2 }, 1.0, 0.0, false);
+        mouse(&mut view, MouseAction::Drag, 12.9, 0.0, false);
+        assert_eq!(view.selection(), Some(0..13));
+        mouse(&mut view, MouseAction::Release, 12.9, 0.0, false);
+        // A tab is below it over all of its width.
+        click(&mut view, 2, 3.8, 1.0, false);
+        assert_eq!(view.selection(), Some(20..21));
         // Punctuation is selected one character at a time.
         click(&mut view, 2, 17.0, 0.0, false);
         assert_eq!(view.selection(), Some(17..18));

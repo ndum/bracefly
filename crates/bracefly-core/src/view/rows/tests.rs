@@ -459,6 +459,9 @@ fn a_cursor_stands_in_every_place_of_a_row() {
                 });
                 let found = rows.place_near(&row, cell);
                 assert_eq!(found, expected, "{text:?} in {width}, cell {cell}");
+                let expected = holds.map_or(last, |index| places[index].0);
+                let found = rows.place_under(&row, cell);
+                assert_eq!(found, expected, "{text:?} in {width}, cell {cell}");
             }
         }
     }

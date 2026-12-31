@@ -1,5 +1,17 @@
 # Neuerungen
 
+## 0.11.1 (Vorschau)
+
+### Bearbeiten
+
+In Suchfeldern, Dialogen und allen anderen Eingabefeldern lässt sich Text jetzt mit der Maus
+auswählen: durch Ziehen, ein Wort mit einem Doppelklick und die Zeile mit einem Dreifachklick.
+Langer Text in einem Feld bleibt beim Klicken stehen. Ein Doppelklick auf den letzten
+Buchstaben eines Wortes wählt nicht mehr das Leerzeichen dahinter aus.
+
+Eine Datei, die keine Textdatei ist, zum Beispiel ein Archiv, lässt sich jetzt mit einer
+Schaltfläche als Text öffnen. Sie ist dann schreibgeschützt.
+
 ## 0.11.0 (Vorschau)
 
 ### Bearbeiten

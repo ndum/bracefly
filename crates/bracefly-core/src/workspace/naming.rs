@@ -44,7 +44,7 @@ pub(super) enum Naming {
 }
 
 /// The name field: a row of the tree where a name is typed.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Field {
     pub(super) naming: Naming,
     /// The folder a new entry goes into, or the entry to rename.
@@ -761,32 +761,50 @@ impl Workspace {
         })
     }
 
-    /// Draws the name field `field` from `x` to `right` on the row at `top`.
+    /// Where the name field is that begins at `left` on the row at `top` of the tree: its
+    /// box, and its text.
+    fn places_of_name(&self, (left, top): (f32, f32), viewport: &Viewport) -> (Rect, TextPlaces) {
+        let cell = viewport.interface.cell_width;
+        let right = self.tree_width(viewport) - viewport.chrome.inset;
+        let line = viewport.scale.round().max(1.0);
+        let start = left - 0.25 * cell;
+        let field_box = Rect {
+            x: start,
+            y: top,
+            width: (right - line - start).max(cell),
+            height: row_height(viewport),
+        };
+        let text = TextPlaces {
+            left,
+            right: start + field_box.width - 0.25 * cell,
+            top: top + (viewport.chrome.air / 2.0).round(),
+            lines: 1,
+        };
+        (field_box, text)
+    }
+
+    /// Where the text of the name field lies in the window.
+    pub(super) fn place_in_tree(&self, viewport: &Viewport) -> Option<TextPlaces> {
+        let (tree, field) = self.tree.as_ref().zip(self.field.as_ref())?;
+        let row = tree.rows.get(field.row)?;
+        let shown = field.row.checked_sub(tree.first)?;
+        let [.., left] = Self::parts_of_row(row.depth, viewport);
+        let corner = (left, Self::row_top(shown, viewport));
+        Some(self.places_of_name(corner, viewport).1)
+    }
+
+    /// Draws the name field `field`, which begins at `x` on the row at `top`.
     pub(super) fn draw_field(
         &self,
         field: &Field,
         x: f32,
         top: f32,
-        right: f32,
         viewport: &Viewport,
         frame: &mut Frame,
     ) {
-        let font = viewport.interface;
         let palette = viewport.palette();
         let line = viewport.scale.round().max(1.0);
-        let left = x - 0.25 * font.cell_width;
-        let field_box = Rect {
-            x: left,
-            y: top,
-            width: (right - line - left).max(font.cell_width),
-            height: row_height(viewport),
-        };
-        let text = TextPlaces {
-            left: x,
-            right: left + field_box.width - 0.25 * font.cell_width,
-            top: top + (viewport.chrome.air / 2.0).round(),
-            lines: 1,
-        };
+        let (field_box, text) = self.places_of_name((x, top), viewport);
         let mut layer = Layer::default();
         let radius = viewport.chrome.corner;
         let ground = Quad::round(field_box, palette.field, radius);

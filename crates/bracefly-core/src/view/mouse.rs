@@ -67,11 +67,7 @@ impl TextView {
                 }
                 // A click without Alt leaves one cursor.
                 self.single_cursor();
-                let unit = match clicks {
-                    0 | 1 => Unit::Character,
-                    2 => Unit::Word,
-                    _ => Unit::Line,
-                };
+                let unit = Unit::of(clicks);
                 if unit == Unit::Character && modifiers.shift {
                     // Shift and a click extend the selection from its anchor.
                     let anchor = self.anchor.unwrap_or(self.cursor);
@@ -83,6 +79,7 @@ impl TextView {
                     });
                     self.put_cursor(index);
                 } else {
+                    let index = self.position_by(unit, (x, y), viewport);
                     let range = self.unit_range(index, unit);
                     self.anchor = Some(range.start);
                     self.drag = Some(Drag {
@@ -118,7 +115,7 @@ impl TextView {
         let Some(drag) = self.drag else {
             return false;
         };
-        let index = self.position_at(x, y, viewport);
+        let index = self.position_by(drag.unit, (x, y), viewport);
         let range = self.unit_range(index, drag.unit);
         let (anchor, cursor) = if range.start < drag.start {
             (drag.end, range.start)

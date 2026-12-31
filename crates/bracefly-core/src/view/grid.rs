@@ -212,6 +212,11 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// The start of the cluster that `cell` is in, or the end of the piece.
+    pub(super) fn under(mut self, cell: usize) -> usize {
+        Piece::between(self.find(cell)).bytes.start
+    }
+
     /// The cell after the end of the piece.
     pub(super) fn last_cell(mut self) -> usize {
         while self.pass_nodes(usize::MAX) || self.pass_plain(usize::MAX) || self.next().is_some() {}

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.1 (preview)
+
+### Editing
+
+Text in search fields, dialogs and all other input fields can now be selected with the mouse:
+by dragging, with a double click for a word and a triple click for the line. A long text in a
+field stays where it is when you click it. A double click on the last letter of a word no
+longer selects the space behind it.
+
+A file that is not a text file, such as an archive, can now be opened as text with a button. It
+is read-only then.
+
 ## 0.11.0 (preview)
 
 ### Editing

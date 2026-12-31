@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::comparing::{BLOCK, Content, Difference, difference};
-use crate::encoding::Encoding;
+use crate::encoding::{Encoding, Fallback};
 use crate::file::{InFile, Lock, Opened, ReadError, START, TextFile};
 use crate::rope::Rope;
 use crate::save::FileStamp;
@@ -321,7 +321,7 @@ impl Reader {
         Some(now + now.saturating_duration_since(since))
     }
 
-    /// Begins to read the file at `path`, in `single_byte` when its bytes are
+    /// Begins to read the file at `path`, as `fallback` says when its bytes are
     /// neither marked nor UTF-8, and returns how the file is now. With `digest`
     /// the read makes the digest of the text, too.
     ///
@@ -331,9 +331,10 @@ impl Reader {
     pub(crate) fn read(
         &self,
         path: &Path,
-        single_byte: Encoding,
+        fallback: impl Into<Fallback>,
         digest: bool,
     ) -> io::Result<(Reading, Option<FileStamp>)> {
+        let fallback = fallback.into();
         let metadata = fs::metadata(path)?;
         // A pipe is none either, and reading one could wait for good.
         if !metadata.is_file() {
@@ -355,7 +356,7 @@ impl Reader {
             // session are read at once, and each that asks has the whole
             // reserve held ready for it for a moment.
             if opened.is_whole() {
-                let file = opened.read(single_byte, |_, _| Ok(()));
+                let file = opened.read(fallback, |_, _| Ok(()));
                 return found(file, stamp, &path, digest);
             }
             // A system that has to find the memory first takes its time.
@@ -363,7 +364,7 @@ impl Reader {
                 Ok(promise) => Watched::new(opened.length, promise, progress),
                 Err(shortage) => return Err(Unreadable::TooLarge(shortage)),
             };
-            let file = opened.read(single_byte, |read, text| {
+            let file = opened.read(fallback, |read, text| {
                 #[cfg(test)]
                 if let Some(pass) = &pass {
                     pass.wait(read).map_err(End::Failed)?;
@@ -376,19 +377,19 @@ impl Reader {
     }
 
     /// Begins to hold the file at `path`, which another program changed,
-    /// against `text`, which it had in `encoding`; `single_byte` is as for
+    /// against `text`, which it had in `encoding`; `fallback` is as for
     /// [`Self::read`].
     pub(crate) fn compare(
         &self,
         path: &Path,
         text: &Rope,
         encoding: Encoding,
-        single_byte: Encoding,
+        fallback: impl Into<Fallback>,
     ) -> Comparison {
         let known = Known {
             text: text.clone(),
             encoding,
-            single_byte,
+            fallback: fallback.into(),
         };
         let path = path.to_path_buf();
         let memory = self.memory.clone();
@@ -403,7 +404,7 @@ impl Reader {
             let opened = Opened::of(&path)?;
             let stamp = opened.stamp;
             if opened.is_whole() && opened.length.max(known.text.len_bytes() as u64) <= UNASKED {
-                let file = opened.read(single_byte, |_, _| Ok(()));
+                let file = opened.read(known.fallback, |_, _| Ok(()));
                 let changed = file.and_then(|file| known.against(file, |_| Ok(()), |_| Ok(())));
                 return compared(changed, stamp, &path);
             }
@@ -428,8 +429,8 @@ struct Known {
     text: Rope,
     /// The encoding that the file was in.
     encoding: Encoding,
-    /// The encoding of a file that is neither marked nor UTF-8.
-    single_byte: Encoding,
+    /// How it is taken when it is neither marked nor UTF-8.
+    fallback: Fallback,
 }
 
 impl Known {
@@ -454,7 +455,7 @@ impl Known {
         let length = opened.length;
         let promise = memory.promise(needed(length))?;
         let mut watch = Watched::new(length, promise, progress);
-        let file = opened.read(self.single_byte, |read, text| {
+        let file = opened.read(self.fallback, |read, text| {
             go_on(read)?;
             watch.reached(read, text)
         })?;

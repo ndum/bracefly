@@ -23,6 +23,8 @@ pub(crate) struct Choices {
     pub(crate) wrap: Option<bool>,
     /// One level of indentation.
     pub(crate) indentation: Option<Level>,
+    /// Whether the file shows as text even when it is none.
+    pub(crate) as_text: bool,
 }
 
 /// The steps of undo and redo of a text whose file is closed.
@@ -53,6 +55,7 @@ impl TextView {
             language: self.language_chosen().then(|| self.language()),
             wrap: self.wrapping(),
             indentation: self.chosen_level(),
+            as_text: self.as_text,
         }
     }
 
@@ -67,6 +70,7 @@ impl TextView {
         if let Some(level) = choices.indentation {
             self.choose_level(level);
         }
+        self.as_text |= choices.as_text;
     }
 
     /// Takes the steps of undo and redo out of the view, whose file closes,

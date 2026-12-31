@@ -1,12 +1,13 @@
 //! Files whose text is not there, or not yet.
 //!
-//! A file is read beside the windows ([`crate::reading`]). Its tab stands
-//! there at once, and the window waits a tenth of a second for the text at
-//! the most. Then a page in the place of the text tells how far the reading
-//! is, and closing the tab stops it. A file that needs more memory than the
-//! system can give, or that the system stopped on the way, has a page with
-//! the reason and a button that tries again, and one that is not text has a
-//! page that says so.
+//! A file is read beside the windows ([`crate::reading`]). Its tab stands there
+//! at once, and the window waits a tenth of a second for the text at the most.
+//! Then a page in the place of the text tells how far the reading is, and
+//! closing the tab stops it. A file that needs more memory than the system can
+//! give, or that the system stopped on the way, has a page with the reason and
+//! a button that tries again. One that is not text has a page that says so,
+//! whose button shows it as text all the same: with a character for each byte,
+//! to be read only.
 //!
 //! Until its text is there, a document holds an empty one, which nobody can
 //! change, search or save. Where a tab is to stand in the text is noted in the
@@ -31,7 +32,7 @@ use crate::frame::{Frame, Quad, Rect, Viewport};
 use crate::reading::{Found, Reading, Shortage, Unreadable};
 use crate::system_error::SystemError;
 use crate::ui::{Event, Key, Language, MouseAction};
-use crate::view::Spot;
+use crate::view::{Choices, Spot};
 
 /// How long until a window looks again how far the reading is: as long as it
 /// goes on already, between these two. So a small file that another program
@@ -129,9 +130,14 @@ impl Missing {
         }
     }
 
-    /// Whether to try it again can help.
-    const fn can_retry(&self) -> bool {
-        matches!(self, Self::Failed(_))
+    /// What the button below it says, which tries once more, or shows the file as text
+    /// all the same.
+    const fn offer(&self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Failed(_) => Some(("Retry", "Erneut versuchen")),
+            Self::NotText(_) => Some(("Open as Text", "Als Text öffnen")),
+            Self::Reading(_) => None,
+        }
     }
 }
 
@@ -193,7 +199,14 @@ impl Editor {
                 return percent != seen;
             }
             Ok(Err(unreadable)) => document.unread = Some(Unread::Failed(unreadable)),
-            Ok(Ok(found)) => self.take_found(document, found),
+            Ok(Ok(found)) => {
+                self.take_found(document, found);
+                // What the user chose for the file can come only with its end.
+                if document.is_to_be_text() && document.begin_reading(false).is_ok() {
+                    self.follow_reading(document, until);
+                    return true;
+                }
+            }
         }
         outside::check_again(document);
         true
@@ -347,12 +360,18 @@ impl Workspace {
         true
     }
 
-    /// Reads the file of the active tab again, whose text is not there.
+    /// Reads the file of the active tab again, whose text is not there, one that is no
+    /// text as such all the same.
     fn read_again(&self) {
         let Some(tab) = self.tabs.active() else {
             return;
         };
         let mut doc = tab.doc_mut();
+        let is_none = doc.unread.is_none();
+        doc.view.choose(Choices {
+            as_text: is_none,
+            ..Choices::default()
+        });
         let path = doc.view.path.as_deref();
         let has_steps = path.is_some_and(|path| self.editor.borrow().keeps_steps(path));
         if let Err(error) = doc.begin_reading(has_steps) {
@@ -370,8 +389,10 @@ impl Workspace {
         let text = missing.text(&doc.name(self.language), self.language);
         let rows = label::in_rows(&font, &text, room.max(0.0), ROWS).into_iter();
         let rows: Vec<String> = rows.map(std::borrow::Cow::into_owned).collect();
-        let button = missing.can_retry().then(|| {
-            let text = self.language.pick("Retry", "Erneut versuchen").into_owned();
+        // A page of the editor itself is no text either, and has no file to show.
+        let offer = missing.offer().filter(|_| doc.view.path.is_some());
+        let button = offer.map(|(english, german)| {
+            let text = self.language.pick(english, german).into_owned();
             let pad = (font.line_height / 4.0).round();
             #[expect(clippy::cast_precision_loss, reason = "a few rows")]
             let above = (rows.len() + 3) as f32;
@@ -443,7 +464,8 @@ impl Workspace {
     }
 
     /// Hands `event` to the page in the place of the active text: a press of
-    /// its button, or Enter while the page has the keys, reads the file again.
+    /// its button, or Enter while the page has the keys, does what the button
+    /// says.
     /// `None` for every other event.
     pub(super) fn missing_event(&mut self, event: &Event, viewport: &Viewport) -> Option<bool> {
         let island = self.active_island(viewport);

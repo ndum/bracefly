@@ -7,7 +7,7 @@
 //! UTF-8 until a byte does not fit; what came before then has a byte for each
 //! character, too, and is changed to that where it is more than ASCII.
 
-use super::{Encoding, from_single_bytes, from_utf16, marked};
+use super::{Encoding, Fallback, from_single_bytes, from_utf16, marked};
 use crate::rope::{Builder, Rope};
 
 /// The most bytes that a byte order mark has.
@@ -23,9 +23,9 @@ pub(crate) struct Decoder {
     /// The encoding that the bytes so far are in, once enough of them came to
     /// tell whether they start with a mark.
     encoding: Option<Encoding>,
-    /// The encoding of a file that is neither marked nor UTF-8. With UTF-8 there is none,
-    /// and what does not fit is lost.
-    single_byte: Encoding,
+    /// How a file is taken that is neither marked nor UTF-8. With the encoding UTF-8 there
+    /// is no other way, and what does not fit is lost.
+    fallback: Fallback,
     /// The text so far.
     text: Builder,
     /// Whether some bytes were no text in the encoding.
@@ -33,12 +33,12 @@ pub(crate) struct Decoder {
 }
 
 impl Decoder {
-    /// A decoder of a file that is in `single_byte` when it is neither marked
-    /// nor UTF-8.
-    pub(crate) fn new(single_byte: Encoding) -> Self {
+    /// A decoder of a file that is taken as `fallback` says when it is neither
+    /// marked nor UTF-8.
+    pub(crate) fn new(fallback: impl Into<Fallback>) -> Self {
         Self {
             encoding: None,
-            single_byte,
+            fallback: fallback.into(),
             text: Builder::default(),
             lossy: false,
         }
@@ -97,10 +97,11 @@ impl Decoder {
             Encoding::Utf16Le => from_utf16(bytes, u16::from_le_bytes),
             Encoding::Utf16Be => from_utf16(bytes, u16::from_be_bytes),
             Encoding::Windows1252 | Encoding::Iso8859_1 => {
-                if bytes.contains(&0) {
+                let is_none = bytes.contains(&0);
+                if is_none && !self.fallback.takes_all {
                     return Err(NotText);
                 }
-                (from_single_bytes(bytes, encoding), false)
+                (from_single_bytes(bytes, encoding), is_none)
             }
             Encoding::Utf8 | Encoding::Utf8WithBom => match std::str::from_utf8(bytes) {
                 Ok(text) => {
@@ -124,20 +125,23 @@ impl Decoder {
 
     /// Whether a file that is no UTF-8 is read as one with a byte for each character.
     const fn has_single_bytes(&self) -> bool {
-        matches!(
-            self.single_byte,
-            Encoding::Windows1252 | Encoding::Iso8859_1
-        )
+        self.fallback.encoding.is_single_byte()
     }
 
     /// Goes on with a byte for each character, after one that is no UTF-8, and
     /// returns that encoding. A zero byte, which UTF-8 may have, now says that
     /// the file is not text.
     fn leave_utf8(&mut self) -> Result<Encoding, NotText> {
-        let encoding = self.single_byte;
+        let Fallback {
+            encoding,
+            takes_all,
+        } = self.fallback;
         self.encoding = Some(encoding);
         if self.text.pieces().any(|piece| piece.contains('\0')) {
-            return Err(NotText);
+            if !takes_all {
+                return Err(NotText);
+            }
+            self.lossy = true;
         }
         if !self.text.pieces().all(str::is_ascii) {
             let taken = std::mem::take(&mut self.text);
@@ -197,7 +201,7 @@ fn whole_characters(encoding: Encoding, bytes: &[u8]) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{Decoder, NotText, whole_characters};
+    use super::{Decoder, Fallback, NotText, whole_characters};
     use crate::encoding::{Encoding, decode};
     use crate::rope::Rope;
     use crate::testing::Random;
@@ -205,10 +209,10 @@ mod tests {
     /// What `bytes` hold when they come in pieces of the lengths `lengths`.
     fn in_pieces(
         bytes: &[u8],
-        single_byte: Encoding,
+        fallback: impl Into<Fallback>,
         mut length: impl FnMut() -> usize,
     ) -> Result<(Rope, Encoding, bool), NotText> {
-        let mut decoder = Decoder::new(single_byte);
+        let mut decoder = Decoder::new(fallback);
         let mut waiting = Vec::new();
         let mut rest = bytes;
         while !rest.is_empty() {
@@ -328,6 +332,54 @@ mod tests {
         ] {
             assert_eq!(whole_characters(Encoding::Utf16Le, bytes), little);
             assert_eq!(whole_characters(Encoding::Utf16Be, bytes), big);
+        }
+    }
+
+    /// What the user wants to see as text shows whatever it has: in one with a zero byte
+    /// that is no UTF-8 each byte is a character and comes back.
+    #[test]
+    fn a_file_that_is_no_text_can_show_a_character_for_each_byte() {
+        let all: Vec<u8> = (0..=255).collect();
+        let late = [&b"PK\x03\x04\0 ab\r\n"[..], "\u{E4}".as_bytes(), b"\xFF\0"].concat();
+        for bytes in [&all[..], &late, b"\0\xFF", b"\xFF\0"] {
+            for encoding in [Encoding::Windows1252, Encoding::Iso8859_1] {
+                let fallback = Fallback {
+                    encoding,
+                    takes_all: true,
+                };
+                for size in [1, 2, 3, 7, 300] {
+                    assert!(in_pieces(bytes, encoding, || size).is_err(), "{bytes:X?}");
+                    let found = in_pieces(bytes, fallback, || size);
+                    let (text, own, lossy) = found.expect("it shows");
+                    assert_eq!((own, lossy), (encoding, true), "{bytes:X?}");
+                    assert_eq!(text.len_chars(), bytes.len(), "{bytes:X?}");
+                    let text = text.to_string();
+                    let back = encoding.encode([&*text], text.len());
+                    assert_eq!(back.expect("it has them all"), bytes);
+                }
+            }
+        }
+        // What is text stays as it is.
+        for bytes in [
+            &b"a\0b"[..],
+            "\u{E4}\0".as_bytes(),
+            b"a\xFFb",
+            b"\xFF\xFEa\0",
+        ] {
+            let fallback = Fallback {
+                takes_all: true,
+                ..Encoding::Windows1252.into()
+            };
+            let texts = [
+                in_pieces(bytes, Encoding::Windows1252, || 2),
+                in_pieces(bytes, fallback, || 2),
+            ];
+            let [plain, all] = texts.map(|found| {
+                let (text, encoding, lossy) = found.expect("text");
+                (text.to_string(), encoding, lossy)
+            });
+            assert_eq!(plain, all);
+            assert!(!all.2, "{bytes:X?}");
         }
     }
 

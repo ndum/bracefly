@@ -86,7 +86,12 @@ fn lock_text(lock: Lock, encoding: Encoding, language: Language) -> String {
             "No write permission for this file",
             "Keine Schreibberechtigung für diese Datei",
         ),
-        // An encoding with one byte for each character has them all.
+        // An encoding with one byte for each character has them all, and only a file that is
+        // no text cannot be written with it.
+        Lock::Lossy if encoding.is_single_byte() => (
+            "The file is read-only because it is not a text file",
+            "Die Datei ist schreibgeschützt, weil sie keine Textdatei ist",
+        ),
         Lock::Lossy if matches!(encoding, Encoding::Utf16Le | Encoding::Utf16Be) => (
             "The file is read-only because it contains invalid UTF-16 that would be lost on \
              saving",
@@ -249,6 +254,12 @@ impl Notice {
             Self::Locked {
                 lock: Lock::Own, ..
             } => &[Button::Close],
+            // A file that only shows as text is not written, under no name.
+            Self::Locked {
+                lock: Lock::Lossy,
+                encoding,
+                ..
+            } if encoding.is_single_byte() => &[Button::Close],
             Self::Locked { .. } => &[Button::SaveAs, Button::Close],
             Self::Failed(_) | Self::Torn(_) => &[Button::Retry, Button::SaveAs],
             Self::Lacking(_) => &[Button::SaveAsUtf8],

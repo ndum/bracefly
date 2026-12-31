@@ -357,6 +357,23 @@ impl Workspace {
         rows.max(1)
     }
 
+    /// Where the row begins that has `above` others above it in the window.
+    pub(super) fn row_top(above: usize, viewport: &Viewport) -> f32 {
+        #[expect(clippy::cast_precision_loss, reason = "rows of a window")]
+        let above = above as f32 * row_height(viewport);
+        viewport.chrome.head + above
+    }
+
+    /// Where the parts of a row stand that lies `depth` folders deep: what says whether a
+    /// folder is open, the icon, and the name.
+    pub(super) fn parts_of_row(depth: usize, viewport: &Viewport) -> [f32; 3] {
+        let (cell, chrome) = (viewport.interface.cell_width, viewport.chrome);
+        #[expect(clippy::cast_precision_loss, reason = "a shallow tree")]
+        let state = chrome.inset + cell * (0.5 + 2.0 * depth as f32);
+        let icon = state + 1.5 * cell + chrome.icon * 0.2;
+        [state, icon, icon + beside_icon(viewport)]
+    }
+
     /// Opens the folder at `path` in the window, its tree shown and focused; a
     /// box over the window, which was open for another folder, closes. The path
     /// is made absolute, so that a folder given as `.` has a name and the trash
@@ -622,8 +639,7 @@ impl Workspace {
         });
         let shown = tree.rows.iter().enumerate().skip(tree.first);
         for (index, row) in shown.take(Self::tree_rows(viewport)) {
-            #[expect(clippy::cast_precision_loss, reason = "rows of a window")]
-            let top = chrome.head + (index - tree.first) as f32 * height;
+            let top = Self::row_top(index - tree.first, viewport);
             let color = if index == tree.chosen {
                 Some(if self.keys == Keys::Tree {
                     palette.chosen
@@ -653,8 +669,7 @@ impl Workspace {
                 size,
                 color,
             };
-            #[expect(clippy::cast_precision_loss, reason = "a shallow tree")]
-            let mut x = start + cell * (0.5 + 2.0 * row.depth as f32);
+            let [state_left, icon_left, x] = Self::parts_of_row(row.depth, viewport);
             // The row of the name field: a new entry has no state yet.
             let field = self.field.as_ref().filter(|field| field.row == index);
             let new = field.is_some_and(|field| field.naming != Naming::Rename);
@@ -665,9 +680,8 @@ impl Workspace {
                     Icon::Closed
                 };
                 let size = (chrome.icon * 0.8).round();
-                frame.icons.push(icon(state, x, size, palette.dim));
+                frame.icons.push(icon(state, state_left, size, palette.dim));
             }
-            x += 1.5 * cell + chrome.icon * 0.2;
             let version = self.versions.kind_of(&row.path);
             let color = match version {
                 _ if row.ignored => palette.dim,
@@ -682,9 +696,13 @@ impl Workspace {
             };
             // The icon of an ignored entry is faint, too.
             let faint = if row.ignored { 0x99 } else { 0xFF };
-            let mark = icon(kind, x.round(), chrome.icon, color.with_alpha(faint));
+            let mark = icon(
+                kind,
+                icon_left.round(),
+                chrome.icon,
+                color.with_alpha(faint),
+            );
             frame.icons.push(mark);
-            x += beside_icon(viewport);
             // The row of a new entry has nothing but its field.
             if let Some(told) = told.as_mut().filter(|_| !new) {
                 let is_chosen = index == tree.chosen;
@@ -706,7 +724,7 @@ impl Workspace {
                 told.parts.push(own);
             }
             if let Some(field) = field {
-                self.draw_field(field, x, top, end, viewport, frame);
+                self.draw_field(field, x, top, viewport, frame);
                 continue;
             }
             let baseline = top + text_in_row(viewport);

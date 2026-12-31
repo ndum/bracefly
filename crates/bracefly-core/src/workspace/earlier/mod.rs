@@ -491,7 +491,7 @@ impl Page {
         let (new, version) = (&document.view.text, document.view.text_version());
         self.obstacle = if document.is_being_read() {
             Some(Obstacle::Reading)
-        } else if !document.is_text() {
+        } else if !document.is_text() || document.is_made_text() {
             Some(Obstacle::NoText)
         } else {
             (new.len_bytes() > LONGEST).then_some(Obstacle::TooLong)

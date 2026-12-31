@@ -331,10 +331,9 @@ fn begin_renewal(doc: &mut Document, is_wanted: bool) {
     let Some(path) = path.filter(|path| doc.followed.reaches(path)) else {
         return;
     };
-    let single_byte = view.properties().single_byte();
     let reader = &doc.reader;
     doc.renewal = Some(Renewal {
-        comparison: reader.compare(path, &view.text, view.encoding, single_byte),
+        comparison: reader.compare(path, &view.text, view.encoding, doc.fallback()),
         version: view.version(),
         is_wanted,
     });

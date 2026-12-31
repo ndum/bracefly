@@ -36,7 +36,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use super::document::Tab;
-use super::fields::{self, Edited, OPTIONS, contains};
+use super::fields::{self, Edited, FieldPlaces, OPTIONS, TextPlaces, contains};
 use super::input::Input;
 use super::searches::{Kind, Searches, Source, is_recall_key};
 use super::sides::Island;
@@ -94,6 +94,14 @@ impl Search {
     /// The replacement, and whether Preserve Case is on.
     pub(super) fn replacement(&self) -> (String, bool) {
         (self.replacement.text(), self.preserve_case)
+    }
+
+    /// The field of the bar for `kind`.
+    pub(super) const fn field_mut(&mut self, kind: Kind) -> &mut Input {
+        match kind {
+            Kind::Replacement => &mut self.replacement,
+            Kind::Query | Kind::Patterns => &mut self.input,
+        }
     }
 
     /// Takes over the last search that `searches` remembers.
@@ -211,17 +219,35 @@ impl Workspace {
         self.parts_of(&self.active_island(viewport)).text.1
     }
 
-    /// The field of the active tab's bar that has the keys, if one does.
-    pub(super) fn bar_field_mut(&mut self) -> Option<&mut Input> {
+    /// Which field of the active tab's bar has the keys, if one does.
+    pub(super) fn bar_kind(&self) -> Option<Kind> {
         let bar = self.tabs.active()?.bar.as_ref()?;
         if self.keys != Keys::Text {
             return None;
         }
         match bar.focus {
-            Focus::Query => Some(&mut self.search.input),
-            Focus::Replacement => Some(&mut self.search.replacement),
+            Focus::Query => Some(Kind::Query),
+            Focus::Replacement => Some(Kind::Replacement),
             Focus::Text => None,
         }
+    }
+
+    /// The field of that bar for `kind` and the corner of the bar, from which its places
+    /// count; `None` while it does not show.
+    fn field_of_bar(&self, kind: Kind, viewport: &Viewport) -> Option<(FieldPlaces, (f32, f32))> {
+        let island = self.active_island(viewport);
+        let places = self.search_places(&island)?;
+        let field = match kind {
+            Kind::Replacement => places.replace?.field,
+            Kind::Query | Kind::Patterns => places.query,
+        };
+        Some((field, (island.left, self.search_top(&island))))
+    }
+
+    /// Where the text of that field lies in the window.
+    pub(super) fn place_in_bar(&self, kind: Kind, viewport: &Viewport) -> Option<TextPlaces> {
+        let (field, corner) = self.field_of_bar(kind, viewport)?;
+        Some(field.text.moved(corner))
     }
 
     /// The label of the key of `command`, for the notes of the bar.
@@ -651,13 +677,8 @@ impl Workspace {
     /// The box and the button of the bar's field for `kind`, in the window;
     /// `None` while it does not show.
     pub(super) fn bar_field(&self, kind: Kind, viewport: &Viewport) -> Option<(Rect, Rect)> {
-        let island = self.active_island(viewport);
-        let places = self.search_places(&island)?;
-        let field = match kind {
-            Kind::Replacement => &places.replace.as_ref()?.field,
-            Kind::Query | Kind::Patterns => &places.query,
-        };
-        Some(field.in_window(island.left, self.search_top(&island)))
+        let (field, (left, top)) = self.field_of_bar(kind, viewport)?;
+        Some(field.in_window(left, top))
     }
 
     /// Puts the remembered `text` into the bar's field for `kind`, gives it
@@ -908,7 +929,7 @@ impl Workspace {
     /// A press at `(x, y)` on the bar, from its top left corner: the cross
     /// closes it, a toggle switches its option, the arrows go to the
     /// previous or next match, the buttons replace or exclude, and a field
-    /// takes the keys with the caret at the press.
+    /// takes the keys.
     fn click_search(
         &mut self,
         (x, y): (f32, f32),
@@ -956,15 +977,6 @@ impl Workspace {
             return false;
         };
         let on_button = contains(&field.recall, x, y);
-        let input = if focus == Focus::Query {
-            &mut self.search.input
-        } else {
-            &mut self.search.replacement
-        };
-        if !on_button {
-            let index = field.text.index_at(input, x, y, &island.viewport);
-            input.move_to(index, false);
-        }
         self.set_search_note(None);
         self.keys = Keys::Text;
         // A field gets the keys back: the search as you type starts where the

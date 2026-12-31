@@ -127,12 +127,7 @@ impl Workspace {
         }
         let is_settings = self.page().is_some();
         match event {
-            Event::Mouse {
-                action,
-                x,
-                y,
-                modifiers,
-            } if contains(&area, *x, *y) => {
+            Event::Mouse { action, x, y, .. } if contains(&area, *x, *y) => {
                 let MouseAction::Press { .. } = action else {
                     return Some(false);
                 };
@@ -147,8 +142,7 @@ impl Workspace {
                             Some(Target::Settings(target)) => Some(target),
                             _ => None,
                         };
-                        let press = (at, modifiers.shift);
-                        self.press_in_settings(target, press, (viewport, &view), platform)
+                        self.press_in_settings(target, (viewport, &view), platform)
                     }
                     _ => false,
                 })

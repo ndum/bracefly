@@ -6,11 +6,13 @@
 
 use std::ops::Range;
 
+use super::fields::Shown;
 use crate::access::{Span, Text};
 use crate::bindings::Places;
 use crate::composition::Composition;
 use crate::rope::Rope;
 use crate::ui::{Key, Modifiers};
+use crate::view::Unit;
 use crate::words::CharClass;
 use crate::{unicode, words};
 
@@ -18,7 +20,7 @@ use crate::{unicode, words};
 const UNDO_STEPS: usize = 100;
 
 /// The text of the field, its caret and its history.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Input {
     /// The characters, the lines separated by line feeds.
     chars: Vec<char>,
@@ -40,6 +42,8 @@ pub(super) struct Input {
     mark: Option<(usize, usize)>,
     /// What an input method composes at the caret, while the field is drawn.
     composed: Option<Composition>,
+    /// The part of the text that showed last.
+    shown: Shown,
 }
 
 /// The text and the caret at one moment, for undo and redo.
@@ -68,6 +72,7 @@ impl Input {
             chars: vec!['\u{2022}'; self.chars.len()],
             caret: self.caret,
             anchor: self.anchor,
+            shown: self.shown,
             ..Self::default()
         }
     }
@@ -123,6 +128,7 @@ impl Input {
             chars,
             caret: start + cursor,
             anchor: start + cursor,
+            shown: self.shown,
             ..Self::default()
         };
         let chosen = start + chosen.start..start + chosen.end;
@@ -172,10 +178,50 @@ impl Input {
         self.anchor
     }
 
-    /// Selects from `anchor` to `caret`, both between clusters.
-    pub(super) const fn select(&mut self, anchor: usize, caret: usize) {
-        self.anchor = anchor;
-        self.caret = caret;
+    /// Both ends of the selection, the caret last.
+    pub(super) const fn ends(&self) -> (usize, usize) {
+        (self.anchor, self.caret)
+    }
+
+    /// The part of the text that showed last.
+    pub(super) const fn shown(&self) -> Shown {
+        self.shown
+    }
+
+    /// Notes that `shown` is the part that shows.
+    pub(super) const fn show(&mut self, shown: Shown) {
+        self.shown = shown;
+    }
+
+    /// What a press selects by `unit` at the cluster `under` it, whose nearer edge is
+    /// `nearest`: nothing, the word or the blanks there and of other signs a single one, or
+    /// the line with its line feed. At the end of a line it is the last word of it.
+    pub(super) fn unit_at(&self, (nearest, under): (usize, usize), unit: Unit) -> Range<usize> {
+        let (line, end) = Places::line(self, under.min(self.chars.len()));
+        match unit {
+            Unit::Character => nearest..nearest,
+            Unit::Line => line.start..end,
+            Unit::Word if line.is_empty() => line,
+            Unit::Word => {
+                let at = if under < line.end {
+                    under
+                } else {
+                    self.boundary_before(line.end)
+                };
+                let mut runs = words::runs(&self.chars[line.clone()]);
+                match runs.find(|(_, run)| run.contains(&(at - line.start))) {
+                    Some((CharClass::Other, _)) | None => at..self.boundary_from(at + 1),
+                    Some((_, run)) => line.start + run.start..line.start + run.end,
+                }
+            }
+        }
+    }
+
+    /// Selects from `anchor` to `caret`, both between clusters, or up to the end of a text that
+    /// got shorter meanwhile.
+    pub(super) fn select(&mut self, anchor: usize, caret: usize) {
+        let last = self.chars.len();
+        (self.anchor, self.caret) = (anchor.min(last), caret.min(last));
         self.typing = false;
     }
 
@@ -471,7 +517,7 @@ fn clean(text: &str) -> Vec<char> {
 
 #[cfg(test)]
 mod tests {
-    use super::Input;
+    use super::{Input, Unit};
     use crate::ui::{Key, Modifiers};
 
     const NONE: Modifiers = Modifiers {
@@ -484,6 +530,42 @@ mod tests {
         control: false,
         alt: false,
     };
+
+    #[test]
+    fn a_press_takes_nothing_a_word_or_a_line() {
+        // Two lines, one of them empty behind them, and an accent of its own.
+        let mut input = Input::default();
+        input.insert("ab  c--de\u{301}f\nx\n", false);
+        let taken = |under: usize, unit: Unit| {
+            let range = input.unit_at((under, under), unit);
+            (range.start, range.end)
+        };
+        for (under, word) in [
+            (0, (0, 2)),
+            (1, (0, 2)),
+            (2, (2, 4)),
+            (3, (2, 4)),
+            (4, (4, 5)),
+            // Signs go one by one.
+            (5, (5, 6)),
+            (6, (6, 7)),
+            (7, (7, 11)),
+            (8, (7, 11)),
+            (10, (7, 11)),
+            // Behind the line it is the last word of it.
+            (11, (7, 11)),
+            (12, (12, 13)),
+            (13, (12, 13)),
+            (14, (14, 14)),
+            (99, (14, 14)),
+        ] {
+            assert_eq!(taken(under, Unit::Word), word, "{under}");
+        }
+        for (under, line) in [(0, (0, 12)), (11, (0, 12)), (12, (12, 14)), (14, (14, 14))] {
+            assert_eq!(taken(under, Unit::Line), line, "{under}");
+        }
+        assert_eq!(taken(5, Unit::Character), (5, 5));
+    }
 
     #[test]
     fn typing_replaces_the_selection_and_keys_move_and_remove() {

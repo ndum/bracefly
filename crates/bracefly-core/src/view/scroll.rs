@@ -11,8 +11,8 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use super::TextView;
 use super::rows::{Row, Rows};
+use super::{TextView, Unit};
 use crate::frame::{Rect, Viewport};
 use crate::rope::Rope;
 use crate::scroll::{Extent, Offset, count, split};
@@ -752,6 +752,19 @@ impl TextView {
     pub(super) fn position_at(&self, x: f32, y: f32, viewport: &Viewport) -> usize {
         match self.cell_at(x, y, viewport) {
             Some((row, cell)) => self.rows(viewport).place_near(&row, cell),
+            None => self.cursor,
+        }
+    }
+
+    /// The same for a press that selects by `unit`: by words and lines it is the place before
+    /// the character below the point.
+    pub(super) fn position_by(&self, unit: Unit, (x, y): (f32, f32), viewport: &Viewport) -> usize {
+        if unit == Unit::Character {
+            return self.position_at(x, y, viewport);
+        }
+        let half = viewport.text.cell_width / 2.0;
+        match self.cell_at(x - half, y, viewport) {
+            Some((row, cell)) => self.rows(viewport).place_under(&row, cell),
             None => self.cursor,
         }
     }

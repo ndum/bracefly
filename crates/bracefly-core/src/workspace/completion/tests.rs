@@ -266,6 +266,21 @@ fn a_composition_closes_the_list() {
     assert!(driven.words().is_empty());
 }
 
+/// A file that is no text has no words, also while it shows as one.
+#[test]
+fn a_file_that_only_shows_as_text_offers_none() {
+    let files = [("a.rs", "let tideway = 1;\n"), ("b.md", "tideland\n")];
+    let (place, mut driven) = typing("made-text", &files);
+    place.write("c.bin", b"\0\xFF tidemark \xFF");
+    driven.open(&place, "c.bin");
+    driven.key(Key::Enter);
+    assert!(driven.whole_text().contains("tidemark"));
+    driven.go_to("a.rs");
+    driven.at_end();
+    driven.typed("tid");
+    assert_eq!(driven.words(), ["[tideway]", "tideland"]);
+}
+
 #[test]
 fn the_words_of_the_other_texts_are_offered_after_those_of_this_one() {
     let files = [

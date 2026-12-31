@@ -26,7 +26,7 @@ impl Driven {
     }
 
     /// Clicks the button of the page.
-    fn press_retry(&mut self) {
+    fn press_button(&mut self) {
         let (area, page) = self
             .workspace
             .area_below_bars(&self.workspace.active_island(&whole_window()));
@@ -150,11 +150,11 @@ fn a_file_that_another_program_uses_alone_opens_once_it_lets_go() {
     let reason = "The file could not be read: in use by another program.";
     assert_eq!(driven.page(), [reason, "Retry"]);
     assert_eq!(driven.errors(), [""; 0]);
-    driven.press_retry();
+    driven.press_button();
     assert_eq!(driven.page(), [reason, "Retry"]);
     // It says nothing when it lets go.
     drop(user.expect("nobody else uses it"));
-    driven.press_retry();
+    driven.press_button();
     assert_eq!(driven.whole_text(), "one\n");
 }
 
@@ -227,7 +227,7 @@ fn a_read_that_fails_tells_why_and_is_tried_again() {
     // A click beside the button does nothing, and one on it reads again.
     driven.click(600.0, 700.0);
     assert!(!driven.is_reading());
-    driven.press_retry();
+    driven.press_button();
     assert!(driven.is_reading());
     fails(&mut driven);
     // Enter presses it as long as the page has the keys.
@@ -309,7 +309,7 @@ fn a_file_that_needs_too_much_memory_shows_both_numbers() {
     driven.key(Key::Enter);
     assert_eq!(driven.page().len(), 3);
     *left.lock().expect("no panic") = u64::MAX;
-    driven.press_retry();
+    driven.press_button();
     assert!(driven.whole_text() == text);
 }
 
@@ -556,7 +556,8 @@ fn a_file_without_a_text_is_read_again_when_another_program_changes_it() {
     place.write("a.bin", [0_u8, 1, 2, 0xFF].repeat(40));
     let mut driven = Driven::new(&place);
     driven.open_path(place.join("a.bin"));
-    assert_eq!(driven.page(), ["a.bin is not a text file (160 bytes)"]);
+    let page = ["a.bin is not a text file (160 bytes)", "Open as Text"];
+    assert_eq!(driven.page(), page);
     let held = hold(&driven.workspace);
     driven.workspace.tabs[0].doc_mut().reader = Reader::held(Memory::new(|_| None), &held);
     place.write("a.bin", &text);
@@ -642,4 +643,243 @@ fn a_tool_waits_for_a_tab_whose_text_is_still_to_come() {
     assert!(driven.is_reading() && driven.platform.released.is_empty());
     driven.run(Command::CloseTab);
     assert_eq!(driven.platform.released, [7]);
+}
+
+/// What the user calls a text, and is an archive.
+const ARCHIVE: &[u8] = b"PK\x03\x04\x14\0\0\x08\0\xE9\x81\xFF SKILL.md\r\nsecond \xB5\nend";
+
+/// The same with a character for each byte.
+fn archive_text() -> String {
+    let signs = ARCHIVE.iter().map(|&byte| char::from(byte));
+    signs.collect()
+}
+
+/// A file that is no text, with an ending that nobody knows.
+fn archive(test: &str) -> (crate::testing::Place, Driven) {
+    let place = folder(test, &[("a.txt", "one\n")]);
+    place.write("a.skill", ARCHIVE);
+    let mut driven = Driven::new(&place);
+    driven.open(&place, "a.skill");
+    (place, driven)
+}
+
+impl Driven {
+    /// Whether the active file shows as text though it is none.
+    fn is_made_text(&self) -> bool {
+        let tabs = &self.workspace.tabs;
+        tabs[tabs.active_index()].doc().is_made_text()
+    }
+}
+
+#[test]
+fn a_file_that_is_no_text_opens_as_text_with_the_button_or_enter() {
+    for by_mouse in [true, false] {
+        let (place, mut driven) = archive("as-text");
+        driven.workspace.language = Language::SwissGerman;
+        let page = ["a.skill ist keine Textdatei (35 Bytes)", "Als Text öffnen"];
+        assert_eq!(driven.page(), page);
+        // Other keys do nothing.
+        driven.typed("x ");
+        driven.key(Key::Down);
+        assert_eq!(driven.page(), page);
+        if by_mouse {
+            driven.press_button();
+        } else {
+            driven.key(Key::Enter);
+        }
+        assert_eq!(driven.whole_text(), archive_text());
+        assert!(driven.is_made_text());
+        // It is there to be read, searched and copied, and stays as it is.
+        driven.run(Command::Find);
+        driven.typed("skill");
+        assert_eq!(driven.selected().1, "SKILL");
+        driven.key(Key::Escape);
+        for command in [
+            Command::Copy,
+            Command::Cut,
+            Command::Paste,
+            Command::DeleteLine,
+        ] {
+            driven.run(command);
+        }
+        assert_eq!(driven.platform.clipboard.as_deref(), Some("SKILL"));
+        assert_eq!(
+            driven.notice(),
+            "Die Datei ist schreibgeschützt, weil sie keine Textdatei ist. ×"
+        );
+        driven.press_notice("\u{D7}");
+        driven.typed("y");
+        assert!(
+            driven
+                .notice()
+                .starts_with("Die Datei ist schreibgeschützt")
+        );
+        driven.press_notice("\u{D7}");
+        for command in [Command::Save, Command::SaveAs, Command::Format] {
+            driven.run(command);
+            driven.a_second_passes();
+        }
+        assert!(
+            driven
+                .notice()
+                .starts_with("Die Datei ist schreibgeschützt")
+        );
+        assert!(driven.platform.suggested.is_empty());
+        assert_eq!(driven.whole_text(), archive_text());
+        assert_eq!(
+            std::fs::read(place.join("a.skill")).expect("a file"),
+            ARCHIVE
+        );
+        // Nobody is asked when it closes.
+        driven.run(Command::CloseTab);
+        assert!(driven.workspace.tabs.is_empty() && driven.platform.asked.is_empty());
+    }
+}
+
+#[test]
+fn a_file_that_opened_as_text_does_so_again() {
+    let (place, mut driven) = archive("as-text-again");
+    driven.key(Key::Enter);
+    driven.key(Key::Down);
+    driven.key(Key::End);
+    let record = |driven: &Driven| {
+        let tabs = &driven.workspace.tabs;
+        tabs[tabs.active_index()].record().expect("a file")
+    };
+    let before = record(&driven);
+    assert!(before.choices.as_text && before.cursor > 20);
+    // Its tab comes back, and so does the file when it opens in another way.
+    driven.run(Command::CloseTab);
+    driven.run(Command::ReopenClosedTab);
+    driven.workspace.follow_readings();
+    assert_eq!(
+        (driven.whole_text(), record(&driven)),
+        (archive_text(), before.clone())
+    );
+    driven.run(Command::CloseTab);
+    driven.open(&place, "a.skill");
+    assert_eq!(driven.whole_text(), archive_text());
+    // Another file is another choice.
+    place.write("b.skill", ARCHIVE);
+    driven.open(&place, "b.skill");
+    assert_eq!(driven.page()[1], "Open as Text");
+}
+
+#[test]
+fn the_session_brings_a_file_back_as_text() {
+    let place = folder("as-text-session", &[("a.txt", "one\n")]);
+    place.write("a.skill", ARCHIVE);
+    place.write("b.skill", ARCHIVE);
+    let session = Some(place.join("own/session.toml"));
+    let paths = ["a.txt", "b.skill", "a.skill"].map(|name| place.join(name));
+    let mut windows = started(&place, session.clone(), &paths, Language::English);
+    let first = &mut windows[0];
+    first.workspace.follow_readings();
+    first.key(Key::Enter);
+    first.key(Key::Down);
+    assert_eq!((first.line(), first.is_made_text()), (2, true));
+    let editor = Rc::clone(&first.workspace.editor);
+    editor.borrow_mut().write_session_now(&first.platform);
+    drop(windows);
+    let mut windows = started(&place, session, &[], Language::English);
+    let first = &mut windows[0];
+    first.send(&Event::Tick);
+    assert_eq!(first.row(), ["a.txt", "b.skill", "[a.skill]"]);
+    assert_eq!((first.whole_text(), first.line()), (archive_text(), 2));
+    assert!(first.is_made_text());
+    first.go_to("b.skill");
+    first.workspace.follow_readings();
+    assert_eq!(first.page()[1], "Open as Text");
+}
+
+/// Another program goes on with the file: it shows what is there, and one that is text by then
+/// is one like any other.
+#[test]
+fn a_file_that_opened_as_text_follows_other_programs() {
+    let (place, mut driven) = archive("as-text-changes");
+    driven.key(Key::Enter);
+    let longer = [ARCHIVE, b"\0more\xE9"].concat();
+    place.write("a.skill", &longer);
+    driven.send(&Event::FilesChanged);
+    let doc = Rc::clone(&driven.workspace.tabs[0].doc);
+    driven.workspace.settle_text(&doc);
+    assert!(driven.is_made_text());
+    assert_eq!(
+        driven.whole_text(),
+        format!("{}\0more\u{E9}", archive_text())
+    );
+    assert_eq!(driven.notice(), "");
+    // Now it is text: it can be changed and is saved in its own encoding.
+    place.write("a.skill", "caf\u{E9}\n");
+    doc.borrow_mut().rests = None;
+    driven.send(&Event::FilesChanged);
+    driven.workspace.settle_text(&doc);
+    assert_eq!(
+        (driven.whole_text(), driven.is_made_text()),
+        ("caf\u{E9}\n".into(), false)
+    );
+    driven.to_start();
+    driven.typed("x");
+    driven.a_second_passes();
+    assert_eq!(driven.notice(), "");
+    let saved = std::fs::read_to_string(place.join("a.skill"));
+    assert_eq!(saved.expect("a text"), "xcaf\u{E9}\n");
+    // And none again: it shows as before, and no step of undo leads into it.
+    place.write("a.skill", ARCHIVE);
+    doc.borrow_mut().rests = None;
+    driven.send(&Event::FilesChanged);
+    driven.workspace.settle_text(&doc);
+    assert!(driven.is_made_text());
+    driven.run(Command::Undo);
+    driven.a_second_passes();
+    assert_eq!(driven.whole_text(), archive_text());
+    assert_eq!(
+        std::fs::read(place.join("a.skill")).expect("a file"),
+        ARCHIVE
+    );
+}
+
+/// The pages of the editor itself are no text either. Enter on them does what it did.
+#[test]
+fn a_page_of_the_editor_has_no_such_button() {
+    let place = folder("as-text-pages", &[]);
+    let mut driven = Driven::new(&place);
+    for opens in [Command::Settings, Command::WhatIsNew, Command::About] {
+        driven.run(opens);
+        let before = driven.workspace.tabs.len();
+        for _ in 0..2 {
+            driven.key(Key::Enter);
+        }
+        assert_eq!(driven.workspace.tabs.len(), before, "{opens:?}");
+        let island = driven.workspace.active_island(&whole_window());
+        let (_, page) = driven.workspace.area_below_bars(&island);
+        let layout = driven.workspace.missing_layout(Side::Left, &page);
+        assert!(
+            layout.is_none_or(|layout| layout.button.is_none()),
+            "{opens:?}"
+        );
+        let tabs = &driven.workspace.tabs;
+        assert!(
+            !tabs[tabs.active_index()].doc().is_being_read(),
+            "{opens:?}"
+        );
+    }
+}
+
+/// The search of the folder passes over such a file as before, open or not.
+#[test]
+fn the_folder_search_finds_nothing_in_a_file_that_shows_as_text() {
+    let (_place, mut driven) = archive("as-text-search");
+    driven.key(Key::Enter);
+    assert!(driven.is_made_text());
+    driven.run(Command::FindInFolder);
+    for (query, told) in [("SKILL", "No matches"), ("one", "1 match")] {
+        driven.run(Command::SelectAll);
+        driven.search(query);
+        let rows = driven.rows_shown();
+        assert!(
+            rows.iter().any(|row| row.starts_with(told)),
+            "{query}: {rows:?}"
+        );
+    }
 }

@@ -16,7 +16,7 @@ mod list;
 mod sign_in;
 
 use super::bars;
-use super::fields::{Edited, edit_line};
+use super::fields::{Edited, TextPlaces, edit_line};
 use super::input::Input;
 use super::overlay::draw_box;
 use super::pointer::Spot;
@@ -332,6 +332,24 @@ impl Workspace {
         dialog.is_some_and(|dialog| dialog.field_at(target).is_some())
     }
 
+    /// The part of the open dialog that has the keys, when it is such a field.
+    pub(super) fn dialog_field(&self) -> Option<Target> {
+        let at = self.dialog.as_ref()?.focus.at;
+        self.is_dialog_field(at).then_some(at)
+    }
+
+    /// Where the text of its field `target` lies in the window.
+    pub(super) fn place_in_dialog(
+        &self,
+        target: Target,
+        viewport: &Viewport,
+    ) -> Option<TextPlaces> {
+        let sheet = self
+            .laid_dialog(self.dialog.as_ref()?, viewport, false)
+            .sheet;
+        sheet.field(target).copied()
+    }
+
     /// Hands `event` to the open dialog; `None` when it leaves it to the window, otherwise
     /// whether anything changed.
     pub(super) fn dialog_event(
@@ -410,7 +428,7 @@ impl Workspace {
                     matches!(&self.dialog, Some(own) if matches!(own.kind, Kind::Clone(_)));
                 let stays = is_clone && matches!(target, Target::Row(_));
                 self.pressed_in_box = !stays;
-                let changed = self.press_dialog_at(target, (*x, *y), viewport, platform);
+                let changed = self.press_dialog_at(target, platform);
                 let is_double = stays && *clicks == 2 && self.dialog.is_some();
                 changed | (is_double && self.press_in_dialog(Target::Main, platform))
             }
@@ -540,35 +558,15 @@ impl Workspace {
         self.press_in_dialog(next, platform)
     }
 
-    /// The main button on `target` at the point `(x, y)`.
-    fn press_dialog_at(
-        &mut self,
-        target: Target,
-        (x, y): (f32, f32),
-        viewport: &Viewport,
-        platform: &mut dyn Platform,
-    ) -> bool {
+    /// The main button on `target`: a field gets the keys.
+    fn press_dialog_at(&mut self, target: Target, platform: &mut dyn Platform) -> bool {
         if target == Target::Card {
             return false;
         }
         if !self.is_dialog_field(target) {
             return self.press_in_dialog(target, platform);
         }
-        let place = self.dialog.as_ref().and_then(|dialog| {
-            let input = dialog.field_at(target)?;
-            let sheet = self.laid_dialog(dialog, viewport, false).sheet;
-            let shown = if target == Target::Token {
-                input.masked()
-            } else {
-                input.clone()
-            };
-            Some(sheet.field(target)?.index_at(&shown, x, y, viewport))
-        });
         self.leave_dialog_part(target, false, platform);
-        let field = self.dialog.as_mut().and_then(Dialog::field_mut);
-        if let Some((field, place)) = field.zip(place) {
-            field.move_to(place, false);
-        }
         true
     }
 

@@ -2,6 +2,7 @@
 //! bring into the local history: saves, changes of other programs, Save As, a
 //! replacing in files, and another name.
 
+use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use super::layout::Layout;
@@ -13,7 +14,7 @@ use crate::leveled::Columns;
 use crate::rope::Rope;
 use crate::testing::{Place, glyphs_of, quads_of, turn};
 use crate::ui::{App, Command, Event, Key, Language, MouseAction};
-use crate::view::Reformed;
+use crate::view::{Choices, Reformed};
 use crate::workspace::Keys;
 use crate::workspace::describing_tests::described;
 use crate::workspace::driven::{
@@ -738,6 +739,32 @@ fn a_file_that_is_no_text_any_more_leaves_its_last_one() {
     driven.send(&Event::Tick);
     assert!(!driven.workspace.tabs[0].doc().is_text());
     assert_eq!(kept(&driven, &place, "app/a.rs"), [NOW]);
+}
+
+/// One that shows as text because the user wants to see it so is none for the history.
+#[test]
+fn a_file_that_only_shows_as_text_is_none_for_the_history() {
+    let (place, mut driven) = two_states("made-text");
+    let before = kept(&driven, &place, "app/a.rs").len();
+    driven.workspace.tabs[0].doc_mut().view.choose(Choices {
+        as_text: true,
+        ..Choices::default()
+    });
+    for bytes in [&b"\x00\xFF\x00"[..], b"\x00\xFFanother\x00"] {
+        place.write("app/a.rs", bytes);
+        driven.workspace.tabs[0].doc_mut().rests = None;
+        driven.send(&Event::FilesChanged);
+        let document = Rc::clone(&driven.workspace.tabs[0].doc);
+        driven.workspace.settle_text(&document);
+        driven.send(&Event::Tick);
+        assert!(document.borrow().is_made_text());
+        let said = shown(&mut driven, 256.0, 1200.0).join(" ");
+        assert!(said.contains("contains no text to compare"), "{said}");
+    }
+    // The text that it had is kept, and nothing of what came for it.
+    let texts = kept(&driven, &place, "app/a.rs");
+    assert_eq!(texts.len(), before + 1);
+    assert!(texts.iter().all(|text| !text.contains('\0')));
 }
 
 /// The text of the file before stays out of the history of the new one, and so do

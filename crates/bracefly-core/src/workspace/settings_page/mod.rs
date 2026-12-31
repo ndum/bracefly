@@ -31,6 +31,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use super::document::{Document, Tab};
+use super::fields::TextPlaces;
 use super::input::Input;
 use super::page::{self, Way};
 use super::pointer::Spot;
@@ -203,6 +204,16 @@ impl Page {
     /// Whether one of its searches has the keys.
     const fn is_in_search(&self) -> bool {
         matches!(self.focus, Focus::Find | Focus::Row(Row::Shortcut))
+    }
+
+    /// Which part of the page is the field that has the keys.
+    pub(super) const fn field_with_keys(&self) -> Option<Target> {
+        match self.focus {
+            Focus::Find => Some(Target::Find),
+            Focus::Row(row @ Row::Shortcut) => Some(Target::Row(row, Part::Itself)),
+            Focus::Row(row) if self.is_typing() => Some(Target::Row(row, Part::Number)),
+            _ => None,
+        }
     }
 
     /// The field that has the keys.
@@ -543,6 +554,15 @@ impl Workspace {
             return None;
         }
         self.page_mut()?.field_mut()
+    }
+
+    /// Where the text of the field `target` of the page lies in the window.
+    pub(super) fn place_on_page(&self, target: Target, viewport: &Viewport) -> Option<TextPlaces> {
+        let island = self.active_island(viewport);
+        let (area, view) = self.page_area_on(&island)?;
+        let around = self.around(island.side);
+        let field = self.page()?.laid(&view, &around).field(target)?;
+        Some(field.moved((area.x, area.y)))
     }
 
     /// Whether there is such a field.

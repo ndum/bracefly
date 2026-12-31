@@ -8,11 +8,7 @@
 //! keys.
 
 use super::bars::Part;
-use super::chooser::Chooser;
-use super::dialog::Dialog;
-use super::input::Input;
 use super::lower::Lower;
-use super::naming::Field;
 use super::overlay::row_height;
 use super::preview::Mode;
 use super::search::Bar;
@@ -62,53 +58,23 @@ impl Workspace {
         let Event::ContextMenu(Some((x, y))) = *event else {
             return None;
         };
-        // The text itself and a terminal show the pointer of a text, too.
-        let is_text = match self.part_at(x, y, viewport) {
-            Some(Part::Text(side)) => self.page_area_on(&self.island(side, viewport)).is_none(),
-            Some(Part::Lower) => self.shows_terminal(),
-            _ => false,
-        };
-        if is_text || self.shape_at(x, y, viewport) != PointerShape::Text {
+        // The message of a commit is a field for this menu, too.
+        let is_message = self.part_at(x, y, viewport) == Some(Part::Changes)
+            && self.shape_at(x, y, viewport) == PointerShape::Text;
+        if !is_message && !self.is_over_field((x, y), viewport) {
             return None;
         }
-        let before = self.field_of_the_keys();
-        let before = before.map(|field| (std::ptr::from_ref(field), field.clone()));
-        let press = Event::Mouse {
-            action: MouseAction::Press { clicks: 1 },
-            x,
-            y,
-            modifiers: Modifiers::default(),
-        };
-        self.handle_event(&press, viewport, platform);
-        if let Some((place, before)) = before
+        let owner = self.owner_of_keys();
+        let selected = self.field_of_the_keys().map(|field| field.ends());
+        self.enter_field((x, y), viewport, platform);
+        if let Some((anchor, caret)) = selected.filter(|(anchor, caret)| anchor != caret)
+            && self.owner_of_keys() == owner
             && let Some(field) = self.field_of_the_keys()
-            && std::ptr::eq(place, field)
-            && !before.selected().is_empty()
         {
-            *field = before;
+            field.select(anchor, caret);
         }
         platform.show_context_menu(&joined(self.editing()), in_window((x, y), viewport));
         Some(true)
-    }
-
-    /// The field that has the keys, on which the commands of a text work.
-    pub(super) fn field_of_the_keys(&mut self) -> Option<&mut Input> {
-        if self.dialog.is_some() {
-            return self.dialog.as_mut().and_then(Dialog::field_mut);
-        }
-        if self.chooser.is_some() {
-            return self.chooser.as_mut().map(Chooser::input_mut);
-        }
-        if self.field.is_some() {
-            return self.field.as_mut().map(Field::input_mut);
-        }
-        if self.is_in(Lower::Search) {
-            return Some(self.panel.field_mut());
-        }
-        if self.has_page_field() {
-            return self.page_field();
-        }
-        self.bar_field_mut()
     }
 
     /// The menu for the point `(x, y)`, once what lies there is chosen;

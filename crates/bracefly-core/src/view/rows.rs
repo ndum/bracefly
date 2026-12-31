@@ -246,7 +246,19 @@ impl<'a> Rows<'a> {
 
     /// The place for a cursor in `row` nearest to `cell`.
     pub(super) fn place_near(&self, row: &Row, cell: usize) -> usize {
-        let place = self.view.walk(row.bytes.clone(), row.cell).nearest(cell);
+        self.place_in(
+            row,
+            self.view.walk(row.bytes.clone(), row.cell).nearest(cell),
+        )
+    }
+
+    /// That before the cluster that `cell` is in.
+    pub(super) fn place_under(&self, row: &Row, cell: usize) -> usize {
+        self.place_in(row, self.view.walk(row.bytes.clone(), row.cell).under(cell))
+    }
+
+    /// `place` if a cursor can stand there in `row`, or else the last one there.
+    fn place_in(&self, row: &Row, place: usize) -> usize {
         if row.holds(place) {
             place
         } else {

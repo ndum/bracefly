@@ -142,6 +142,7 @@ impl Workspace {
         changed |= self.follow_choice(viewport);
         self.follow_history(event, platform);
         self.after_event(event);
+        self.follow_field(viewport);
         self.follow_rows(viewport);
         self.settle_tree(viewport);
         self.follow_page(viewport);
@@ -381,16 +382,19 @@ impl Workspace {
         if let Some(changed) = self.event_while_waiting(event, viewport) {
             return changed;
         }
-        // A double click on a box over the window counts once.
-        if let Event::Mouse {
-            action: MouseAction::Press { clicks },
-            ..
-        } = event
-        {
-            if self.pressed_in_box && *clicks > 1 {
-                return false;
+        if let Event::Mouse { action, .. } = event {
+            // A double click on a box over the window counts once, but for the text of a
+            // field, where the second press selects.
+            if let MouseAction::Press { clicks } = action {
+                let was_in_field = std::mem::take(&mut self.pointer.is_in_field);
+                if self.pressed_in_box && !was_in_field && *clicks > 1 {
+                    return false;
+                }
+                self.pressed_in_box = false;
             }
-            self.pressed_in_box = false;
+        } else if let Some(Held::Field(_)) = self.pointer.held {
+            // What is typed in a field ends the drag in it.
+            self.pointer.held = None;
         }
         // The title bar lies above all of the window, and its menus open
         // whatever else is open.
@@ -401,10 +405,24 @@ impl Workspace {
         if let Some(changed) = self.pointer_event(event, viewport, platform) {
             return changed;
         }
-        // A field has the menu of the text, whatever it belongs to.
+        // A field has the menu of the text, whatever it belongs to, and the main
+        // button selects in it.
         if let Some(changed) = self.field_menu(event, viewport, platform) {
             return changed;
         }
+        if let Some(changed) = self.press_in_field(event, viewport, platform) {
+            return changed;
+        }
+        self.hand_on(event, viewport, platform)
+    }
+
+    /// Hands `event` to what it is for, from the boxes over the window down to the text.
+    pub(super) fn hand_on(
+        &mut self,
+        event: &Event,
+        viewport: &Viewport,
+        platform: &mut dyn Platform,
+    ) -> bool {
         self.settle_typed(event, viewport, platform);
         // What is typed behind something that still waits for the text does not
         // overtake it.
@@ -680,8 +698,10 @@ impl Workspace {
     /// an event, which would end the repeating of a command such as Add Next
     /// Occurrence.
     pub(super) fn drag_on(&mut self, now: Instant, viewport: &Viewport) -> bool {
-        if let Some(Held::Tab(held)) = self.pointer.held {
-            return self.drag_tab_on(held, now);
+        match self.pointer.held {
+            Some(Held::Tab(held)) => return self.drag_tab_on(held, now),
+            Some(Held::Field(held)) => return self.drag_field_on(held, now, viewport),
+            _ => {}
         }
         let text = self.text_area(viewport).zip(self.tabs.active());
         text.is_some_and(|((_, text), tab)| {
@@ -692,8 +712,10 @@ impl Workspace {
 
     /// How long it takes from `now` until such a drag goes on.
     pub(super) fn drag_wait(&self, now: Instant) -> Option<Duration> {
-        if let Some(Held::Tab(held)) = self.pointer.held {
-            return held.wait(now);
+        match self.pointer.held {
+            Some(Held::Tab(held)) => return held.wait(now),
+            Some(Held::Field(held)) => return held.wait(now),
+            _ => {}
         }
         let tab = self.tabs.active()?;
         tab.doc_mut().view_of(tab.id).drag_wait(now)

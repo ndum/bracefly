@@ -5,9 +5,9 @@ use super::size_text;
 use crate::composition::Composition;
 use crate::encoding::Encoding;
 use crate::file::{LineEnding, Lock, WriteError};
-use crate::frame::{Color, Viewport};
+use crate::frame::{Color, Glyph, Viewport};
 use crate::system_error::SystemError;
-use crate::testing::Place;
+use crate::testing::{Place, glyphs_of};
 use crate::ui::{App, Command, Event, Key, Language, MenuEntry, Modifiers, PointerShape};
 use crate::workspace::describing_tests::described;
 use crate::workspace::driven::{Driven, folder, rows_of, whole_window, window};
@@ -619,14 +619,20 @@ fn a_file_that_is_not_text_shows_a_page_with_its_size() {
     let mut image = BINARY.to_vec();
     image.resize(1_234_567, 7);
     let (place, mut driven) = opened("page", "image.png", &image);
-    assert_eq!(driven.page(), ["image.png is not a text file (1.2 MB)"]);
-    // It stands in the third row below the tabs.
+    let page = ["image.png is not a text file (1.2 MB)", "Open as Text"];
+    assert_eq!(driven.page(), page);
+    // It stands in the third row below the tabs, and the button below it.
     let frame = driven.workspace.frame(&whole_window());
-    let baselines = frame.glyphs.iter().map(|glyph| glyph.baseline);
-    let islands = baselines.filter(|baseline| *baseline < 800.0);
-    assert_eq!(islands.reduce(f32::max), Some(28.0 + 2.0 * 16.0 + 12.0));
+    let is_there = |glyph: &&Glyph| glyph.baseline > 28.0 && glyph.baseline < 800.0;
+    let page = glyphs_of(&frame);
+    let page = page.iter().filter(is_there).filter(|glyph| glyph.x > 300.0);
+    let baselines: Vec<f32> = page.map(|glyph| glyph.baseline).collect();
+    let first = 28.0 + 2.0 * 16.0 + 12.0;
+    assert_eq!(baselines.iter().copied().reduce(f32::min), Some(first));
+    assert!(baselines.iter().any(|baseline| *baseline > first + 16.0));
     driven.workspace.language = Language::SwissGerman;
-    assert_eq!(driven.page(), ["image.png ist keine Textdatei (1,2 MB)"]);
+    let page = ["image.png ist keine Textdatei (1,2 MB)", "Als Text öffnen"];
+    assert_eq!(driven.page(), page);
     // Nothing works in it, and nothing gets onto the clipboard.
     driven.typed("x");
     for command in [
@@ -687,7 +693,8 @@ fn a_file_stops_being_text_and_becomes_it_again() {
     driven.a_second_passes();
     place.write("a.txt", BINARY);
     assert!(driven.send(&Event::FilesChanged));
-    assert_eq!(driven.page(), ["a.txt is not a text file (16 bytes)"]);
+    let page = ["a.txt is not a text file (16 bytes)", "Open as Text"];
+    assert_eq!(driven.page(), page);
     // Undo cannot bring the text back over it, and Save has nothing to do.
     driven.run(Command::Undo);
     driven.run(Command::Save);
@@ -727,7 +734,7 @@ fn unsaved_changes_and_a_file_that_is_no_longer_text_leave_the_choice() {
             assert_eq!(driven.lock(), None);
         } else {
             driven.press_notice("Reload");
-            assert_eq!(driven.page(), ["a.txt is not a text file (16 bytes)"]);
+            assert_eq!(driven.page()[0], "a.txt is not a text file (16 bytes)");
             assert_eq!(bytes(&place, "a.txt"), BINARY);
         }
         assert_eq!(driven.notice(), "");
@@ -743,7 +750,7 @@ fn a_file_that_is_not_text_and_gone_is_not_written_again() {
     let doc_outside = driven.workspace.tabs[0].doc().outside;
     assert_eq!(doc_outside, Some(Outside::Gone));
     assert_eq!(driven.notice(), "");
-    assert_eq!(driven.page(), ["a.bin is not a text file (16 bytes)"]);
+    assert_eq!(driven.page()[0], "a.bin is not a text file (16 bytes)");
     driven.run(Command::Save);
     assert!(!place.join("a.bin").exists());
     driven.run(Command::CloseTab);

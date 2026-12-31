@@ -25,7 +25,7 @@ use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::comparing::{BLOCK, Content};
-use crate::encoding::{Decoder, Encoding, Lacking, NotText};
+use crate::encoding::{Decoder, Encoding, Fallback, Lacking, NotText};
 use crate::rope::{Rope, TextSummary};
 use crate::save::FileStamp;
 use crate::spelling::composed;
@@ -176,7 +176,8 @@ pub struct TextFile {
     /// and a line feed for a file without line breaks.
     pub line_ending: LineEnding,
     /// Whether bytes of the file that was read are no text in its encoding, so
-    /// that writing the text would change them.
+    /// that writing the text would change them, or the whole file is none and
+    /// only shows as one.
     pub lossy: bool,
 }
 
@@ -351,7 +352,7 @@ impl Opened {
         self.file.seek(behind).map(|_| ())
     }
 
-    /// Reads the text of the file, block by block, in `single_byte` when its
+    /// Reads the text of the file, block by block, as `fallback` says when its
     /// bytes are neither marked nor UTF-8. Before each block after the first
     /// bytes, `go_on` is told how many bytes are read and how much text they
     /// gave.
@@ -361,14 +362,14 @@ impl Opened {
     /// As [`TextFile::read`], and what `go_on` ends it with.
     pub(crate) fn read<E: From<ReadError>>(
         self,
-        single_byte: Encoding,
+        fallback: impl Into<Fallback>,
         mut go_on: impl FnMut(u64, usize) -> Result<(), E>,
     ) -> Result<TextFile, E> {
         let is_whole = self.is_whole();
         let Self {
             mut file, start, ..
         } = self;
-        let mut decoder = Decoder::new(single_byte);
+        let mut decoder = Decoder::new(fallback);
         let taken = decoder.take(&start).map_err(ReadError::from)?;
         if is_whole {
             return Ok(TextFile::decoded(decoder, &start[taken..])?);

@@ -424,6 +424,11 @@ impl Workspace {
         if matches!(lock, Some(Lock::NotText | Lock::Own | Lock::Unread)) {
             return false;
         }
+        // Saving can tidy a text, which would break a file that is none.
+        if document.borrow().is_made_text() {
+            document.borrow_mut().refuses();
+            return false;
+        }
         let suggested = self.suggested_path(&document.borrow());
         let every_file = self.language.pick("All Files", "Alle Dateien");
         let Some(path) = platform.choose_file_to_save(&suggested, &every_file) else {

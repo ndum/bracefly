@@ -87,6 +87,7 @@ mod running;
 mod saving;
 mod search;
 mod searches;
+mod selecting;
 mod session;
 mod settings_file;
 mod settings_page;

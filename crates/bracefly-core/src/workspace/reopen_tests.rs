@@ -36,6 +36,7 @@ const CHOSEN: Choices = Choices {
     language: Some(Language::Rust),
     wrap: Some(true),
     indentation: Some(Level::Tab(3)),
+    as_text: false,
 };
 
 /// Chooses them for the active file.

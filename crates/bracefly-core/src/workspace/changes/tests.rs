@@ -346,6 +346,14 @@ fn the_message_is_a_text_with_undo_and_a_selection() {
     driven.drag((x + 1.0, y), (x + 3.0 * 8.0, y));
     driven.run(Command::Cut);
     assert_eq!(driven.workspace.changes.text(), " word");
+    // Two presses take the word below the pointer, over its last letter as well.
+    for clicks in [1, 2] {
+        driven.mouse(MouseAction::Press { clicks }, x + 4.8 * 8.0, y);
+        driven.mouse(MouseAction::Release, x + 4.8 * 8.0, y);
+    }
+    driven.run(Command::Cut);
+    assert_eq!(driven.workspace.changes.text(), " ");
+    assert_eq!(driven.platform.clipboard.as_deref(), Some("word"));
     // A text without the keys takes nothing of it.
     assert!(driven.workspace.tabs.is_empty());
 }

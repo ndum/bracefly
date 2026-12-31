@@ -1895,25 +1895,25 @@ fn what_is_new_shows_laid_out() {
     driven.run(Command::ScrollToStart);
     assert_eq!(driven.scrolled(), 0.0);
     assert_eq!(driven.said(), said);
-    // Another width leaves what is at the top where it is.
-    driven.key(Key::PageDown);
-    let card = |driven: &Driven| {
+    // Another width leaves the line at the top where it is, wherever the page stands.
+    let line = |driven: &Driven| {
         let preview = &driven.workspace.tabs.active().expect("a tab").preview;
-        let (_, laid) = preview.laid.as_ref().expect("a page");
-        let mut cards = laid.cards.iter();
-        let first = cards.find(|card| card.area.y + card.area.height > preview.scroll);
-        first.expect("a card").name.clone()
+        preview.line_at_top().expect("a page")
     };
-    let before = card(&driven);
-    driven.window = Some(Viewport {
-        width: 600,
-        ..whole_window()
-    });
-    driven.send(&Event::Tick);
-    assert_eq!(card(&driven), before);
-    driven.window = None;
-    driven.send(&Event::Tick);
-    assert_eq!(card(&driven), before);
+    for _ in 0..3 {
+        driven.key(Key::PageDown);
+        let before = line(&driven);
+        assert!(before > 1.0);
+        driven.window = Some(Viewport {
+            width: 600,
+            ..whole_window()
+        });
+        driven.send(&Event::Tick);
+        assert!((line(&driven) - before).abs() < 1.0, "{before}");
+        driven.window = None;
+        driven.send(&Event::Tick);
+        assert!((line(&driven) - before).abs() < 1.0, "{before}");
+    }
     driven.run(Command::ScrollToStart);
     // Another language has another text.
     driven.workspace.language = Language::German;
@@ -1951,8 +1951,14 @@ fn what_is_new_is_read_card_by_card() {
     let subjects: Vec<_> = subjects.take(names.len()).collect();
     assert!(names.len() > 2);
     assert_eq!(names, subjects);
+    // Of the last card in each of the two columns only the upper edge can show.
+    let mut edges = 0;
     for card in cards {
         let own: Vec<_> = told.parts_of(card).map(|node| &node.part).collect();
+        if own.is_empty() {
+            edges += 1;
+            continue;
+        }
         // A long heading has two rows.
         let is_heading = |part: &&Part| part.role == Role::Heading;
         let rows = own.iter().filter(|part| is_heading(part)).count();
@@ -1960,4 +1966,5 @@ fn what_is_new_is_read_card_by_card() {
         assert_eq!(heading.join(" "), card.part.name);
         assert!(own[rows..].iter().all(|part| part.role == Role::Label));
     }
+    assert!(edges <= 2 && names.len() > edges + 2);
 }

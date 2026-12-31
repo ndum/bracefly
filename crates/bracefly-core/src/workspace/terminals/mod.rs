@@ -31,6 +31,7 @@ use crate::terminal::screen::{Place, Screen, Tones};
 use crate::terminal::{Launch, Shell, Size, Terminal};
 use crate::theme::schemes::{self, Scheme};
 use crate::ui::{Event, Language, MouseAction, Platform};
+use crate::view::Unit;
 use crate::workspace::lower::Lower;
 
 /// A shell that ends sooner than this after its start has told why, so its
@@ -38,15 +39,6 @@ use crate::workspace::lower::Lower;
 const SOON: Duration = Duration::from_secs(2);
 /// How long a selection that is held beyond an edge takes for each line.
 const PACE: Duration = Duration::from_millis(40);
-
-/// How much one press of the mouse selects.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Unit {
-    #[default]
-    Character,
-    Word,
-    Line,
-}
 
 /// What is selected in a terminal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

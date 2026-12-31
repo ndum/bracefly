@@ -18,7 +18,8 @@ pub enum Lock {
     /// The system does not let the editor write the file for another reason,
     /// such as the rights of the user or a disk that is read-only.
     Denied,
-    /// Bytes of the file are no text in its encoding and would not come back.
+    /// Bytes of the file are no text in its encoding and would not come back,
+    /// or all of it is none and only shows as one.
     Lossy,
     /// The file is not text, so there is nothing to show of it.
     NotText,
