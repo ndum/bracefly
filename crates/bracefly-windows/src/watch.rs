@@ -15,6 +15,7 @@
 
 use std::cell::RefCell;
 use std::ffi::{OsString, c_void};
+use std::fs::File;
 use std::mem::offset_of;
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
@@ -44,7 +45,7 @@ const LONGEST: Duration = Duration::from_millis(500);
 const SOON: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 1_000 });
 /// How long until the window looks again at the files of a folder that tells
 /// of no changes.
-const RARELY: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 10_000 });
+const RARELY: Duration = Duration::from_secs(10);
 /// How long the end of a watch waits for its thread while that opens the
 /// folder, which takes longer only where a server does not answer, and while it closes the
 /// folder.
@@ -77,12 +78,19 @@ impl Handle {
         event.ok().map(Self)
     }
 
-    /// The folder at `path`, whose changes can be read.
+    /// The folder at `path`, whose changes can be read. A file in its place is none.
     fn folder(path: &Path) -> Option<Self> {
+        let folder = File::from(Self::open(path)?.0);
+        let is_file = folder.metadata().is_ok_and(|about| about.is_file());
+        (!is_file).then(|| Self(folder.into()))
+    }
+
+    /// What lies at `path`, a folder or a file.
+    fn open(path: &Path) -> Option<Self> {
         let path = wide(path);
         // SAFETY: the path ends in a null; the handle belongs to the value.
-        let folder = unsafe {
-            let folder = CreateFileW(
+        let opened = unsafe {
+            let opened = CreateFileW(
                 PCWSTR(path.as_ptr()),
                 FILE_LIST_DIRECTORY.0,
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -91,9 +99,9 @@ impl Handle {
                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
                 None,
             );
-            folder.map(|folder| OwnedHandle::from_raw_handle(folder.0))
+            opened.map(|opened| OwnedHandle::from_raw_handle(opened.0))
         };
-        folder.ok().map(Self)
+        opened.ok().map(Self)
     }
 }
 
@@ -296,12 +304,9 @@ fn run(watch: &Watch, window: HWND, shared: &Shared) {
     };
     let mut untold = watch.first_event();
     loop {
-        let pause = match open_and_follow(watch, window, shared, done.get(), untold) {
-            End::Stopped => return,
-            End::Gone => SOON,
-            // The folder is closed by now, so nobody waits while a server says nothing.
-            End::Refused if watch.is_free() && watch.folder.is_dir() => RARELY,
-            End::Refused => SOON,
+        let end = open_and_follow(watch, window, shared, done.get(), untold);
+        let Some(pause) = pause_after(end, watch) else {
+            return;
         };
         if stops_within(shared, pause) {
             return;
@@ -310,6 +315,18 @@ fn run(watch: &Watch, window: HWND, shared: &Shared) {
         // system tells of no changes, the end of each try says so already.
         let begins = || watch.first_event().unwrap_or_else(|| watch.event());
         untold = (pause == SOON).then(begins);
+    }
+}
+
+/// How long until the folder of `watch` is opened again after this `end`, and `None` when
+/// nobody wants it any more. The folder is closed by now, so nobody waits for this one while a
+/// server says nothing.
+fn pause_after(end: End, watch: &Watch) -> Option<Duration> {
+    let is_there = || watch.is_free() && watch.folder.is_dir();
+    match end {
+        End::Stopped => None,
+        End::Refused if is_there() => Some(RARELY),
+        End::Gone | End::Refused => Some(SOON),
     }
 }
 
@@ -457,8 +474,8 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::{
-        Closing, End, HWND, Handle, Hold, MOMENT, RARELY, Shared, WATCHERS, counts,
-        open_and_follow, set, without,
+        Closing, End, HWND, Handle, Hold, MOMENT, RARELY, SOON, Shared, WATCHERS, counts, follow,
+        open_and_follow, pause_after, set, without,
     };
     use crate::hidden::HiddenWindow;
     use crate::win32::{MSG, PM_REMOVE, PeekMessageW};
@@ -641,6 +658,11 @@ mod tests {
         if is_made {
             assert!(Handle::folder(&place.join("a")).is_some());
             assert_eq!((end("home"), end("a")), (End::Stopped, End::Gone));
+            let pause = |name: &str| {
+                let watch = Watch::new(place.join(name), Scope::Entries);
+                pause_after(End::Refused, &watch)
+            };
+            assert_eq!((pause("home"), pause("a")), (Some(RARELY), Some(SOON)));
         }
         std::fs::remove_dir_all(&place).expect("removed");
     }
@@ -730,20 +752,56 @@ mod tests {
         std::fs::remove_dir_all(&place).expect("removed");
     }
 
-    /// The system refuses to tell of changes in a file, as some file systems do
-    /// for every folder.
+    /// The system refuses to tell of changes in a file, as some file systems do for every
+    /// folder.
     #[test]
     fn where_the_system_tells_nothing_the_window_looks_now_and_then() {
-        let file = std::env::temp_dir().join(format!("bracefly-mute-{}", std::process::id()));
-        std::fs::write(&file, "a").expect("a file");
+        let place = std::env::temp_dir().join(format!("bracefly-mute-{}", std::process::id()));
+        std::fs::write(&place, "a").expect("a file");
         let window = HiddenWindow::new();
-        let begun = Instant::now();
-        let watch = Watch::new(file.clone(), Scope::Entries);
-        set(window.0, &[watch]);
-        assert_eq!(heard(&window, &Event::FilesChanged, |count| count >= 4), 4);
-        assert!(begun.elapsed() >= 3 * RARELY);
+        let watch = Watch::new(place.clone(), Scope::Entries);
+        let shared = Shared::new().expect("an event");
+        let done = Handle::event().expect("an event");
+        let file = Handle::open(&place).expect("the file");
+        for _ in 0..3 {
+            let untold = watch.first_event();
+            let end = follow(file.get(), done.get(), &watch, window.0, &shared, untold);
+            assert_eq!(end, End::Refused);
+        }
+        // All that it was told is there by now.
+        let mut looks = 0..20;
+        let told = heard(&window, &Event::FilesChanged, |_| looks.next().is_none());
+        assert_eq!(told, 3);
+        drop(file);
+        std::fs::remove_file(&place).expect("removed");
+        // As long as such a folder is there, the next look can wait.
+        let folder = Watch::new(std::env::temp_dir(), Scope::Entries);
+        assert_eq!(pause_after(End::Refused, &folder), Some(RARELY));
+        assert_eq!(pause_after(End::Refused, &watch), Some(SOON));
+        assert_eq!(pause_after(End::Gone, &folder), Some(SOON));
+        assert_eq!(pause_after(End::Stopped, &folder), None);
+    }
+
+    /// Windows opens a file for this just as it does a folder.
+    #[test]
+    fn a_file_in_the_place_of_a_folder_tells_nothing_until_the_folder_is_back() {
+        let place = std::env::temp_dir().join(format!("bracefly-file-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&place);
+        std::fs::create_dir_all(&place).expect("a folder");
+        let folder = place.join("a");
+        std::fs::write(&folder, "a").expect("a file");
+        assert!(Handle::folder(&folder).is_none());
+        let window = HiddenWindow::new();
+        set(window.0, &[Watch::new(folder.clone(), Scope::Entries)]);
+        // It is looked for a few times meanwhile.
+        std::thread::sleep(4 * SOON);
+        std::fs::remove_file(&folder).expect("removed");
+        std::fs::create_dir(&folder).expect("a folder");
+        assert!(Handle::folder(&folder).is_some());
+        // Nothing else was said before.
+        heard(&window, &Event::Watched, |count| count > 0);
         set(window.0, &[]);
-        std::fs::remove_file(&file).expect("removed");
+        std::fs::remove_dir_all(&place).expect("removed");
     }
 
     /// The records of changes to `names`, as the system writes them, and how
